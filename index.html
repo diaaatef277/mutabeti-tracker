@@ -362,7 +362,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(max-width:680px){.week-timeline{grid-template-columns:repeat(7,minmax(175px,1fr))}.analytics-table{font-size:12px}.analytics-table th,.analytics-table td{padding:7px 5px}}
 </style></head><body>
 <div class="app">
-<aside class="side"><div class="brand">📓 سبيلي</div><nav class="nav" id="nav"><a data-nav href="#/">🏠 الرئيسية</a><a data-nav href="#/tasks">✅ المهام</a><a data-nav href="#/habits">🔁 العادات</a><a data-nav href="#/books">📚 الكتب</a><a data-nav href="#/movies">🎬 الأفلام</a><a data-nav href="#/learning">🎓 التعلّم</a><a data-nav href="#/plans">📅 الخطط</a><a data-nav href="#/week">📊 الأسبوع</a><a data-nav href="#/inbox">📥 صندوق الوارد</a><a data-nav href="#/review">📝 المراجعة الأسبوعية</a><a data-nav href="#/goals">🎯 أهداف السنة</a><a data-nav href="#/money">💰 المصاريف</a><a data-nav href="#/calendar">📆 التقويم</a><a data-nav href="#/report">📈 التقرير الشهري</a><a data-nav href="#/yearplan">🗓 الخطة السنوية</a><a data-nav href="#/settings">⚙️ الإعدادات</a><a data-nav href="#/more">☰ المزيد</a></nav></aside>
+<aside class="side"><div class="brand">📓 سبيلي</div><nav class="nav" id="nav"><a data-nav href="#/">🏠 الرئيسية</a><a data-nav href="#/tasks">✅ المهام</a><a data-nav href="#/habits">🔁 العادات</a><a data-nav href="#/books">📚 الكتب</a><a data-nav href="#/movies">🎬 الأفلام</a><a data-nav href="#/learning">🎓 التعلّم</a><a data-nav href="#/plans">🗺️ الخطط</a><a data-nav href="#/week">📊 الأسبوع</a><a data-nav href="#/inbox">📥 صندوق الوارد</a><a data-nav href="#/review">📝 المراجعة الأسبوعية</a><a data-nav href="#/goals">🎯 أهداف السنة</a><a data-nav href="#/money">💰 المصاريف</a><a data-nav href="#/calendar">📅 التقويم</a><a data-nav href="#/report">📈 التقرير الشهري</a><a data-nav href="#/yearplan">🧭 الخطة السنوية</a><a data-nav href="#/settings">⚙️ الإعدادات</a><a data-nav href="#/more">☰ المزيد</a></nav></aside>
 <div class="scrim" id="scrim"></div>
 <div class="main">
 <div class="top"><button class="ib" id="menubtn" aria-label="القائمة">☰</button><b id="top-title">سبيلي</b><button class="ib" id="cmdbtn" aria-label="فتح لوحة الأوامر" title="بحث سريع · Ctrl+K">⌘</button><button class="ib" id="topadd" aria-label="إضافة">＋</button></div>
@@ -610,7 +610,7 @@ const Core = (() => {
       ['channel', 'القناة', 'text'], ['genre', 'التصنيف', 'select', COURSE_CATS], ['platform', 'المنصة', 'select', PLATFORMS], ['cs', 'حالة الكورس', 'select', STAT.playlist], ['total', 'عدد الفيديوهات', 'num'], ['watched', 'اتفرجت على', 'num'], ['pace', 'فيديو/يوم', 'num'], ['url', 'الرابط', 'url'], ...CF, ['weeklyEstimateMin', 'وقت متوقع أسبوعيًا بالدقائق (اختياري)', 'num']] },
     cert: { label: 'شهادة', icon: '🎓', plural: 'الشهادات', fields: [
       ['code', 'الكود (مثلاً AZ-104)', 'text'], ['provider', 'الجهة', 'text'], ['genre', 'التصنيف', 'select', COURSE_CATS], ['platform', 'المنصة', 'select', PLATFORMS], ['status', 'حالة الكورس', 'select', STAT.cert], ['date', 'تاريخ الامتحان', 'date'], ['price', 'سعر الامتحان', 'num'], ['center', 'مركز / مكان الامتحان', 'text'], ['expiry', 'تاريخ انتهاء الشهادة (تجديد)', 'date'], ...CF, ['weeklyEstimateMin', 'وقت متوقع أسبوعيًا بالدقائق (اختياري)', 'num']] },
-    plan: { label: 'خطة / حدث', icon: '📅', plural: 'الخطط', fields: [
+    plan: { label: 'خطة / حدث', icon: '🗺️', plural: 'الخطط', fields: [
       ['kind', 'النوع', 'select', [['event', 'حدث في المجال'], ['outing', 'خروجة'], ['trip', 'سفر / إجازة'], ['movie', 'فيلم مع الأسرة'], ['other', 'تاني']]], ['date', 'التاريخ', 'date'], ['status', 'الحالة', 'select', STAT.plan], ['place', 'المكان', 'text'], ['link', 'رابط', 'url']] }
   };
   const DEFAULTS = {
@@ -753,7 +753,7 @@ const Core = (() => {
     ${cont.length ? `<h2>📖 كمّل من حيث وقفت</h2><div class="shelf">${cont.map(it => miniCard(it)).join('')}</div>` : ''}
     ${ofType('playlist').filter(x => C.statusOf(x) !== 'done').length ? `<h2>▶️ البلاي ليست <small><a href="#/learning">الكل</a></small></h2><div class="box list">${ofType('playlist').filter(x => C.statusOf(x) !== 'done').slice(0, 4).map(playRow).join('')}</div>` : ''}
     ${certs.length ? `<h2>🎓 العد التنازلي للامتحانات</h2><div class="grid g2">${certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return `<a class="box" href="#/item/${c.id}"><b>${esc(c.code || c.title)}</b> <span class="muted">${esc(c.title)}</span><div style="margin:6px 0">${bar(c)}</div><span class="muted">باقي ${C.daysLeft(c.date, d)} يوم · ${pct(c)}% ${tp ? '· ' + tp + ' موضوع/يوم' : ''}</span></a>`; }).join('')}</div>` : ''}
-    ${plans.length ? `<h2>📅 قريب <small><a href="#/plans">الكل</a></small></h2><div class="box list">${plans.map(rowItem).join('')}</div>` : ''}
+    ${plans.length ? `<h2>🗺️ قريب <small><a href="#/plans">الكل</a></small></h2><div class="box list">${plans.map(rowItem).join('')}</div>` : ''}
     <h2>📈 نشاطك آخر 14 يوم <small><a href="#/week">📊 مراجعة الأسبوع</a></small></h2><div class="box"><div class="heat">${act.map(a => `<i class="${heatCls(a.n)}" title="${a.d}: ${a.n}"></i>`).join('')}</div></div>
     ${state.items.length === 0 ? `<div class="box" style="margin-top:14px;text-align:center"><p>ابدأ فاضي أو جرّب بيانات تجريبية</p><button class="btn pri" data-act="demo">حمّل بيانات تجريبية</button></div>` : ''}`;
   }
@@ -1008,7 +1008,7 @@ const Core = (() => {
     const sel = its.filter(x => x[0] === cal.sel && x[1].type !== 'habit').map(x => x[1]);
     const dh2 = ofType('habit').filter(h => h.freq === 'daily');
     const title = first.toLocaleDateString(state.settings.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
-    return `<div class="hrow"><h1>📆 التقويم</h1><span><button class="btn" data-act="icsExport">⬇ ICS</button> <a class="btn" href="#/day">🕒 جدول اليوم</a> <button class="btn pri" data-act="calplan">＋ خطة في اليوم المحدد</button></span></div>
+    return `<div class="hrow"><h1>📅 التقويم</h1><span><button class="btn" data-act="icsExport">⬇ ICS</button> <a class="btn" href="#/day">🕒 جدول اليوم</a> <button class="btn pri" data-act="calplan">＋ خطة في اليوم المحدد</button></span></div>
     <div class="calh"><button class="btn" data-act="calnav" data-v="-1" aria-label="الشهر اللي فات">›</button><b>${title}</b><button class="btn" data-act="calnav" data-v="1" aria-label="الشهر الجاي">‹</button></div>
     <div class="cal">${names.map(n => `<div class="hd">${isEn() ? L(n).slice(0, 3) : ({ 'السبت': 'سبت', 'الأحد': 'أحد', 'الاثنين': 'إثنين', 'الثلاثاء': 'ثلاثاء', 'الأربعاء': 'أربعاء', 'الخميس': 'خميس', 'الجمعة': 'جمعة' })[n]}</div>`).join('')}${cells}</div>
     <div class="stat2 muted"><span><i style="color:${KC.plan}">●</i> خطة</span><span><i style="color:${KC.cert}">●</i> امتحان</span><span><i style="color:${KC.task}">●</i> مهمة بموعد</span><span><i style="color:${KC.habit}">●</i> عادة اتعملت</span></div>
@@ -1097,7 +1097,7 @@ const Core = (() => {
   // ---------- quick capture, more menu and weekly reflection ----------
   function inboxItems() { state.settings.inbox = Array.isArray(state.settings.inbox) ? state.settings.inbox : []; return state.settings.inbox; }
   function morePage() {
-    const links = [['#/movies','🎬','الأفلام والمسلسلات'],['#/learning','🎓','التعلّم'],['#/plans','📅','الخطط'],['#/calendar','📆','التقويم'],['#/day','🕒','جدول اليوم'],['#/week','📊','إحصائيات الأسبوع'],['#/review','📝','المراجعة الأسبوعية'],['#/inbox','📥','صندوق الوارد'],['#/goals','🎯','أهداف السنة'],['#/report','📈','التقرير الشهري'],['#/yearplan','🗓','الخطة السنوية'],['#/settings','⚙️','الإعدادات']];
+    const links = [['#/movies','🎬','الأفلام والمسلسلات'],['#/learning','🎓','التعلّم'],['#/plans','🗺️','الخطط'],['#/calendar','📅','التقويم'],['#/day','🕒','جدول اليوم'],['#/week','📊','إحصائيات الأسبوع'],['#/review','📝','المراجعة الأسبوعية'],['#/inbox','📥','صندوق الوارد'],['#/goals','🎯','أهداف السنة'],['#/report','📈','التقرير الشهري'],['#/yearplan','🧭','الخطة السنوية'],['#/settings','⚙️','الإعدادات']];
     return `<h1>☰ المزيد</h1><div class="box list">${links.map(x => `<a class="row" href="${x[0]}"><span style="font-size:22px">${x[1]}</span><b class="t">${x[2]}</b><span class="muted">‹</span></a>`).join('')}</div>`;
   }
   function inboxPage() {
@@ -1129,9 +1129,9 @@ const Core = (() => {
   function debounceSearch(key, fn) { clearTimeout(searchTimers[key]); searchTimers[key] = setTimeout(fn, 180); }
   function updateOnly(selector, html) { const tmp = document.createElement('div'); tmp.innerHTML = html; const n = tmp.querySelector(selector), old = $(selector); if (n && old) old.innerHTML = n.innerHTML; }
   function updateTaskResults() { updateOnly('#task-results', tasks()); }
-  function updateCollectionResults(k) { const map = { book: [['book'],'الكتب','📚'], movie: [['movie'],'الأفلام والمسلسلات','🎬'], 'cert+playlist': [['cert','playlist'],'التعلّم','🎓'], plan: [['plan'],'الخطط والإجازات','📅'] }; const v = map[k]; if (v) updateOnly('#collection-results', collection(v[0], v[1], v[2])); }
+  function updateCollectionResults(k) { const map = { book: [['book'],'الكتب','📚'], movie: [['movie'],'الأفلام والمسلسلات','🎬'], 'cert+playlist': [['cert','playlist'],'التعلّم','🎓'], plan: [['plan'],'الخطط والإجازات','🗺️'] }; const v = map[k]; if (v) updateOnly('#collection-results', collection(v[0], v[1], v[2])); }
   // ---------- router ----------
-  const NAV = [['#/', '🏠', 'الرئيسية'], ['#/tasks', '✅', 'المهام'], ['#/day', '🕒', 'جدول اليوم'], ['#/more', '☰', 'المزيد'], ['#/inbox', '📥', 'صندوق الوارد'], ['#/review', '📝', 'المراجعة الأسبوعية'], ['#/habits', '🔁', 'العادات'], ['#/books', '📚', 'الكتب'], ['#/movies', '🎬', 'الأفلام'], ['#/learning', '🎓', 'التعلّم'], ['#/plans', '📅', 'الخطط'], ['#/money', '💰', 'المصاريف'], ['#/calendar', '📆', 'التقويم'], ['#/report', '📈', 'التقرير الشهري'], ['#/week', '📊', 'الأسبوع'], ['#/goals', '🎯', 'أهداف السنة'], ['#/yearplan', '🗓', 'الخطة السنوية'], ['#/settings', '⚙️', 'الإعدادات']];
+  const NAV = [['#/', '🏠', 'الرئيسية'], ['#/tasks', '✅', 'المهام'], ['#/day', '🕒', 'جدول اليوم'], ['#/more', '☰', 'المزيد'], ['#/inbox', '📥', 'صندوق الوارد'], ['#/review', '📝', 'المراجعة الأسبوعية'], ['#/habits', '🔁', 'العادات'], ['#/books', '📚', 'الكتب'], ['#/movies', '🎬', 'الأفلام'], ['#/learning', '🎓', 'التعلّم'], ['#/plans', '🗺️', 'الخطط'], ['#/money', '💰', 'المصاريف'], ['#/calendar', '📅', 'التقويم'], ['#/report', '📈', 'التقرير الشهري'], ['#/week', '📊', 'الأسبوع'], ['#/goals', '🎯', 'أهداف السنة'], ['#/yearplan', '🧭', 'الخطة السنوية'], ['#/settings', '⚙️', 'الإعدادات']];
   /*FEATURES*/
   /*MONEY*/
   const mx = { tab: 'sum', m: null, draft: null, fcat: '', pasteTxt: '', jsonTxt: '' };
@@ -2089,7 +2089,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
     const all = cs.concat(bk, ex); const tot = all.length ? Math.round(all.reduce((a, x) => a + C.progress(x), 0) / all.length * 100) : 0;
     const dn = all.filter(isFin).length;
     const sec = (t, arr, empty) => `<h2>${t} <small class="muted">${arr.filter(isFin).length}/${arr.length}</small></h2>${arr.length ? `<div class="box list">${arr.map(i => planRow(i, y)).join('')}</div>` : `<div class="box muted">${empty}</div>`}`;
-    return `<div class="hrow"><h1>🗓 الخطة السنوية</h1><button class="btn pri" data-act="yplan">＋ ضيف للخطة</button></div>
+    return `<div class="hrow"><h1>🧭 الخطة السنوية</h1><button class="btn pri" data-act="yplan">＋ ضيف للخطة</button></div>
     <div class="calh"><button class="btn sm" data-act="ypn" data-v="-1" aria-label="السابق">${isEn() ? '←' : '→'}</button><b id="ylabel">${esc(y)}</b><button class="btn sm" data-act="ypn" data-v="1" aria-label="التالي">${isEn() ? '→' : '←'}</button></div>
     <div class="box"><b id="ypall">${dn}/${all.length}</b> <span class="muted">خلصت من الخطة · ${tot}%</span><div class="bar ${tot >= 100 ? 'ok' : ''}"><i style="width:${tot}%"></i></div></div>
     ${sec('🎓 كورسات للإنجاز', cs, 'مفيش كورسات في خطة السنة دي. اضغط ضيف للخطة')}
@@ -2100,7 +2100,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
   function planSheet() {
     const y = yp.y || String(now().getFullYear());
     const cand = state.items.filter(i => ['book', 'playlist', 'cert'].includes(i.type) && !inPlan(i, y) && !isFin(i));
-    sheet(`<h3>🗓 ضيف للخطة السنوية ${esc(y)}</h3><div style="max-height:300px;overflow:auto">${cand.length ? cand.map(i => `<label style="display:flex;gap:8px;align-items:center;padding:6px 2px"><input type="checkbox" class="ypc" style="flex:none;width:18px;height:18px;margin:0" value="${i.id}"><span style="flex:1;min-width:0">${T[i.type].icon} ${esc(i.title)}</span></label>`).join('') : '<span class="muted">مفيش عناصر متاحة. أضف كتاب أو كورس أو شهادة الأول</span>'}</div>
+    sheet(`<h3>🧭 ضيف للخطة السنوية ${esc(y)}</h3><div style="max-height:300px;overflow:auto">${cand.length ? cand.map(i => `<label style="display:flex;gap:8px;align-items:center;padding:6px 2px"><input type="checkbox" class="ypc" style="flex:none;width:18px;height:18px;margin:0" value="${i.id}"><span style="flex:1;min-width:0">${T[i.type].icon} ${esc(i.title)}</span></label>`).join('') : '<span class="muted">مفيش عناصر متاحة. أضف كتاب أو كورس أو شهادة الأول</span>'}</div>
     <div class="big-btns"><button class="btn pri" data-act="ypsave">حفظ</button><button class="btn" data-act="closesheet">إلغاء</button></div>`);
   }
   function courseSync() {
@@ -2138,7 +2138,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
     else if (h === '#/books') html = collection(['book'], 'الكتب', '📚');
     else if (h === '#/movies') html = collection(['movie'], 'الأفلام والمسلسلات', '🎬');
     else if (h === '#/learning') html = englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓');
-    else if (h === '#/plans') html = collection(['plan'], 'الخطط والإجازات', '📅');
+    else if (h === '#/plans') html = collection(['plan'], 'الخطط والإجازات', '🗺️');
     else if (h === '#/calendar') html = calendar();
     else if (h === '#/day') html = dayView();
     else if (h === '#/goals') html = goalsPage();
@@ -2440,7 +2440,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
     }
   });
   const CMD_ITEMS = [
-    ['#/','🏠','الرئيسية'],['#/tasks','✅','المهام'],['#/day','🕒','جدول اليوم'],['#/habits','🔁','العادات'],['#/books','📚','الكتب'],['#/learning','🎓','التعلّم والكورسات'],['#/movies','🎬','الأفلام'],['#/plans','📅','الخطط'],['#/calendar','📆','التقويم'],['#/money','💰','المصاريف'],['#/inbox','📥','صندوق الوارد'],['#/review','📝','المراجعة الأسبوعية'],['#/goals','🎯','أهداف السنة'],['#/report','📈','التقرير الشهري'],['#/settings','⚙️','الإعدادات'],[null,'＋','إضافة مهمة','task'],[null,'📚','إضافة كتاب','book'],[null,'🎓','إضافة كورس','playlist']
+    ['#/','🏠','الرئيسية'],['#/tasks','✅','المهام'],['#/day','🕒','جدول اليوم'],['#/habits','🔁','العادات'],['#/books','📚','الكتب'],['#/learning','🎓','التعلّم والكورسات'],['#/movies','🎬','الأفلام'],['#/plans','🗺️','الخطط'],['#/calendar','📅','التقويم'],['#/money','💰','المصاريف'],['#/inbox','📥','صندوق الوارد'],['#/review','📝','المراجعة الأسبوعية'],['#/goals','🎯','أهداف السنة'],['#/report','📈','التقرير الشهري'],['#/settings','⚙️','الإعدادات'],[null,'＋','إضافة مهمة','task'],[null,'📚','إضافة كتاب','book'],[null,'🎓','إضافة كورس','playlist']
   ];
   function commandPalette() {
     sheet(`<h3>⌘ لوحة الأوامر</h3><p class="muted">ابحث عن صفحة أو إجراء بسرعة</p><input id="cmdq" type="search" placeholder="اكتب اسم الصفحة أو الإجراء…" autocomplete="off"><div id="cmdresults" class="box list" style="margin-top:10px"></div><div class="muted" style="margin-top:8px">اختصار لوحة المفاتيح: Ctrl + K أو ⌘ + K</div>`);
