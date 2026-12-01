@@ -1746,7 +1746,7 @@ const Core = (() => {
     document.body.appendChild(d); const inp = d.querySelector('#lockin'); setTimeout(() => inp.focus(), 50);
     const go = async () => { const m = d.querySelector('#lockmsg'); if (Date.now() < blockUntil) { m.textContent = X('استنى شوية وحاول تاني', 'Wait a moment and retry'); return; } const r = pinRec(); if (!r) { d.remove(); document.body.classList.remove('locked'); return; } let verified = false; try { const v = await verifyPin(inp.value, r); verified = v.ok; if (verified && v.legacy) await migratePin(r, inp.value); } catch (err) { m.textContent = X('القفل الآمن غير متاح في هذا المتصفح. افتح التطبيق عبر HTTPS أو متصفح حديث.', 'Secure PIN support is unavailable. Open the app over HTTPS in a modern browser.'); return; } if (verified) { fails = 0; d.remove(); document.body.classList.remove('locked'); pinTouch(); pinScheduleLock(); } else { fails++; inp.value = ''; m.textContent = X('الرقم غلط', 'Wrong PIN'); if (fails >= 5) { blockUntil = Date.now() + 30000; try { localStorage.setItem(PINK + '_bu', String(blockUntil)); } catch (e) { } fails = 0; m.textContent = X('محاولات كتير، استنى ٣٠ ثانية', 'Too many tries, wait 30 seconds'); } } };
     d.querySelector('#lockgo').onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
-    d.querySelector('#lockforgot').onclick = () => { if (window.confirm(X('لو نسيت الرقم الحل الوحيد إنك تمسح كل بيانات التطبيق من الجهاز ده (وتستورد نسخة احتياطية بعدها). تمسح؟', 'If you forgot the PIN the only way in is to erase all app data on this device (then import a backup). Erase?'))) { try { localStorage.removeItem(PINK); localStorage.removeItem(KEY); } catch (e) { } location.reload(); } };
+    d.querySelector('#lockforgot').onclick = () => { if (window.confirm(X('لو نسيت الرقم الحل الوحيد إنك تمسح كل بيانات التطبيق من الجهاز ده (وتستورد نسخة احتياطية بعدها). تمسح؟', 'If you forgot the PIN the only way in is to erase all app data on this device (then import a backup). Erase?'))) { try { localStorage.removeItem(PINK); localStorage.removeItem(KEY); localStorage.removeItem(KEY + '_sbmeta'); } catch (e) { } location.reload(); } };
   }
   function lockSettingsBox() {
     const has = !!pinRec();
@@ -2675,7 +2675,8 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
     const ae = document.activeElement;
     if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) render();
   }
-  const sbEmpty = () => !state.items.length && !(state.log && state.log.length) && !(state.settings.inbox && state.settings.inbox.length) && !(state.settings.weeklyReviews && Object.keys(state.settings.weeklyReviews).length) && !(state.settings.enPlan && (state.settings.enPlan.start || Object.keys(state.settings.enPlan.days || {}).length || Object.keys(state.settings.enPlan.weeks || {}).length || Object.keys(state.settings.enPlan.tests || {}).length)) && !(state.exp && ['inc','loans','tx','lists','fixed','errands','errTpl','savingsGoals'].some(k => Array.isArray(state.exp[k]) && state.exp[k].length));
+  const sbEmptyOf = s => !s.items.length && !(s.log && s.log.length) && !(s.settings.inbox && s.settings.inbox.length) && !(s.settings.weeklyReviews && Object.keys(s.settings.weeklyReviews).length) && !(s.settings.enPlan && (s.settings.enPlan.start || Object.keys(s.settings.enPlan.days || {}).length || Object.keys(s.settings.enPlan.weeks || {}).length || Object.keys(s.settings.enPlan.tests || {}).length)) && !(s.exp && ['inc','loans','tx','lists','fixed','errands','errTpl','savingsGoals'].some(k => Array.isArray(s.exp[k]) && s.exp[k].length));
+  const sbEmpty = () => sbEmptyOf(state);
   function sbStat(t) { sbMsg = t; const el = $('#sbstat'); if (el) el.textContent = sbStatText(); }
   function sbStatText() {
     if (!sbSess) return '';
@@ -2733,6 +2734,9 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
           if (sbMeta.dirty) { const m = sbMerge(state, remote); if (!m) throw new Error('srv'); sbApplyLocal(m); sbMeta.dirty = true; }
           else { sbApplyLocal(remote); sbSent = sbJson(); }
           sbMeta.rev = row.rev; sbMeta.last = Date.now(); sbSaveMeta();
+        } else if (!sbMeta.dirty && sbEmpty() && !sbEmptyOf(remote)) {
+          // local data is gone (cleared storage, corrupt load) but the cloud still has it: pull, never push the empty state over it
+          sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break;
         } else if (!sbMeta.dirty) { sbMeta.last = Date.now(); sbSaveMeta(); break; }
         if (!sbMeta.dirty) break;
         const ver = sbVer, base = sbMeta.rev; const payload = sbJson();

@@ -211,6 +211,40 @@
     log(!d.documentElement.getAttribute('data-accent'), 'T9i unknown saved value falls back to green');
   });
 
+  await T('T10 empty local data never overwrites the cloud copy', async () => {
+    const cloud = baseState([item('c1', 'one'), item('c2', 'two'), item('c3', 'three')]);
+    const handler = c => { if (c.method === 'GET') return { body: [{ data: cloud, rev: 3 }] }; if (c.method === 'PATCH') return { body: [{ rev: 4 }] }; return { status: 500 }; };
+    // local data lost (cleared storage / corrupt load), sync meta says "in sync at rev 3"
+    const { w, calls } = await boot({ mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)) }, handler);
+    const pulled = await waitFor(() => w.__app.state.items.length === 3, 8000);
+    log(!!pulled, 'T10a cloud data is pulled back when local data is empty', 'items: ' + w.__app.state.items.length);
+    log(!calls.some(c => c.method === 'PATCH' || c.method === 'POST'), 'T10b nothing was written to the cloud while pulling');
+    addIncome(w, '5');
+    const p = await waitFor(() => calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p && p.body.data.items.length === 3, 'T10c the next edit keeps all cloud items', p ? 'items in PATCH: ' + p.body.data.items.length : 'no PATCH');
+    // both empty: nothing to pull, nothing to push
+    const b = await boot({ mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)) }, c => c.method === 'GET' ? { body: [{ data: baseState([]), rev: 3 }] } : { status: 500 });
+    await sleep(1500);
+    log(b.w.__app.state.items.length === 0 && !b.calls.some(c => c.method !== 'GET'), 'T10d empty cloud + empty local stays quiet');
+    // an unrelated non-empty local device state is not replaced
+    const keep = await boot(syncSeed([item('mine', 'local only')], 3, false), handler);
+    await sleep(1500);
+    log(keep.w.__app.state.items.length === 1 && keep.w.__app.state.items[0].id === 'mine', 'T10e a device that has data is never replaced by the pull rule');
+  });
+
+  await T('T11 "Forgot PIN" also forgets the sync meta', async () => {
+    let { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1' });
+    w.location.hash = '#/settings'; w.__app.render();
+    await waitFor(() => d.getElementById('pin1'));
+    d.getElementById('pin1').value = '4821'; d.getElementById('pin2').value = '4821'; d.querySelector('[data-mx="pinset"]').click();
+    const rec = await waitFor(() => ls(w, 'mutabeti_pin'));
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)), mutabeti_pin: rec, mutabeti_pin_ts: String(Date.now() - 10 * 60 * 1000) }, c => ({ status: 500 })));
+    await waitFor(() => d.getElementById('lockforgot'));
+    const removed = []; const orig = w.Storage.prototype.removeItem; w.Storage.prototype.removeItem = function (k) { removed.push(k); return orig.call(this, k); };
+    w.confirm = () => true; d.getElementById('lockforgot').click();
+    log(removed.includes('mutabeti_v2') && removed.includes('mutabeti_v2_sbmeta'), 'T11a forgot PIN clears local data and the sync meta', removed.join(','));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
