@@ -273,6 +273,25 @@
     log(!!p && Object.keys(p.body.data.items.find(x => x.id === 'a').done).length === 1, 'T12e same tick on both devices stays one tick');
   });
 
+  await T('T13 auto-generated entries are not duplicated across devices', async () => {
+    const mon = new Date().toISOString().slice(0, 7);
+    const exp = { tx: [], inc: [], loans: [], lists: [], fixed: [{ id: 'fx1', n: 'Internet', amt: 100, day: 1, cat: 'tel', on: true, start: mon }], errands: [], errTpl: [{ id: 'tp1', n: 'Milk', q: 1, cat: 'food', store: 'ot', on: true }], budgets: {}, cats: [], fxskip: [], tplDone: [] };
+    const mkState = () => Object.assign(baseState([]), { exp: JSON.parse(j(exp)) });
+    const A = await boot({ mutabeti_v2: j(mkState()), mutabeti_v2_noacct: '1' }, () => ({ status: 500 })); await sleep(800); const sa = JSON.parse(ls(A.w, 'mutabeti_v2'));
+    const B = await boot({ mutabeti_v2: j(mkState()), mutabeti_v2_noacct: '1' }, () => ({ status: 500 })); await sleep(800); const sb = JSON.parse(ls(B.w, 'mutabeti_v2'));
+    log(sa.exp.tx.length === 1 && sa.exp.tx[0].id === sb.exp.tx[0].id, 'T13a two devices generate the same fixed-expense id', sa.exp.tx[0].id + ' / ' + sb.exp.tx[0].id);
+    log(sa.exp.errands.length === 1 && sa.exp.errands[0].id === sb.exp.errands[0].id, 'T13b two devices generate the same recurring-errand id');
+    const { w, calls } = await boot({ mutabeti_v2: j(sa), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) }, c => c.method === 'GET' ? { body: [{ data: sb, rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+    const p = await waitFor(() => calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p && p.body.data.exp.tx.filter(x => x.fx === 'fx1').length === 1, 'T13c merged: one fixed expense for the month', p ? 'tx: ' + p.body.data.exp.tx.length : 'no PATCH');
+    log(!!p && p.body.data.exp.errands.filter(x => x.tpl === 'tp1').length === 1, 'T13d merged: one recurring errand for the month', p ? 'errands: ' + p.body.data.exp.errands.length : 'no PATCH');
+    // data made by an older build (random ids) is de-duplicated by item + month when merged
+    const old = (id) => Object.assign(baseState([]), { exp: Object.assign(JSON.parse(j(exp)), { tx: [{ id, d: mon + '-01', amt: 100, cat: 'tel', note: 'Internet', fx: 'fx1', fm: mon, src: 'fixed' }], tplDone: ['tp1|' + mon], errTpl: [], fixed: [] }) });
+    const r2 = await boot({ mutabeti_v2: j(old('iAAA')), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) }, c => c.method === 'GET' ? { body: [{ data: old('iBBB'), rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+    const p2 = await waitFor(() => r2.calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p2 && p2.body.data.exp.tx.length === 1, 'T13e older random-id duplicates collapse to one on merge', p2 ? 'tx: ' + p2.body.data.exp.tx.length : 'no PATCH');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

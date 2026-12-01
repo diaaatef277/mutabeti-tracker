@@ -1289,7 +1289,7 @@ const Core = (() => {
       if (f.on === false || !(mn(f.amt) > 0)) return; let m = f.start || tk; let guard = 0;
       while (m <= tk && guard++ < 36) {
         const due = m + '-' + C.pad(Math.min(+f.day || 1, dimOf(m)));
-        if (due <= t && !e.tx.some(x => x.fx === f.id && x.fm === m) && !e.fxskip.includes(f.id + '|' + m)) { e.tx.push({ id: uid(), d: due, amt: mn(f.amt), cat: f.cat || 'tel', note: f.n, fx: f.id, fm: m, src: 'fixed' }); n++; }
+        if (due <= t && !e.tx.some(x => x.fx === f.id && x.fm === m) && !e.fxskip.includes(f.id + '|' + m)) { e.tx.push({ id: 'fx_' + f.id + '_' + m, d: due, amt: mn(f.amt), cat: f.cat || 'tel', note: f.n, fx: f.id, fm: m, src: 'fixed' }); n++; }
         m = mshift(m, 1);
       }
     });
@@ -1487,7 +1487,7 @@ const Core = (() => {
   const PRIOS = (s) => `<option value="n" ${s !== 'u' ? 'selected' : ''}>${X('عادي', 'Normal')}</option><option value="u" ${s === 'u' ? 'selected' : ''}>${X('مستعجل', 'Urgent')}</option>`;
   function genRecurring() {
     const e = ex(); const tpl = e.errTpl || []; if (!tpl.length) return; e.tplDone = e.tplDone || []; const k = mkey(now()); let n = 0;
-    tpl.forEach(t => { if (t.on === false || e.tplDone.includes(t.id + '|' + k)) return; e.tplDone.push(t.id + '|' + k); n++; if (erq().some(z => z.tpl === t.id && !z.done)) return; erq().unshift({ id: uid(), n: t.n, q: t.q || 1, cat: t.cat, store: t.store, who: t.who || '', prio: t.prio || 'n', done: false, d: today(), tpl: t.id }); n++; });
+    tpl.forEach(t => { if (t.on === false || e.tplDone.includes(t.id + '|' + k)) return; e.tplDone.push(t.id + '|' + k); n++; if (erq().some(z => z.tpl === t.id && !z.done)) return; erq().unshift({ id: 'er_' + t.id + '_' + k, n: t.n, q: t.q || 1, cat: t.cat, store: t.store, who: t.who || '', prio: t.prio || 'n', done: false, d: today(), tpl: t.id }); n++; });
     if (n) save();
   }
   function hhSpent(k) { return r2(ex().tx.filter(t => (t.src === 'errand' || t.src === 'list') && String(t.d).slice(0, 7) === k).reduce((s, t) => s + mn(t.amt), 0)); }
@@ -2669,6 +2669,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
       const aa = a && Array.isArray(a[k]) ? a[k] : [], bb = b && Array.isArray(b[k]) ? b[k] : [], seen = new Set(aa.map(x => x.id));
       out[k] = aa.concat(bb.filter(x => !seen.has(x.id))).filter(x => !dead.has(k + '|' + x.id));
     });
+    if (Array.isArray(out.tx)) { const fxSeen = new Set(); out.tx = out.tx.filter(x => { if (!x || !x.fx || !x.fm) return true; const key = x.fx + '|' + x.fm; if (fxSeen.has(key)) return false; fxSeen.add(key); return true; }); } // one fixed expense per item per month, even if an older build created it twice
     ['fxskip', 'tplDone'].forEach(k => { const la = a && Array.isArray(a[k]) ? a[k] : null, lb = b && Array.isArray(b[k]) ? b[k] : null; if (la || lb) out[k] = [...new Set((la || []).concat(lb || []))]; });
     return out;
   }
