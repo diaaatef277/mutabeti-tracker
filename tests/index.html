@@ -187,6 +187,30 @@
     log(!d.getElementById('sheet') && !root.classList.contains('noscroll'), 'T8h back after switching closes it cleanly');
   });
 
+  await T('T9 accent color picker', async () => {
+    const st = j(baseState([item('a', 'أ')]));
+    let { w, d } = await boot({ mutabeti_v2: st, mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd')); w.__app.go('#/settings');
+    const sw = await waitFor(() => d.querySelector('.sw[data-v=blue]'));
+    log(!!sw && d.querySelectorAll('.sw').length === 6, 'T9a six accent swatches in settings');
+    log(!d.documentElement.getAttribute('data-accent'), 'T9b green stays the default');
+    sw.click(); await sleep(200);
+    const root = d.documentElement, meta = () => d.querySelector('meta[name=theme-color]').content;
+    log(root.getAttribute('data-accent') === 'blue' && ls(w, 'mutabeti_v2_accent') === 'blue', 'T9c picking blue applies and saves under its own key');
+    const ac = w.getComputedStyle(root).getPropertyValue('--ac').trim();
+    log(ac && ac !== '#287b6c', 'T9d accent color variable changed', ac);
+    log(meta().toLowerCase() === w.getComputedStyle(root).getPropertyValue('--bg').trim().toLowerCase(), 'T9e theme-color meta matches the app background', meta());
+    root.setAttribute('data-theme', 'dark'); w.__app.render(); d.querySelector('.sw[data-v=purple]').click(); await sleep(200);
+    log(root.getAttribute('data-accent') === 'purple' && /^#[0-9a-f]{6}$/i.test(meta()) && meta().toLowerCase() === w.getComputedStyle(root).getPropertyValue('--bg').trim().toLowerCase(), 'T9f dark theme + purple keeps meta in sync', meta());
+    log(ls(w, 'mutabeti_v2') === st || JSON.parse(ls(w, 'mutabeti_v2')).items.length === 1, 'T9g app data untouched by accent change');
+    ({ w, d } = await boot({ mutabeti_v2: st, mutabeti_v2_noacct: '1', mutabeti_v2_accent: 'rose' }));
+    await waitFor(() => d.getElementById('topadd'));
+    log(d.documentElement.getAttribute('data-accent') === 'rose', 'T9h saved accent restored on start');
+    ({ w, d } = await boot({ mutabeti_v2: st, mutabeti_v2_noacct: '1', mutabeti_v2_accent: 'bogus' }));
+    await waitFor(() => d.getElementById('topadd'));
+    log(!d.documentElement.getAttribute('data-accent'), 'T9i unknown saved value falls back to green');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
