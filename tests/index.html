@@ -292,6 +292,30 @@
     log(!!p2 && p2.body.data.exp.tx.length === 1, 'T13e older random-id duplicates collapse to one on merge', p2 ? 'tx: ' + p2.body.data.exp.tx.length : 'no PATCH');
   });
 
+  await T('T14 closing a sheet and navigating at once ends on the right page', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'to delete')])), mutabeti_v2_noacct: '1' });
+    w.location.hash = '#/item/a'; await waitFor(() => d.querySelector('[data-act="del"]'));
+    d.querySelector('[data-act="del"]').click();
+    await waitFor(() => d.getElementById('cdel-y')); d.getElementById('cdel-y').click();
+    const home = await waitFor(() => w.location.hash === '#/' && !d.getElementById('sheet') && w.__app.state.items.length === 0, 6000);
+    log(!!home, 'T14a delete from the item page lands on the home page', 'hash=' + w.location.hash + ' items=' + w.__app.state.items.length);
+    // command palette link
+    w.location.hash = '#/'; await sleep(300);
+    d.getElementById('cmdbtn').click(); await waitFor(() => d.querySelector('#sheet a[data-act="closesheet"][href="#/tasks"]'));
+    d.querySelector('#sheet a[data-act="closesheet"][href="#/tasks"]').click();
+    const tasks = await waitFor(() => w.location.hash === '#/tasks' && !d.getElementById('sheet'), 6000);
+    log(!!tasks, 'T14b palette link opens the chosen page', 'hash=' + w.location.hash);
+    // plain cancel still just closes the sheet and stays on the page
+    d.getElementById('cmdbtn').click(); await waitFor(() => d.getElementById('sheet'));
+    d.getElementById('sheet').click(); await sleep(600);
+    log(!d.getElementById('sheet') && w.location.hash === '#/tasks', 'T14c closing a sheet without navigating stays on the page', 'hash=' + w.location.hash);
+    // after all of this one Back press must still behave normally (the counter did not drift)
+    d.getElementById('cmdbtn').click(); await waitFor(() => d.getElementById('sheet'));
+    w.history.back();
+    const closed = await waitFor(() => !d.getElementById('sheet'), 4000);
+    log(!!closed && w.location.hash === '#/tasks', 'T14d the Back button still closes the next sheet', 'hash=' + w.location.hash);
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

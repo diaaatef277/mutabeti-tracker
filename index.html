@@ -2157,10 +2157,12 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
     const ii = $('#ifile'); if (ii) ii.onchange = onImportFile;
     $('#top-title').textContent = (NAV.find(n => n[0] === cur) || [0, 0, m ? 'تفاصيل' : 'سبيلي'])[2];
   }
-  function go(h) { if (location.hash === h) render(); else location.hash = h; }
+  let sheetBack = 0, pendingGo = null, backTimer = null;
+  // while a closing sheet's history.back() is still on its way, a navigation would be undone by it: wait for it first
+  function flushGo() { clearTimeout(backTimer); if (pendingGo != null) { const h = pendingGo; pendingGo = null; go(h); } }
+  function go(h) { if (sheetBack > 0) { pendingGo = h; return; } if (location.hash === h) render(); else location.hash = h; }
 
   // ---------- add form ----------
-  let sheetBack = 0;
   function dropSheet() { const s = $('#sheet'); if (s) { const pv = s.__prev; s.remove(); try { if (pv && pv.focus && document.contains(pv)) pv.focus(); } catch (e) { } } return s; }
   function sheet(html) {
     const old = dropSheet(); const had = !!(old && old.__hist);
@@ -2174,7 +2176,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
     try { if (had) s.__hist = true; else { history.pushState({ sabeeliSheet: 1 }, ''); s.__hist = true; } } catch (e) { }
     ensureButtonLabels(); return s;
   }
-  function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); } } catch (e) { } } if (pomo) { pomo.run = false; } }
+  function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); clearTimeout(backTimer); backTimer = setTimeout(() => { sheetBack = 0; flushGo(); }, 800); } } catch (e) { } } if (pomo) { pomo.run = false; } }
   function addChooser() { sheet(`<h3>إضافة جديد</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-act="add" data-t="${k}">${v.icon}<br>${v.label}</button>`).join('')}<button data-act="tpls">📋<br>قوالب جاهزة</button></div>`); }
   function addForm(type, preset) {
     const t = T[type]; preset = preset || {};
@@ -2417,7 +2419,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
       case 'view': state.settings.views = state.settings.views || {}; state.settings.views[b.dataset.t] = b.dataset.v; save(); render(); break;
       case 'add': b.dataset.t ? addForm(b.dataset.t) : addChooser(); break;
       case 'create': create(b.dataset.t); break;
-      case 'closesheet': closeSheet(); break;
+      case 'closesheet': { const hr = b.tagName === 'A' && b.getAttribute('href'); if (hr && hr[0] === '#') { e.preventDefault(); closeSheet(); go(hr); } else closeSheet(); break; }
       case 'cmdadd': closeSheet(); addForm(b.dataset.t); break;
       case 'coverurl': coverUrlForm(id); break;
       case 'coversave': { const v = $('#curl').value.trim(); if (!/^https?:\/\//i.test(v)) { toast('الرابط لازم يبدأ بـ http'); break; } it.cover = v; save(); closeSheet(); render(); break; }
@@ -2525,7 +2527,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
   if (state.settings.lang === 'en') setLang('en', true);
   try { applyAccent(localStorage.getItem(KEY + '_accent') || 'green', false); } catch (e) { }
   try { if (history.state && history.state.sabeeliSheet) history.replaceState(null, ''); } catch (e) { }
-  window.addEventListener('popstate', () => { if (sheetBack > 0) { sheetBack--; return; } const sh = $('#sheet'); if (sh) { sh.__hist = false; closeSheet(); } });
+  window.addEventListener('popstate', () => { if (sheetBack > 0) { sheetBack--; if (sheetBack === 0) flushGo(); return; } const sh = $('#sheet'); if (sh) { sh.__hist = false; closeSheet(); } });
   syncThemeColor(); try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeColor); } catch (e) { }
   pwaInit();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
