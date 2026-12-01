@@ -163,6 +163,30 @@
     log(s.exp.tx.length === 1, 'T7d bad expense record repaired, not dropped');
   });
 
+  await T('T8 bottom sheet closing and scroll lock', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const root = d.documentElement; const open = () => { d.getElementById('topadd').click(); return !!d.getElementById('sheet'); };
+    log(open() && root.classList.contains('noscroll'), 'T8a sheet opens and page scroll is locked');
+    log(!!(w.history.state && w.history.state.sabeeliSheet), 'T8b history entry added for the Android back button');
+    d.getElementById('sheet').click();
+    log(!d.getElementById('sheet') && !root.classList.contains('noscroll'), 'T8c tapping the backdrop closes it and unlocks scroll');
+    await sleep(300); open();
+    w.history.back(); const gone = await waitFor(() => !d.getElementById('sheet'), 3000);
+    log(!!gone && !root.classList.contains('noscroll'), 'T8d back button closes the sheet');
+    await sleep(300); open();
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    log(!d.getElementById('sheet'), 'T8e Escape closes the sheet');
+    await sleep(300); open();
+    const bx = d.querySelector('#sheet > div'); const r = bx.getBoundingClientRect(); const mk = (t, y) => { const ev = new w.Event(t, { bubbles: true }); ev.touches = [{ clientY: y }]; bx.dispatchEvent(ev); };
+    mk('touchstart', r.top + 10); mk('touchmove', r.top + 200); bx.dispatchEvent(new w.Event('touchend', { bubbles: true }));
+    log(!d.getElementById('sheet'), 'T8f swiping down from the handle closes the sheet');
+    await sleep(300); open(); d.querySelector('#sheet [data-t=task]') && d.querySelector('#sheet [data-t=task]').click();
+    log(!!d.getElementById('sheet') && root.classList.contains('noscroll'), 'T8g switching sheet to another form keeps one sheet and the scroll lock');
+    w.history.back(); await waitFor(() => !d.getElementById('sheet'), 3000); await sleep(300);
+    log(!d.getElementById('sheet') && !root.classList.contains('noscroll'), 'T8h back after switching closes it cleanly');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
