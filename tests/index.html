@@ -245,6 +245,34 @@
     log(removed.includes('mutabeti_v2') && removed.includes('mutabeti_v2_sbmeta'), 'T11a forgot PIN clears local data and the sync meta', removed.join(','));
   });
 
+  await T('T12 merging two devices keeps ticks from both', async () => {
+    const mk = (done, extra) => { const st = baseState([Object.assign(item('a', 'habit'), { done })]); if (extra) st.exp = extra; return st; };
+    const handler = remote => c => { if (c.method === 'GET') return { body: [{ data: remote, rev: 4 }] }; if (c.method === 'PATCH') return { body: [{ rev: 5 }] }; return { status: 500 }; };
+    // same account, local has unsynced ticks, cloud moved on
+    let r = await boot({ mutabeti_v2: j(mk({ '2026-11-23': '2026-11-23' })), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) }, handler(mk({ '2026-11-24': '2026-11-24' })));
+    let p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+    let keys = p ? Object.keys(p.body.data.items.find(x => x.id === 'a').done).sort().join(',') : 'no PATCH';
+    log(keys === '2026-11-23,2026-11-24', 'T12a ticks from both devices survive (local edits + newer cloud)', keys);
+    log(p && Object.keys(JSON.parse(ls(r.w, 'mutabeti_v2')).items[0].done).length === 2, 'T12b merged ticks are also saved on the device');
+    // first sign-in on a device that has data, user picks "merge"
+    r = await boot({ mutabeti_v2: j(mk({ '2026-11-25': '2026-11-25' })), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS) }, handler(mk({ '2026-11-26': '2026-11-26' })));
+    r.w.prompt = () => '2'; r.w.eval('0'); await sleep(100);
+    // trigger another sync cycle with the merge choice
+    r.w.dispatchEvent(new r.w.Event('online'));
+    p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+    keys = p ? Object.keys(p.body.data.items.find(x => x.id === 'a').done).sort().join(',') : 'no PATCH';
+    log(keys === '2026-11-25,2026-11-26', 'T12c merge on first sign-in keeps ticks from both', keys);
+    // expense bookkeeping lists: skipped fixed purchases and generated templates are unions
+    const ex = (skip, done) => ({ tx: [], inc: [], loans: [], lists: [], fixed: [], errands: [], errTpl: [], budgets: {}, cats: [], fxskip: skip, tplDone: done });
+    r = await boot({ mutabeti_v2: j(mk({}, ex(['f1|2026-11'], ['t1|2026-11']))), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) }, handler(mk({}, ex(['f2|2026-11'], ['t2|2026-11']))));
+    p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p && p.body.data.exp.fxskip.slice().sort().join() === 'f1|2026-11,f2|2026-11' && p.body.data.exp.tplDone.slice().sort().join() === 't1|2026-11,t2|2026-11', 'T12d fxskip and tplDone are merged, not replaced', p ? JSON.stringify([p.body.data.exp.fxskip, p.body.data.exp.tplDone]) : 'no PATCH');
+    // nothing is lost when the same key is on both sides
+    r = await boot({ mutabeti_v2: j(mk({ '2026-11-23': 'x' })), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) }, handler(mk({ '2026-11-23': 'x' })));
+    p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p && Object.keys(p.body.data.items.find(x => x.id === 'a').done).length === 1, 'T12e same tick on both devices stays one tick');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

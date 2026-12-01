@@ -2646,6 +2646,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
       const old = itemMap.get(i.id);
       if (!old) { itemMap.set(i.id, i); return; }
       const mergedItem = Object.assign({}, i, old);
+      { const da = old.done, db = i.done, isM = x => x && typeof x === 'object' && !Array.isArray(x); if (isM(da) || isM(db)) mergedItem.done = Object.assign({}, isM(db) ? db : {}, isM(da) ? da : {}); } // ticks from both devices are kept
       for (const key of ['subtasks','linkedNotes']) {
         if (Array.isArray(old[key]) || Array.isArray(i[key])) {
           const cm = new Map();
@@ -2668,6 +2669,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
       const aa = a && Array.isArray(a[k]) ? a[k] : [], bb = b && Array.isArray(b[k]) ? b[k] : [], seen = new Set(aa.map(x => x.id));
       out[k] = aa.concat(bb.filter(x => !seen.has(x.id))).filter(x => !dead.has(k + '|' + x.id));
     });
+    ['fxskip', 'tplDone'].forEach(k => { const la = a && Array.isArray(a[k]) ? a[k] : null, lb = b && Array.isArray(b[k]) ? b[k] : null; if (la || lb) out[k] = [...new Set((la || []).concat(lb || []))]; });
     return out;
   }
   function sbApplyLocal(v) {
