@@ -7,7 +7,7 @@
   "dir": "rtl",
   "lang": "ar",
   "background_color": "#111b18",
-  "theme_color": "#111b18",
+  "theme_color": "#000000",
   "icons": [
     {
       "src": "icon-192.png",
