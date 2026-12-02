@@ -338,6 +338,26 @@
     log(ls(r3.w, 'mutabeti_v2_newer') === newerLocal || Object.keys(r3.w.localStorage).some(k => /newer/.test(k)), 'T15e a newer-format local copy is backed up raw');
   });
 
+  await T('T16 an idle poll asks only for the revision number', async () => {
+    const cloud = baseState([item('a', 'a')]);
+    const handler = c => { if (c.method === 'GET') return c.url.includes('select=rev&') ? { body: [{ rev: 3 }] } : { body: [{ data: cloud, rev: 3 }] }; return { status: 500 }; };
+    const { w, calls } = await boot(syncSeed([item('a', 'a')], 3, false), handler);
+    await waitFor(() => calls.some(c => c.method === 'GET'), 8000); await sleep(800);
+    log(calls.some(c => c.url.includes('select=rev&')) && !calls.some(c => c.url.includes('select=data')), 'T16a in-sync poll fetches the revision only', calls.map(c => c.url.split('select=')[1]).join(' | '));
+    log(!calls.some(c => c.method !== 'GET'), 'T16b nothing written');
+    // cloud moved on: the full data is fetched and applied
+    const cloud2 = baseState([item('a', 'a'), item('b', 'from other device')]);
+    const r2 = await boot(syncSeed([item('a', 'a')], 3, false), c => c.method === 'GET' ? (c.url.includes('select=rev&') ? { body: [{ rev: 4 }] } : { body: [{ data: cloud2, rev: 4 }] }) : { status: 500 });
+    const got = await waitFor(() => r2.w.__app.state.items.length === 2, 8000);
+    log(!!got, 'T16c a newer cloud revision is still pulled in full', 'items: ' + r2.w.__app.state.items.length);
+    log(JSON.parse(ls(r2.w, 'mutabeti_v2_sbmeta')).rev === 4, 'T16d revision tracked after pull');
+    // a local edit still pushes through the normal path
+    const r3 = await boot(syncSeed([item('a', 'a')], 3, false), c => c.method === 'GET' ? (c.url.includes('select=rev&') ? { body: [{ rev: 3 }] } : { body: [{ data: cloud, rev: 3 }] }) : c.method === 'PATCH' ? { body: [{ rev: 4 }] } : { status: 500 });
+    await waitFor(() => r3.calls.length > 0, 8000); addIncome(r3.w, '7');
+    const pt = await waitFor(() => r3.calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!pt, 'T16e a local edit still pushes');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

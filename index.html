@@ -2715,6 +2715,13 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
       for (let round = 0; round < 3; round++) {
         const tok = await sbToken(); if (!tok) { sbStat('out'); return; }
         const H = { Authorization: 'Bearer ' + tok };
+        // cheap check first: when this device is in sync and has nothing to send, ask only for the revision number
+        if (sbMeta.uid === sbSess.uid && !sbMeta.dirty && !sbEmpty()) {
+          const q = await sbFetch('/rest/v1/app_state?select=rev&user_id=eq.' + sbSess.uid, { headers: H });
+          if (!q.ok) throw new Error('srv');
+          const r0 = q.json && q.json[0];
+          if (r0 && Number(r0.rev) <= sbMeta.rev) { sbMeta.last = Date.now(); sbSaveMeta(); break; }
+        }
         const g = await sbFetch('/rest/v1/app_state?select=data,rev&user_id=eq.' + sbSess.uid, { headers: H });
         if (!g.ok) throw new Error('srv');
         const row = g.json && g.json[0];
