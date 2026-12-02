@@ -146,6 +146,23 @@
     for (let i = 0; i < 5; i++) { d.getElementById('lockin').value = '999' + i; d.getElementById('lockgo').click(); await sleep(400); }
     const blocked = await waitFor(() => /30|استنى|Too many/.test(d.getElementById('lockmsg').textContent));
     log(!!blocked, 'T6h five wrong tries trigger a 30 second block');
+    // the wrong-try counter survives a reload (refreshing must not reset the 5-try limit)
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: '1' }));
+    await waitFor(() => d.getElementById('lock'));
+    for (let i = 0; i < 3; i++) { d.getElementById('lockin').value = '888' + i; d.getElementById('lockgo').click(); await sleep(400); }
+    const saved = ls(w, 'mutabeti_pin_f');
+    log(saved === '3', 'T6i wrong tries are remembered in storage', 'saved=' + saved);
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: '1', mutabeti_pin_f: saved }));
+    await waitFor(() => d.getElementById('lock'));
+    for (let i = 0; i < 2; i++) { d.getElementById('lockin').value = '777' + i; d.getElementById('lockgo').click(); await sleep(400); }
+    const blocked2 = await waitFor(() => /30|استنى|Too many/.test(d.getElementById('lockmsg').textContent));
+    log(!!blocked2, 'T6j after a reload only 2 more wrong tries are needed to trigger the block');
+    // a correct PIN clears the counter
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: '1', mutabeti_pin_f: '2' }));
+    await waitFor(() => d.getElementById('lock'));
+    d.getElementById('lockin').value = '4821'; d.getElementById('lockgo').click();
+    const ok2 = await waitFor(() => !d.getElementById('lock') && ls(w, 'mutabeti_pin_f') === null);
+    log(!!ok2, 'T6k correct PIN unlocks and clears the saved counter');
   });
 
   await T('T7 data validation keeps records instead of dropping them', async () => {
