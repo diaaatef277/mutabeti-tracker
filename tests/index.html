@@ -437,6 +437,50 @@
     log(!!gone, 'T19e the two-tap wipe still works');
   });
 
+  await T('T20 restore an older version from the cloud history', async () => {
+    const cur = baseState([item('a', 'a'), item('b', 'b')]);
+    const old = baseState([item('a', 'a')]);
+    const newer = Object.assign(baseState([item('z', 'z')]), { v: 3 });
+    const mk = () => c => {
+      if (c.method === 'GET' && c.url.includes('app_state_history') && c.url.includes('select=id,rev,saved_at')) return { body: [{ id: 11, rev: 2, saved_at: '2026-12-01T10:00:00Z' }, { id: 12, rev: 1, saved_at: '2026-11-30T10:00:00Z' }] };
+      if (c.method === 'GET' && c.url.includes('app_state_history') && c.url.includes('id=eq.11')) return { body: [{ data: old, rev: 2, saved_at: '2026-12-01T10:00:00Z' }] };
+      if (c.method === 'GET' && c.url.includes('app_state_history') && c.url.includes('id=eq.12')) return { body: [{ data: newer, rev: 1, saved_at: '2026-11-30T10:00:00Z' }] };
+      if (c.method === 'GET') return c.url.includes('select=rev&') ? { body: [{ rev: 3 }] } : { body: [{ data: cur, rev: 3 }] };
+      if (c.method === 'PATCH') return { body: [{ rev: 4 }] };
+      return { status: 500 };
+    };
+    const { w, d, calls } = await boot(syncSeed([item('a', 'a'), item('b', 'b')], 3, false), mk());
+    await waitFor(() => d.getElementById('topadd')); w.__app.go('#/settings');
+    const hb = await waitFor(() => d.querySelector('[data-sb="hist"]'));
+    log(!!hb, 'T20a signed-in settings show the restore button');
+    hb.click();
+    const picks = await waitFor(() => d.querySelectorAll('#sheet [data-hid]').length === 2 ? d.querySelectorAll('#sheet [data-hid]') : null);
+    log(!!picks, 'T20b the saved versions are listed with their dates');
+    picks[0].click();
+    const go = await waitFor(() => d.getElementById('hist-go'));
+    const txt = d.getElementById('sheet').innerText;
+    log(!!go && /1 عنصر/.test(txt) && /2 عنصر/.test(txt), 'T20c a summary of the old and the current data is shown before confirming', txt.replace(/\s+/g, ' ').slice(0, 160));
+    log(!calls.some(c => c.method !== 'GET') && w.__app.state.items.length === 2, 'T20d nothing is written or changed before confirming');
+    d.getElementById('hist-no').click(); await sleep(500);
+    log(!calls.some(c => c.method !== 'GET') && w.__app.state.items.length === 2 && !ls(w, 'mutabeti_v2_prerestore'), 'T20e cancel leaves everything as it was');
+    d.querySelector('[data-sb="hist"]').click();
+    const p2 = await waitFor(() => d.querySelectorAll('#sheet [data-hid]').length === 2 ? d.querySelectorAll('#sheet [data-hid]') : null);
+    p2[0].click(); const go2 = await waitFor(() => d.getElementById('hist-go')); go2.click();
+    const patch = await waitFor(() => calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!patch && patch.body.data.items.length === 1 && patch.body.rev === 4, 'T20f confirming pushes the old version as the next revision', patch ? 'items=' + patch.body.data.items.length + ' rev=' + patch.body.rev : 'no PATCH');
+    const pre = ls(w, 'mutabeti_v2_prerestore');
+    log(!!pre && JSON.parse(pre).items.length === 2, 'T20g the current data was saved on the device before restoring');
+    log(w.__app.state.items.length === 1 && w.__app.state.items[0].id === 'a', 'T20h the app now shows the restored data');
+    log(!calls.some(c => c.method === 'DELETE' || (c.method === 'POST') || (c.method === 'PATCH' && c.url.includes('history'))), 'T20i the history table is only ever read');
+    // a version written by a newer app format is refused
+    const r2 = await boot(syncSeed([item('a', 'a'), item('b', 'b')], 3, false), mk());
+    await waitFor(() => r2.d.getElementById('topadd')); r2.w.__app.go('#/settings');
+    (await waitFor(() => r2.d.querySelector('[data-sb="hist"]'))).click();
+    const p3 = await waitFor(() => r2.d.querySelectorAll('#sheet [data-hid]').length === 2 ? r2.d.querySelectorAll('#sheet [data-hid]') : null);
+    p3[1].click(); await sleep(800);
+    log(!r2.d.getElementById('hist-go') && r2.w.__app.state.items.length === 2, 'T20j a version from a newer app format cannot be restored');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
