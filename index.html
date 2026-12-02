@@ -377,6 +377,8 @@ const Core = (() => {
   const noon = d => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
   // الأسبوع بيبدأ السبت
   const weekStart = d => { const x = noon(d); return addDays(x, -((x.getDay() + 1) % 7)); };
+  // week number in the year, using the app's Saturday-start weeks: week 1 is the week that contains January 1; a week belongs to the year of its last day (Friday)
+  const weekNumber = d => { const ws = weekStart(d), we = addDays(ws, 6), y = we.getFullYear(), j = weekStart(new Date(y, 0, 1, 12)); return { year: y, n: Math.round((Date.UTC(ws.getFullYear(), ws.getMonth(), ws.getDate()) - Date.UTC(j.getFullYear(), j.getMonth(), j.getDate())) / 864e5 / 7) + 1 }; };
   const daysBetween = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
   const periodKey = (freq, d) => {
     if (freq === 'daily') return ymd(d);
@@ -557,7 +559,7 @@ const Core = (() => {
     }
     return { v: 2, items, log, settings, exp };
   };
-  return { pad, ymd, parse, addDays, weekStart, daysBetween, periodKey, prevPeriod, isDone, streak, showsToday, toggleTask, progress, statusOf, bump, remaining, finishDate, daysLeft, topicsPerDay, maxStreak, activity, validate, clamp, num };
+  return { pad, ymd, parse, addDays, weekStart, weekNumber, daysBetween, periodKey, prevPeriod, isDone, streak, showsToday, toggleTask, progress, statusOf, bump, remaining, finishDate, daysLeft, topicsPerDay, maxStreak, activity, validate, clamp, num };
 })();
 /*ENDCORE*/
 
@@ -967,7 +969,7 @@ const Core = (() => {
     const subjectTable = analytics.subjectRows.length ? `<div style="overflow-x:auto"><table class="analytics-table"><thead><tr><th>${X('الموضوع / التصنيف','Subject / category')}</th><th class="num">${X('متوقع أسبوعيًا','Weekly estimate')}</th><th class="num">${X('فعلي','Actual')}</th><th>${X('مقارنة','Comparison')}</th></tr></thead><tbody>${analytics.subjectRows.map(r => `<tr><td>${esc(r.subject)}</td><td class="num">${r.estimate ? fmtMin(r.estimate) : '—'}</td><td class="num">${fmtMin(r.actual)}</td><td><div class="analytics-bar"><i style="width:${r.estimate ? Math.min(100, r.actual/r.estimate*100) : (r.actual ? 100 : 0)}%"></i></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${X('لا توجد بيانات وقت كافية لهذا الأسبوع.','Not enough time data for this week yet.')}</div>`;
     return `<div class="hrow"><h1>📊 ${X('مراجعة الأسبوع','Weekly review')}</h1></div>
     <div class="week-nav"><button class="btn" data-act="weekShift" data-v="-1" aria-label="${X('الأسبوع السابق','Previous week')}">›</button><button class="btn" data-act="weekNow">${X('الأسبوع الحالي','This week')}</button><span class="range">${range}</span><button class="btn" data-act="weekShift" data-v="1" aria-label="${X('الأسبوع التالي','Next week')}">‹</button></div>
-    <div class="muted">${X('الأسبوع بيبدأ السبت','Week starts Saturday')} ${dfmt(C.ymd(ws))}</div>
+    <div class="muted">${X('الأسبوع بيبدأ السبت','Week starts Saturday')} ${dfmt(C.ymd(ws))} · <b id="wknum">${X('الأسبوع رقم ' + C.weekNumber(ws).n + ' في ' + C.weekNumber(ws).year, 'Week ' + C.weekNumber(ws).n + ' of ' + C.weekNumber(ws).year)}</b></div>
     <div class="grid g4" style="margin-top:10px">
      <div class="box stat"><div class="emo">✅</div><div><div class="n">${total}</div><div class="muted">${X('إنجاز الأسبوع ده','Completions this week')}</div></div></div>
      <div class="box stat"><div class="emo">🏆</div><div><div class="n" style="font-size:18px">${bestName}</div><div class="muted">${X('أكتر يوم نشاط','Most active day')} (${best.n})</div></div></div>

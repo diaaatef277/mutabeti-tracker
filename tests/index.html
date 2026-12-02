@@ -481,6 +481,24 @@
     log(!r2.d.getElementById('hist-go') && r2.w.__app.state.items.length === 2, 'T20j a version from a newer app format cannot be restored');
   });
 
+  await T('T21 the weekly review shows the week number (Saturday-start weeks, week 1 contains Jan 1)', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const wn = (y, m, dd) => w.__app.Core.weekNumber(new w.Date(y, m - 1, dd, 12));
+    const eq = (r, y, n) => r.year === y && r.n === n;
+    log(eq(wn(2026, 12, 2), 2026, 49) && eq(wn(2026, 11, 28), 2026, 49) && eq(wn(2026, 12, 4), 2026, 49) && eq(wn(2026, 12, 5), 2026, 50), 'T21a Dec 2 2026 is week 49; the week turns over on Saturday', JSON.stringify([wn(2026, 12, 2), wn(2026, 12, 5)]));
+    log(eq(wn(2026, 1, 1), 2026, 1) && eq(wn(2025, 12, 27), 2026, 1) && eq(wn(2026, 1, 2), 2026, 1) && eq(wn(2026, 1, 3), 2026, 2), 'T21b the week containing Jan 1 is week 1 (it may start in December)');
+    log(eq(wn(2026, 12, 31), 2027, 1) && eq(wn(2027, 1, 1), 2027, 1) && eq(wn(2027, 1, 2), 2027, 2) && eq(wn(2026, 12, 25), 2026, 52), 'T21c year end: the week of Dec 26 2026 - Jan 1 2027 is week 1 of 2027');
+    w.__app.go('#/week');
+    const el = await waitFor(() => d.getElementById('wknum'));
+    const now0 = w.__app.Core.weekNumber(new w.Date());
+    log(!!el && el.textContent.includes(String(now0.n)) && el.textContent.includes(String(now0.year)), 'T21d the weekly review shows the current week number', el && el.textContent);
+    d.querySelector('[data-act="weekShift"][data-v="-1"]').click();
+    const prev = w.__app.Core.weekNumber(new w.Date(Date.now() - 7 * 864e5));
+    const ok = await waitFor(() => { const e = d.getElementById('wknum'); return e && e.textContent.includes(String(prev.n)) && e.textContent.includes(String(prev.year)); });
+    log(!!ok, 'T21e going back a week shows that week number', (d.getElementById('wknum') || {}).textContent);
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
