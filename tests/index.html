@@ -316,6 +316,28 @@
     log(!!closed && w.location.hash === '#/tasks', 'T14d the Back button still closes the next sheet', 'hash=' + w.location.hash);
   });
 
+  await T('T15 data from a newer app version is never merged or overwritten', async () => {
+    const cloudNew = Object.assign(baseState([item('n1', 'newer')]), { v: 3, futureField: { keep: true } });
+    const { w, d, calls } = await boot(syncSeed([item('a', 'local')], 3, true), c => {
+      if (c.method === 'GET') return { body: [{ data: cloudNew, rev: 5 }] };
+      if (c.method === 'PATCH') return { body: [{ rev: 6 }] };
+      return { status: 500 };
+    });
+    await waitFor(() => calls.some(c => c.method === 'GET'), 8000); await sleep(1200);
+    log(!calls.some(c => c.method === 'PATCH' || c.method === 'POST'), 'T15a nothing is written to the cloud when it holds a newer format', calls.map(c => c.method).join(','));
+    log(w.__app.state.items.length === 1 && w.__app.state.items[0].id === 'a', 'T15b local data is untouched (no merge)', String(w.__app.state.items.length));
+    log(JSON.parse(ls(w, 'mutabeti_v2_sbmeta')).rev === 3, 'T15c local revision not advanced');
+    // same-format cloud data still syncs as before
+    const cloudOk = baseState([item('a', 'local')]);
+    const r2 = await boot(syncSeed([item('a', 'local')], 3, true), c => { if (c.method === 'GET') return { body: [{ data: cloudOk, rev: 3 }] }; if (c.method === 'PATCH') return { body: [{ rev: 4 }] }; return { status: 500 }; });
+    const pushed = await waitFor(() => r2.calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!pushed, 'T15d normal v2 cloud data still syncs');
+    // a newer local copy is backed up raw before this version rewrites it
+    const newerLocal = j(Object.assign(baseState([item('z', 'z')]), { v: 3 }));
+    const r3 = await boot({ mutabeti_v2: newerLocal, mutabeti_v2_noacct: '1' });
+    log(ls(r3.w, 'mutabeti_v2_newer') === newerLocal || Object.keys(r3.w.localStorage).some(k => /newer/.test(k)), 'T15e a newer-format local copy is backed up raw');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

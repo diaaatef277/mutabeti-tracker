@@ -631,6 +631,7 @@ const Core = (() => {
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
+        if (parsed && Number(parsed.v) > 2) backupRaw(raw, '_newer');
         const before = Array.isArray(parsed && parsed.items) ? parsed.items.length : 0;
         const v = C.validate(parsed);
         if (v) {
@@ -2688,6 +2689,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
     if (sbMsg === 'busy') return X('بيتزامن...', 'Syncing...');
     if (sbMsg === 'off') return X('مفيش نت دلوقتي. التعديلات متحفوظة على الجهاز وهتتزامن أول ما النت يرجع.', 'Offline. Changes are saved on this device and will sync when you are back online.');
     if (sbMsg === 'err') return X('حصلت مشكلة في المزامنة. التعديلات لسه على جهازك، وهنحاول تاني.', 'Sync problem. Your changes are still on this device; will retry.');
+    if (sbMsg === 'newer') return X('بيانات السحابة محفوظة بنسخة أحدث من التطبيق ده. حدّث التطبيق (أغلقه وافتحه تاني). المزامنة موقوفة ولم يتم تغيير أي حاجة.', 'Cloud data was saved by a newer version of the app. Update the app (close and reopen it). Sync is paused and nothing was changed.');
     if (sbMsg === 'out') return X('الجلسة انتهت، سجّل دخول تاني.', 'Session ended, please sign in again.');
     const t = sbMeta.last ? new Date(sbMeta.last).toLocaleTimeString(isEn() ? 'en-US' : 'ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : '';
     return (sbMeta.dirty ? X('فيه تعديلات لسه متتزامنتش', 'Changes pending sync') : X('متزامن ✓', 'Synced ✓')) + (t ? ' · ' + t : '');
@@ -2716,6 +2718,8 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
         const g = await sbFetch('/rest/v1/app_state?select=data,rev&user_id=eq.' + sbSess.uid, { headers: H });
         if (!g.ok) throw new Error('srv');
         const row = g.json && g.json[0];
+        // data written by a newer app version: never merge it through this older code or write over it
+        if (row && row.data && Number(row.data.v) > 2) { sbStat('newer'); return; }
         const same = sbMeta.uid === sbSess.uid;
         if (!row) {
           if (!same && switchChoice === 'cloud' && !sbEmpty()) { if (!window.confirm(X('الحساب السحابي الجديد لا يحتوي على بيانات. هل تريد بدءه فارغًا ومسح بيانات هذا الجهاز؟', 'The new cloud account is empty. Start it empty and replace this device data?'))) { sbStat(''); return; } state = { v: 2, items: [], log: [], settings: { name: '', views: {}, _tombstones: [] } }; sbApplyLocal(state); }
