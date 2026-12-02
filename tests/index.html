@@ -399,6 +399,23 @@
     log(!!gone, 'T17c a revoked refresh token with nothing newer still signs out');
   });
 
+  await T('T18 a full or blocked storage warns once and keeps working in memory', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const orig = w.Storage.prototype.setItem;
+    w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    addIncome(w, '5');
+    const warned = await waitFor(() => [...d.querySelectorAll('.toast')].some(t => /تعذّر الحفظ|Could not save/.test(t.textContent)), 4000);
+    log(!!warned, 'T18a a failed save shows a warning');
+    const before = d.querySelectorAll('.toast').length;
+    addIncome(w, '6'); await sleep(300);
+    const n = [...d.querySelectorAll('.toast')].filter(t => /تعذّر الحفظ|Could not save/.test(t.textContent)).length;
+    log(n === 1, 'T18b the warning is shown once, not on every edit', 'count=' + n);
+    log(!!w.__app.state.exp && (w.__app.state.exp.inc || []).length === 2, 'T18c edits stay in memory after a failed save', 'inc=' + ((w.__app.state.exp || {}).inc || []).length);
+    w.Storage.prototype.setItem = orig;
+    log(JSON.parse(ls(w, 'mutabeti_v2')).items.length === 1, 'T18d the last good copy in storage is not corrupted');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
