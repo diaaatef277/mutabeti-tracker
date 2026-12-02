@@ -1090,7 +1090,7 @@ const Core = (() => {
     <h2>💾 النسخة الاحتياطية</h2><div class="box"><p class="muted">${sbSess ? X('البيانات محفوظة على جهازك وعلى حسابك السحابي. ', 'Your data is saved on this device and in your cloud account. ') : 'البيانات محفوظة على جهازك فقط. '}اعمل نسخة احتياطية من وقت للتاني.</p>
     <div class="big-btns"><button class="btn pri" data-act="export">تصدير ملف</button><button class="btn" data-act="showjson">عرض النص للنسخ</button><label class="btn" style="cursor:pointer">استيراد ملف<input type="file" id="ifile" accept=".json,.txt,application/json,text/plain" hidden></label>${hasPrev() ? '<button class="btn" data-act="restoreprev">استرجاع نسخة ما قبل الاستيراد</button>' : ''}${hasRawBk() ? '<button class="btn" data-act="dlraw">تنزيل نسخة الاسترجاع</button>' : ''}</div>
     <div id="jsonbox"></div></div>
-    <h2>🧪 بيانات</h2><div class="box"><div class="big-btns"><button class="btn" data-act="demo">إضافة بيانات تجريبية</button><button class="btn bad" data-act="wipe">مسح كل البيانات</button></div></div>
+    <h2>🧪 بيانات</h2><div class="box"><div class="big-btns"><button class="btn" data-act="demo">إضافة بيانات تجريبية</button><button class="btn bad" data-act="wipe">${wipeSignedIn() ? 'مسح كل البيانات (والسحابة)' : 'مسح كل البيانات'}</button></div>${wipeSignedIn() ? '<p class="muted">أنت مسجل دخول: المسح هيمسح نسختك على السحابة وعلى كل أجهزتك كمان. لو غلطت تقدر ترجّع نسخة قديمة من الإعدادات (آخر 40 نسخة).</p>' : ''}</div>
     ${lockSettingsBox()}${installBox()}<p class="muted"><a class="btn" href="#/report">📈 التقرير الشهري</a></p>
     <p class="muted" style="margin-top:20px">سبيلي v8 · ${state.items.length} عنصر</p>`;
   }
@@ -2438,7 +2438,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
       case 'demo': demo(); break;
       case 'wipe':
         if (b.dataset.sure) { state = { v: 2, items: [], log: [], settings: { name: '', views: {} } }; save(); toast('تم المسح'); go('#/'); }
-        else { b.dataset.sure = '1'; b.textContent = 'اضغط تاني للتأكيد'; }
+        else { b.dataset.sure = '1'; b.textContent = wipeSignedIn() ? 'هيمسح السحابة وكل أجهزتك. اضغط تاني للتأكيد' : 'اضغط تاني للتأكيد'; }
         break;
     }
   });
@@ -2558,6 +2558,7 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
   try { sbSess = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { }
   try { sbMeta = Object.assign(sbMeta, JSON.parse(localStorage.getItem(MKEY) || 'null') || {}); } catch (e) { }
   const sbSaveMeta = () => { try { localStorage.setItem(MKEY, JSON.stringify(sbMeta)); } catch (e) { } };
+  const wipeSignedIn = () => { try { return !!sbSess; } catch (e) { return false; } };
   const sbSaveSess = () => { try { if (sbSess) localStorage.setItem(SKEY, JSON.stringify(sbSess)); else localStorage.removeItem(SKEY); } catch (e) { } };
   const sbJson = () => { const s = Object.assign({}, state); delete s.fresh; return JSON.stringify(s); };
   async function sbFetch(path, opt) {

@@ -416,6 +416,27 @@
     log(JSON.parse(ls(w, 'mutabeti_v2')).items.length === 1, 'T18d the last good copy in storage is not corrupted');
   });
 
+  await T('T19 wipe-all warns clearly that it also wipes the cloud when signed in', async () => {
+    const cloud = baseState([item('a', 'a')]);
+    const h = c => c.method === 'GET' ? (c.url.includes('select=rev&') ? { body: [{ rev: 3 }] } : { body: [{ data: cloud, rev: 3 }] }) : c.method === 'PATCH' ? { body: [{ rev: 4 }] } : { status: 500 };
+    const { w, d } = await boot(syncSeed([item('a', 'a')], 3, false), h);
+    await waitFor(() => d.getElementById('topadd')); w.__app.go('#/settings');
+    const btn = await waitFor(() => d.querySelector('[data-act="wipe"]'));
+    log(!!btn && /السحابة/.test(btn.textContent), 'T19a signed-in: the wipe button itself mentions the cloud', btn && btn.textContent);
+    log(/كل أجهزتك/.test(d.body.innerText), 'T19b signed-in: a note says it wipes the cloud and all devices');
+    btn.click();
+    const b2 = d.querySelector('[data-act="wipe"]');
+    log(/السحابة/.test(b2.textContent) && /تاني للتأكيد/.test(b2.textContent) && w.__app.state.items.length === 1, 'T19c first tap only changes the label to a cloud warning; nothing deleted yet', b2.textContent);
+    // signed out: unchanged simple wording
+    const r2 = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => r2.d.getElementById('topadd')); r2.w.__app.go('#/settings');
+    const bt = await waitFor(() => r2.d.querySelector('[data-act="wipe"]'));
+    log(!!bt && !/السحابة/.test(bt.textContent) && !/المسح هيمسح نسختك/.test(r2.d.body.innerText), 'T19d signed-out: the wording is unchanged', bt && bt.textContent);
+    bt.click(); r2.d.querySelector('[data-act="wipe"]').click();
+    const gone = await waitFor(() => r2.w.__app.state.items.length === 0, 4000);
+    log(!!gone, 'T19e the two-tap wipe still works');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
