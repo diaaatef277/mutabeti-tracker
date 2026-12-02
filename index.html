@@ -2574,12 +2574,21 @@ const EN = {'د':'m','س':'h','ص':'p','و':'&',
     finally { clearTimeout(tm); }
   }
   function sbSetSess(j) { sbSess = { at: j.access_token, rt: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, uid: j.user && j.user.id, email: j.user && j.user.email }; sbSaveSess(); }
-  async function sbToken() {
+  // another tab may have refreshed the (single-use) refresh token already: read what it saved before using or burning ours
+  function sbStored() { try { const x = JSON.parse(localStorage.getItem(SKEY) || 'null'); return x && typeof x.rt === 'string' && sbSess && x.uid === sbSess.uid ? x : null; } catch (e) { return null; } }
+  async function sbToken(again) {
     if (!sbSess) return null;
     if (Date.now() > sbSess.exp - 60000) {
-      const r = await sbFetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: sbSess.rt }) });
+      const st = sbStored();
+      if (st && st.rt !== sbSess.rt) { sbSess = st; if (Date.now() <= sbSess.exp - 60000) return sbSess.at; }
+      const usedRt = sbSess.rt;
+      const r = await sbFetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: usedRt }) });
       if (r.ok && r.json && r.json.access_token) sbSetSess(r.json);
-      else if (r.status === 400 || r.status === 401) { sbSess = null; sbSaveSess(); return null; }
+      else if (r.status === 400 || r.status === 401) {
+        const st2 = sbStored();
+        if (st2 && st2.rt !== usedRt && !again) { sbSess = st2; return sbToken(true); } // the other tab won the race: use its session instead of signing out
+        sbSess = null; sbSaveSess(); return null;
+      }
       else throw new Error('net');
     }
     return sbSess.at;

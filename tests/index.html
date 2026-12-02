@@ -375,6 +375,30 @@
     log(!!pt, 'T16e a local edit still pushes');
   });
 
+  await T('T17 a refresh token already used by another tab does not sign the user out', async () => {
+    const cloud = baseState([item('a', 'a')]);
+    const expired = Object.assign({}, SESS, { rt: 'old-rt', exp: Date.now() - 1000 });
+    const other = Object.assign({}, SESS, { at: 'new-at', rt: 'new-rt', exp: Date.now() + 3600000 });
+    const ifr = () => document.querySelector('iframe').contentWindow;
+    let swapped = false;
+    const { w, calls } = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(expired), mutabeti_v2_sbmeta: j(META(3, false)) }, c => {
+      if (c.url.includes('grant_type=refresh_token')) {
+        if (c.body.refresh_token === 'old-rt') { if (!swapped) { swapped = true; ifr().localStorage.setItem('mutabeti_v2_sb', j(other)); } return { status: 400, body: { error: 'invalid_grant' } }; }
+        return { body: { access_token: 'new-at2', refresh_token: 'new-rt2', expires_in: 3600, user: { id: 'test-uid' } } };
+      }
+      if (c.method === 'GET') return { body: [{ data: cloud, rev: 3 }] };
+      return { status: 500 };
+    });
+    await waitFor(() => calls.some(c => c.url.includes('app_state')), 8000); await sleep(500);
+    const saved = ls(w, 'mutabeti_v2_sb');
+    log(!!saved && JSON.parse(saved).rt !== 'old-rt', 'T17a still signed in after the other tab won the refresh race', saved ? 'rt=' + JSON.parse(saved).rt : 'session removed');
+    log(calls.some(c => c.url.includes('app_state')), 'T17b sync went on with the other tab session');
+    // a genuinely revoked refresh token (nothing newer saved) still signs out
+    const r2 = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(expired), mutabeti_v2_sbmeta: j(META(3, false)) }, c => c.url.includes('grant_type=refresh_token') ? { status: 400, body: { error: 'invalid_grant' } } : { status: 500 });
+    const gone = await waitFor(() => ls(r2.w, 'mutabeti_v2_sb') === null, 8000);
+    log(!!gone, 'T17c a revoked refresh token with nothing newer still signs out');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
