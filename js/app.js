@@ -17,6 +17,7 @@ import { mountTasks, unmountTasks } from './tasks-react.js';
 import { mountHabits, unmountHabits } from './habits-react.js';
 import { mountWeek, unmountWeek } from './week-react.js';
 import { mountCalendar, unmountCalendar } from './calendar-react.js';
+import { mountDay, unmountDay } from './day-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -599,6 +600,17 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
 
   let dayViewDate = null;
+  function dayData() {
+    const dstr = dayViewDate || C.ymd(now()), today = C.ymd(now()), d = C.parse(dstr);
+    const all = ofType('task').filter(t => {
+      if (t.freq === 'once') return (t.due === dstr) || (t.doneDate === dstr) || (!t.due && dstr === today);
+      return C.showsToday(t, d);
+    });
+    const timed = all.filter(t => t.startTime).sort((a, b) => a.startTime.localeCompare(b.startTime));
+    const untimed = all.filter(t => !t.startTime).sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
+    const vm = t => ({ id: t.id, title: t.title, chip: t.startTime ? t.startTime : 'بدون وقت', muted: (t.durationMin ? String(t.durationMin) + ' دقيقة' : 'مدة غير محددة') + (t.cat ? ' · ' + t.cat : ''), done: C.isDone(t, d) });
+    return { dstr, timedTitle: '⏰ المهام المجدولة (' + timed.length + ')', untimedTitle: '📋 مهام بدون وقت (' + untimed.length + ')', timed: timed.map(vm), untimed: untimed.map(vm) };
+  }
   function dayView() {
     const dstr = dayViewDate || C.ymd(now()), today = C.ymd(now()), d = C.parse(dstr);
     const all = ofType('task').filter(t => {
@@ -1543,8 +1555,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); }
+  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); }
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
@@ -1562,7 +1574,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/learning') html = (window.React && window.ReactDOM && window.htm) ? null : englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓'); // React: js/learning-react.js
     else if (h === '#/plans') html = (window.React && window.ReactDOM && window.htm) ? null : collection(['plan'], 'الخطط والإجازات', '🗺️'); // React: js/collection-react.js
     else if (h === '#/calendar') html = (window.React && window.ReactDOM && window.htm) ? null : calendar(); // React: js/calendar-react.js
-    else if (h === '#/day') html = dayView();
+    else if (h === '#/day') html = (window.React && window.ReactDOM && window.htm) ? null : dayView(); // React: js/day-react.js
     else if (h === '#/goals') html = (window.React && window.ReactDOM && window.htm) ? null : goalsPage(); // React: js/goals-react.js
     else if (h === '#/yearplan') html = yearPlan();
     else if (h === '#/money') html = money_();
