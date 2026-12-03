@@ -7,6 +7,7 @@ import { SWSRC, PREFETCH } from './pwa.js';
 import { createReport } from './report.js';
 import { createLockUI } from './lockui.js';
 import { createOcr } from './ocr.js';
+import { mountInbox, unmountInbox } from './inbox-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -1364,7 +1365,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/habits') html = habits();
     else if (h === '#/week') html = week();
     else if (h === '#/more') html = morePage();
-    else if (h === '#/inbox') html = inboxPage();
+    else if (h === '#/inbox') html = (window.React && window.ReactDOM && window.htm) ? null : inboxPage(); // React trial: js/inbox-react.js
     else if (h === '#/review') html = reviewPage();
     else if (h === '#/books') html = collection(['book'], 'الكتب', '📚');
     else if (h === '#/movies') html = collection(['movie'], 'الأفلام والمسلسلات', '🎬');
@@ -1378,7 +1379,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/report') html = reportPage();
     else if (h === '#/settings') html = settings();
     else { html = dashboard() + mxMini(); cur = '#/'; }
-    $('#view').innerHTML = html;
+    if (html === null) { mountInbox($('#view'), inboxItems(), dfmt); } else { unmountInbox(); $('#view').innerHTML = html; }
     if (h === '#/money') updDraft();
     if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
