@@ -499,6 +499,38 @@
     log(!!ok, 'T21e going back a week shows that week number', (d.getElementById('wknum') || {}).textContent);
   });
 
+  await T('T22 language switch: every label and menu follows the chosen language, user text is never translated', async () => {
+    const AR = /[\u0600-\u06FF]+(?:[ ،]+[\u0600-\u06FF]+)*/g, LAT = /[A-Za-z]{3,}/;
+    const userStr = ['تم', 'مهم', 'حفظ', 'كتاب تجريبي', 'مهمة تجريبية'];
+    const seed = lang => ({ mutabeti_v2: j({ v: 2, items: [Object.assign(item('a', 'مهمة تجريبية'), { notes: 'تم', todos: [{ t: 'تم', d: false }], subtasks: [{ id: 'sub0000001', t: 'مهم', done: false }] }), { id: 'b', type: 'book', title: 'كتاب تجريبي', author: '', status: 'want', pages: 100, read: 10, notes: '', linkedNotes: [{ id: 'ln00000001', text: 'تم', created: '2026-12-01' }], todos: [], done: {}, created: '2026-11-26' }], log: [], settings: { name: '', lang, views: {}, goalsInit: true, _tombstones: [], inbox: [{ id: 'inb0000001', text: 'حفظ', created: '2026-12-01' }] } }), mutabeti_v2_noacct: '1' });
+    // visible text and attributes of the page
+    const scan = (d, w) => { const out = []; const vis = e => !!(e && (e.offsetParent || e.tagName === 'BODY' || w.getComputedStyle(e).position === 'fixed'));
+      const walk = n => { if (n.nodeType === 3) { if (vis(n.parentElement)) out.push(n.data); return; } if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.tagName)) return;
+        ['placeholder', 'aria-label', 'title', 'alt'].forEach(a => { const v = n.getAttribute(a); if (v) out.push(v); }); n.childNodes.forEach(walk); };
+      walk(d.body); return out; };
+    const routes = ['#/', '#/tasks', '#/books', '#/review', '#/inbox', '#/settings', '#/more', '#/calendar', '#/day', '#/item/a', '#/item/b'];
+    // English
+    let { w, d } = await boot(seed('en'));
+    await waitFor(() => d.getElementById('topadd'));
+    const left = [];
+    for (const r of routes) { w.__app.go(r); await sleep(350); scan(d, w).forEach(t => (t.match(AR) || []).forEach(m => { if (!userStr.includes(m.trim())) left.push(r + ' ' + m); })); }
+    log(left.length === 0, 'T22a English mode: no Arabic label or menu left on the main pages', left.slice(0, 6).join(' | '));
+    w.__app.go('#/item/a'); await sleep(350);
+    const vals = [...d.querySelectorAll('input.tinp')].map(e => e.value);
+    w.__app.go('#/item/b'); await sleep(350);
+    const ta = [...d.querySelectorAll('textarea')].map(e => e.value);
+    log(vals.includes('تم') && vals.includes('مهم') && ta.includes('تم'), 'T22b English mode: checklist items, subtasks and linked notes the user typed stay as typed', JSON.stringify(vals) + ' ' + JSON.stringify(ta));
+    w.__app.go('#/inbox'); await sleep(350);
+    const ib = d.body.innerText;
+    log(ib.includes('حفظ') && !/\bSave\b/.test(ib.replace(/Save[^\n]*review/i, '')), 'T22c English mode: an inbox item the user typed stays as typed', ib.slice(0, 160).replace(/\n/g, ' / '));
+    // Arabic
+    ({ w, d } = await boot(seed('ar')));
+    await waitFor(() => d.getElementById('topadd'));
+    const latin = [];
+    for (const r of ['#/', '#/books', '#/settings', '#/inbox']) { w.__app.go(r); await sleep(350); [...d.querySelectorAll('[aria-label]')].forEach(e => { const v = e.getAttribute('aria-label'); if (LAT.test(v)) latin.push(r + ' ' + v); }); }
+    log(latin.length === 0, 'T22d Arabic mode: no English aria-labels (view buttons, quick add)', latin.join(' | '));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
