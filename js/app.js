@@ -13,6 +13,7 @@ import { mountReview, unmountReview } from './review-react.js';
 import { mountGoals, unmountGoals } from './goals-react.js';
 import { mountCollection, unmountCollection } from './collection-react.js';
 import { mountLearning, unmountLearning } from './learning-react.js';
+import { mountTasks, unmountTasks } from './tasks-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -175,6 +176,25 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
 
   let tf = { freq: 'all', cat: 'all', q: '' }; let qaFreq = 'daily';
+  function taskVM(t, d) {
+    const done = C.isDone(t, d), st = C.streak(t, d);
+    const l = t.todos || []; const sp = l.length ? Math.round(l.filter(x => x.d).length / l.length * 100) : null;
+    const sa = Array.isArray(t.subtasks) ? t.subtasks : []; const sn = sa.filter(x => x.done).length;
+    return { id: t.id, title: t.title, done, prio: prioOf(t), muted: (FREQ.find(f => f[0] === t.freq) || FREQ[0])[1] + (t.cat ? ' · ' + t.cat : '') + (t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''), streak: st ? '🔥 ' + st : '', sub: sp == null ? null : { text: l.filter(x => x.d).length + '/' + l.length + ' · ' + sp + '%', p: sp }, subt: sa.length ? { text: '🧩 ' + sn + '/' + sa.length, p: Math.round(sn / sa.length * 100) } : null };
+  }
+  function tasksData() {
+    const d = now(); const all = ofType('task');
+    const cats = [...new Set(all.map(t => t.cat).filter(Boolean))];
+    let list = all.filter(t => (tf.freq === 'all' || (tf.freq === 'today' ? C.showsToday(t, d) : tf.freq === 'overdue' ? (t.freq === 'once' && t.due && t.due < C.ymd(d) && !C.isDone(t, d)) : t.freq === tf.freq)) && (tf.cat === 'all' || t.cat === tf.cat) && (!tf.q || t.title.toLowerCase().includes(tf.q.toLowerCase())));
+    const groups = [];
+    FREQ.forEach(([f, l]) => {
+      const g = list.filter(t => t.freq === f); if (!g.length) return;
+      if (tf.sort === 'prio') g.sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
+      const dn = g.filter(t => C.isDone(t, d)).length;
+      groups.push({ f, title: l + ' ', counts: dn + '/' + g.length + ' (' + Math.round(dn / g.length * 100) + '%)', tasks: g.map(t => taskVM(t, d)) });
+    });
+    return { qaFreq, q: tf.q, sort: tf.sort || 'def', freq: tf.freq, cat: tf.cat, cats, groups, freqOpts: FREQ.map(([f, l]) => [f, l]) };
+  }
   function tasks() {
     const d = now(); const all = ofType('task');
     const cats = [...new Set(all.map(t => t.cat).filter(Boolean))];
@@ -1429,15 +1449,15 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); }
+  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); }
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
     const h = location.hash || '#/'; const m = h.match(/^#\/item\/(.+)$/);
     let html, cur = h;
     if (m) html = detail(m[1]);
-    else if (h === '#/tasks') html = tasks();
+    else if (h === '#/tasks') html = (window.React && window.ReactDOM && window.htm) ? null : tasks(); // React: js/tasks-react.js
     else if (h === '#/habits') html = habits();
     else if (h === '#/week') html = week();
     else if (h === '#/more') html = (window.React && window.ReactDOM && window.htm) ? null : morePage(); // React: js/more-react.js
