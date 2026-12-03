@@ -11,6 +11,7 @@ import { mountInbox, unmountInbox } from './inbox-react.js';
 import { mountMore, unmountMore } from './more-react.js';
 import { mountReview, unmountReview } from './review-react.js';
 import { mountGoals, unmountGoals } from './goals-react.js';
+import { mountCollection, unmountCollection } from './collection-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -82,20 +83,30 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const stars = n => n ? `<span class="stars">${'★'.repeat(n)}</span>` : '';
   const pct = it => Math.round(C.progress(it) * 100);
   const bar = it => `<div class="bar ${pct(it) >= 100 ? 'ok' : ''}"><i style="width:${pct(it)}%"></i></div>`;
-  function sub(it) {
+  function subParts(it) {
     const d = now(); const p = [];
-    if (it.type === 'book') { if (it.author) p.push(esc(it.author)); if (C.num(it.pages)) p.push(`${C.num(it.read)}/${C.num(it.pages)} ص`); }
-    if (it.type === 'movie') { if (it.year) p.push(esc(it.year)); if (it.rating) p.push(stars(+it.rating)); }
-    if (it.type === 'playlist') { p.push(`باقي ${C.remaining(it)} من ${C.num(it.total)}`); }
-    if (it.type === 'cert') { const dl = C.daysLeft(it.date, d); if (dl != null) p.push(dl > 0 ? `باقي ${dl} يوم` : dl === 0 ? 'الامتحان النهارده' : 'عدّى'); p.push(`${pct(it)}%`); }
-    if (it.type === 'plan') { if (it.date) p.push(dfmt(it.date)); if (it.place) p.push(esc(it.place)); }
+    if (it.type === 'book') { if (it.author) p.push(['text', it.author]); if (C.num(it.pages)) p.push(['text', `${C.num(it.read)}/${C.num(it.pages)} ص`]); }
+    if (it.type === 'movie') { if (it.year) p.push(['text', it.year]); if (it.rating) p.push(['stars', +it.rating]); }
+    if (it.type === 'playlist') { p.push(['text', `باقي ${C.remaining(it)} من ${C.num(it.total)}`]); }
+    if (it.type === 'cert') { const dl = C.daysLeft(it.date, d); if (dl != null) p.push(['text', dl > 0 ? `باقي ${dl} يوم` : dl === 0 ? 'الامتحان النهارده' : 'عدّى']); p.push(['text', `${pct(it)}%`]); }
+    if (it.type === 'plan') { if (it.date) p.push(['text', dfmt(it.date)]); if (it.place) p.push(['text', it.place]); }
     if ((it.type === 'cert' || it.type === 'playlist')) {
-      if (it.instr) p.push('👤 ' + esc(it.instr));
-      if (it.sdate || it.edate) p.push('📆 ' + (it.sdate ? dfmt(it.sdate) : '…') + ' ← ' + (it.edate ? dfmt(it.edate) : '…'));
-      if (it.platform) p.unshift('🌐 ' + esc(it.platform));
+      if (it.instr) p.push(['text', '👤 ' + it.instr]);
+      if (it.sdate || it.edate) p.push(['text', '📆 ' + (it.sdate ? dfmt(it.sdate) : '…') + ' ← ' + (it.edate ? dfmt(it.edate) : '…')]);
+      if (it.platform) p.unshift(['text', '🌐 ' + it.platform]);
     }
-    return p.join(' · ');
+    const m = [];
+    for (const x of p) {
+      if (!m.length) { m.push(x.slice()); continue; }
+      const prev = m[m.length - 1];
+      if (x[0] === 'text' && prev[0] === 'text') prev[1] += ' · ' + x[1];
+      else if (x[0] === 'stars' && prev[0] === 'text') { prev[1] += ' · '; m.push(x); }
+      else if (x[0] === 'text' && prev[0] === 'stars') m.push(['text', ' · ' + x[1]]);
+      else m.push(x);
+    }
+    return m;
   }
+  function sub(it) { return subParts(it).map(x => x[0] === 'stars' ? stars(x[1]) : esc(x[1])).join(''); }
   function card(it) {
     const showBar = ['book', 'playlist', 'cert'].includes(it.type);
     return `<a class="card" href="#/item/${it.id}">${coverEl(it)}<div class="meta"><div class="nm">${esc(it.title)}</div><div class="muted">${sub(it)}</div>${showBar ? bar(it) : ''}</div></a>`;
@@ -257,6 +268,31 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
 
   let qs = {};
+  function itemVM(it) {
+    return { id: it.id, type: it.type, title: it.title, icon: it.icon || T[it.type].icon, coverGrad: grad(it), coverSrc: safeSrc(coverUrl(it)), subParts: subParts(it), pct: pct(it), showBar: ['book', 'playlist', 'cert'].includes(it.type), statusLabel: statusLabel(it), statusOf: C.statusOf(it), fav: !!it.fav };
+  }
+  function collectionData(types, title, icon) {
+    const key = types.join('+');
+    const sel = qs[key] && types.includes(qs[key].t) ? qs[key].t : types[0];
+    const q = (qs[key] && qs[key].q) || ''; const st = (qs[key] && qs[key].st) || 'all'; const gsel = (qs[key] && qs[key].g) || 'all'; const psel = (qs[key] && qs[key].pl) || 'all';
+    const type = sel; const view = viewOf(type);
+    let items = ofType(type).filter(i => (!q || i.title.toLowerCase().includes(q.toLowerCase()) || (i.author || '').toLowerCase().includes(q.toLowerCase())) && (st === 'all' || C.statusOf(i) === st) && (gsel === 'all' || i.genre === gsel) && (psel === 'all' || i.platform === psel));
+    if (type === 'plan' || type === 'cert') items.sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1); else items.reverse();
+    const stl = STAT[type] || [];
+    const filters = [];
+    if (types.length > 1) filters.push({ act: 'ctype', all: 'النوع', noAll: true, cur: type, opts: types.map(t => [t, T[t].icon + ' ' + T[t].plural]) });
+    if (stl.length) filters.push({ act: 'cst', all: 'كل الحالات', cur: st, opts: stl.map(([v, l]) => [v, l]) });
+    if (['book', 'movie', 'cert', 'playlist'].includes(type)) { const gs = [...new Set(catList(catGroup(type)).concat(ofType(type).map(i => i.genre).filter(Boolean)))]; if (gs.length) filters.push({ act: 'cgn', all: 'كل الأنواع', cur: gsel, opts: gs.map(g => [g, g]) }); }
+    if (['cert', 'playlist'].includes(type)) { const ps = [...new Set(catList('platform').concat(ofType(type).map(i => i.platform).filter(Boolean)))]; if (ps.length) filters.push({ act: 'cpl', all: 'كل المنصات', cur: psel, opts: ps.map(g => [g, g]) }); }
+    const vms = items.map(it => itemVM(it));
+    const data = { key, type, view, q, title, icon, stl, items: vms, filters, typeLabel: T[type].label, typeIcon: T[type].icon, typePlural: T[type].plural, segLabels: { gallery: X('معرض', 'Gallery'), board: X('لوحة', 'Board'), list: X('قائمة', 'List'), table: X('جدول', 'Table') }, iconTitle: icon + ' ' + title, addText: '＋ ' + T[type].label + ' جديد', emptyText: 'مفيش ' + T[type].plural + ' هنا لسه. اضغط + للإضافة' };
+    if (view === 'table') {
+      data.tableFields = T[type].fields.filter(f => !['isbn', 'url'].includes(f[0])).slice(0, 5);
+      const cellText = (it, f) => { const v = it[f[0]]; if (f[2] === 'select') { const o = (f[3] || []).find(x => String(x[0]) === String(v)); return o ? o[1] : ''; } if (f[2] === 'date') return v ? dfmt(v) : ''; return v == null ? '' : String(v); };
+      vms.forEach((vm, ix) => { vm.tableCells = data.tableFields.map(f => cellText(items[ix], f)); });
+    }
+    return data;
+  }
   function collection(types, title, icon) {
     const key = types.join('+');
     const sel = qs[key] && types.includes(qs[key].t) ? qs[key].t : types[0];
@@ -1364,8 +1400,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); }
+  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); }
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
@@ -1378,10 +1414,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/more') html = (window.React && window.ReactDOM && window.htm) ? null : morePage(); // React: js/more-react.js
     else if (h === '#/inbox') html = (window.React && window.ReactDOM && window.htm) ? null : inboxPage(); // React trial: js/inbox-react.js
     else if (h === '#/review') html = (window.React && window.ReactDOM && window.htm) ? null : reviewPage(); // React: js/review-react.js
-    else if (h === '#/books') html = collection(['book'], 'الكتب', '📚');
-    else if (h === '#/movies') html = collection(['movie'], 'الأفلام والمسلسلات', '🎬');
+    else if (h === '#/books') html = (window.React && window.ReactDOM && window.htm) ? null : collection(['book'], 'الكتب', '📚'); // React: js/collection-react.js
+    else if (h === '#/movies') html = (window.React && window.ReactDOM && window.htm) ? null : collection(['movie'], 'الأفلام والمسلسلات', '🎬'); // React: js/collection-react.js
     else if (h === '#/learning') html = englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓');
-    else if (h === '#/plans') html = collection(['plan'], 'الخطط والإجازات', '🗺️');
+    else if (h === '#/plans') html = (window.React && window.ReactDOM && window.htm) ? null : collection(['plan'], 'الخطط والإجازات', '🗺️'); // React: js/collection-react.js
     else if (h === '#/calendar') html = calendar();
     else if (h === '#/day') html = dayView();
     else if (h === '#/goals') html = (window.React && window.ReactDOM && window.htm) ? null : goalsPage(); // React: js/goals-react.js
