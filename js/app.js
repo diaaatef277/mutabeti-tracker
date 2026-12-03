@@ -21,6 +21,7 @@ import { mountDay, unmountDay } from './day-react.js';
 import { mountYearPlan, unmountYearPlan } from './yearplan-react.js';
 import { mountDashboard, unmountDashboard } from './dashboard-react.js';
 import { mountReport, unmountReport } from './report-react.js';
+import { mountDetail, unmountDetail } from './detail-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -720,6 +721,45 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function visible(f, it) { return !(f[0] === 'due' && it.freq !== 'once') && !(f[0] === 'wd' && it.freq !== 'weekly'); }
 
+  function detailData(id) {
+    const it = find(id);
+    if (!it) return { found: false };
+    const d = now(); const tdef = T[it.type]; const hasCover = !['task', 'habit'].includes(it.type);
+    const u = safeSrc(coverUrl(it));
+    const title = encodeURIComponent(it.title + (it.type === 'book' ? ' book cover' : it.type === 'movie' ? ' movie poster' : ''));
+    const sp = subPct(it);
+    const p = pct(it);
+    const prog = { kind: it.type, pct: p };
+    if (it.type === 'playlist') { prog.b1 = C.num(it.watched) + ' / ' + C.num(it.total); prog.muted = '· باقي ' + C.remaining(it) + ' فيديو · ' + p + '%'; prog.fin = C.finishDate(it, d) ? 'بالمعدل ده هتخلص حوالي ' + dfmt(C.finishDate(it, d), { day: 'numeric', month: 'long' }) : null; }
+    if (it.type === 'book') { prog.b1 = C.num(it.read) + ' / ' + C.num(it.pages) + ' صفحة'; prog.muted = '· ' + p + '%'; prog.fin = C.finishDate(it, d) ? 'هتخلصه حوالي ' + dfmt(C.finishDate(it, d), { day: 'numeric', month: 'long' }) : null; }
+    if (it.type === 'cert') { const dl = C.daysLeft(it.date, d), tp = C.topicsPerDay(it, d); prog.b1 = dl == null ? 'حدد تاريخ الامتحان' : dl > 0 ? 'باقي ' + dl + ' يوم' : dl === 0 ? 'الامتحان النهارده' : 'الامتحان عدّى'; prog.muted = '· المواضيع ' + p + '%'; prog.tp = tp ? 'محتاج ' + tp + ' موضوع في اليوم' : null; prog.focus = it.focus ? '⏱ مجموع المذاكرة: ' + Math.round(it.focus / 60 * 10) / 10 + ' ساعة' : null; }
+    if (it.type === 'task' || it.type === 'habit') { const st = C.streak(it, d); prog.done = C.isDone(it, d); prog.stateText = it.type === 'task' ? (prog.done ? 'تمت في الفترة الحالية' : 'لسه') : (prog.done ? 'اتعملت في الفترة الحالية' : 'لسه'); prog.streak = st ? '🔥 سلسلة ' + st : null; prog.focus = it.focus ? '⏱ ' + Math.round(it.focus / 60 * 10) / 10 + ' س' : null; if (it.type === 'habit' && it.freq === 'daily') prog.last14 = [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(n => C.isDone(it, C.addDays(d, -n))); }
+    const fields = tdef.fields.filter(f => visible(f, it)).map(f => {
+      const [k, l, t, opts] = f; const v = it[k] == null ? '' : it[k];
+      const out = { k, label: l, kind: t, v };
+      if (t === 'select') { let os = opts; if (v !== '' && v != null && !opts.some(o => String(o[0]) === String(v))) os = opts.concat([[v, v]]); out.opts = os.map(([ov, ol]) => [ov, ol, String(ov) === String(v)]); }
+      if (t === 'cat') out.cats = CATS;
+      return out;
+    });
+    const alerts = [];
+    if (isCourse(it)) { const bd = behindDays(it, d); if (bd > 0) alerts.push('⏰ متأخر عن الخطة ' + bd + ' يوم' + (it.type === 'playlist' && C.finishDate(it, d) ? ' · التوقع تخلص ' + dfmt(C.finishDate(it, d), { day: 'numeric', month: 'long', year: 'numeric' }) : '')); if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) alerts.push(dl < 0 ? '🔔 الشهادة انتهت، جدّدها' : dl === 0 ? '🔔 الشهادة بتنتهي النهارده' : '🔔 الشهادة بتنتهي بعد ' + dl + ' يوم، جدّدها'); } }
+    return {
+      found: true, id: it.id, hasCover, grad: grad(it), coverSrc: u,
+      canAutoCover: it.type === 'book' || it.type === 'movie', hasCoverImg: !!it.cover,
+      coverIt: itemVM(it), title: it.title, typeChip: tdef.icon + ' ' + tdef.label, fav: !!it.fav,
+      coverHint: it.type === 'book' || it.type === 'movie', coverHintUrl: 'https://www.google.com/search?tbm=isch&q=' + title, coverHintLink: 'دوّر على ' + (it.type === 'book' ? 'غلاف' : 'بوستر'),
+      prog, alerts,
+      icon: it.icon || '', typeIcon: tdef.icon, fields,
+      todosLabel: it.type === 'cert' ? 'مواضيع الامتحان' : it.type === 'task' ? 'قائمة تحقق إضافية' : 'قائمة تحقق',
+      subPct: sp, subPctText: sp != null ? sp + '%' : null,
+      todos: (it.todos || []).map((x, i) => ({ i, itemId: it.id, d: !!x.d, t: x.t })),
+      newTodoPh: it.type === 'task' ? 'أضف بند قائمة التحقق واضغط Enter' : 'أضف بند واضغط Enter',
+      subtasks: it.type === 'task' ? { counts: (it.subtasks || []).filter(x => x.done).length + '/' + (it.subtasks || []).length, rows: (it.subtasks || []).map(x => ({ id: x.id, itemId: it.id, done: !!x.done, t: x.t })) } : null,
+      quotes: it.type === 'book' ? (it.quotes || []).map((x, i) => ({ i, text: '“' + x.t + '”' })) : null,
+      notes: it.notes || '',
+      linkedNotes: ['book', 'playlist', 'cert'].includes(it.type) ? (it.linkedNotes || []).map(x => ({ id: x.id, itemId: it.id, head: x.created ? dfmt(x.created) : 'ملاحظة مرتبطة', text: x.text })) : null
+    };
+  }
   function detail(id) {
     const it = find(id);
     if (!it) return `<div class="empty"><b>🤷</b>العنصر مش موجود<br><a class="btn" href="#/">الرئيسية</a></div>`;
@@ -1665,13 +1705,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
   const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); }
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); }
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
     const h = location.hash || '#/'; const m = h.match(/^#\/item\/(.+)$/);
     let html, cur = h;
-    if (m) html = detail(m[1]);
+    let reactFn = null;
+    if (m) { html = (window.React && window.ReactDOM && window.htm) ? null : detail(m[1]); if (html === null) reactFn = () => mountDetail($('#view'), detailData(m[1])); } // React: js/detail-react.js
     else if (h === '#/tasks') html = (window.React && window.ReactDOM && window.htm) ? null : tasks(); // React: js/tasks-react.js
     else if (h === '#/habits') html = (window.React && window.ReactDOM && window.htm) ? null : habits(); // React: js/habits-react.js
     else if (h === '#/week') html = (window.React && window.ReactDOM && window.htm) ? null : week(); // React: js/week-react.js
@@ -1690,7 +1731,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/report') html = (window.React && window.ReactDOM && window.htm) ? null : reportPage(); // React: js/report-react.js
     else if (h === '#/settings') html = settings();
     else { html = (window.React && window.ReactDOM && window.htm) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
-    if (html === null) { unmountReactPages(); REACT_MOUNT[h](); } else { unmountReactPages(); $('#view').innerHTML = html; }
+    if (html === null) { unmountReactPages(); (reactFn || REACT_MOUNT[h])(); } else { unmountReactPages(); $('#view').innerHTML = html; }
     if (h === '#/money') updDraft();
     if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
