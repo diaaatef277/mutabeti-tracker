@@ -2,6 +2,8 @@
 import { KEY, $, esc, now, uid, mn, r2 } from './util.js';
 import { parseText, parseJsonImport } from './parse.js';
 import { fm, lineTot, itemsSum, loanLeft } from './money.js';
+import { PINK, hex, hashPin, verifyPin, migratePin, pinRec } from './lock.js';
+import { SWSRC, PREFETCH } from './pwa.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -1077,23 +1079,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return out.slice(0, 8).map(o => `<a class="row" href="#/money" data-mx="goto" data-a="${o[0]}|${o[1]}"><div class="t"><b>${o[2]}</b><span class="muted">${o[3]}</span></div></a>`).join('');
   }
   // ---------- lock ----------
-  const PINK = 'mutabeti_pin';
-  // Legacy verifier only: existing f-prefixed PINs are upgraded after a successful unlock.
-  const legacyHash0 = s => { let h = 2166136261 >>> 0; for (let i = 0; i < 4000; i++) for (let j = 0; j < s.length; j++) { h ^= s.charCodeAt(j) + i; h = Math.imul(h, 16777619) >>> 0; } return 'f' + h.toString(16); };
-  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-  async function hashPin(pin, salt) {
-    if (!window.crypto || !crypto.subtle || !window.TextEncoder) throw new Error('secure-crypto-unavailable');
-    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(String(salt)), iterations: 310000, hash: 'SHA-256' }, key, 256);
-    return 'p' + hex(bits);
-  }
-  async function verifyPin(pin, rec) {
-    if (rec && typeof rec.h === 'string' && rec.h.startsWith('p')) return { ok: (await hashPin(pin, rec.salt)) === rec.h, legacy: false };
-    const legacy = rec && typeof rec.h === 'string' ? (rec.h.startsWith('s') ? 's' + hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rec.salt + ':' + pin))) : legacyHash0(rec.salt + ':' + pin)) : '';
-    return { ok: legacy === rec.h, legacy: true };
-  }
-  async function migratePin(rec, pin) { const salt = hex(crypto.getRandomValues(new Uint8Array(16))); const h = await hashPin(pin, salt); localStorage.setItem(PINK, JSON.stringify({ salt, h })); }
-  const pinRec = () => { try { return JSON.parse(localStorage.getItem(PINK) || 'null'); } catch (e) { return null; } };
   let lockedAt = 0, fails = (() => { try { return Math.min(4, Math.max(0, parseInt(localStorage.getItem(PINK + '_f'), 10) || 0)); } catch (e) { return 0; } })(); let blockUntil = (() => { try { return +localStorage.getItem(PINK + '_bu') || 0; } catch (e) { return 0; } })();
   function showLock() {
     if (document.getElementById('lock')) return; document.body.classList.add('locked');
@@ -1127,7 +1112,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function pinScheduleLock() { clearTimeout(pinIdleTimer); if (!pinRec() || document.hidden || document.getElementById('lock')) return; pinIdleTimer = setTimeout(() => { if (pinRec() && !document.hidden) showLock(); }, AWAY); }
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { if (pinRec()) { pinTouch(); pinScheduleLock(); } }, { passive: true }));
   // ---------- install / offline ----------
-  const SWSRC = `const C='mutabeti-v8';self.addEventListener('install',e=>{self.skipWaiting();});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).then(r=>{if(r&&r.ok&&new URL(e.request.url).origin===location.origin){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));}return r;}).catch(()=>caches.match(e.request,{ignoreSearch:true}).then(m=>m||caches.match(self.registration.scope,{ignoreSearch:true}))));});`;
   const pw = { prompt: null, sw: 'none' };
   function iconUrl(f) { return new URL(f, location.href).href; }
   const ACCENTS = ['green', 'blue', 'purple', 'orange', 'rose', 'teal'];
@@ -1140,7 +1124,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (!web) return;
     try { const u = location.href.split('#')[0]; const man = { name: 'سبيلي', short_name: 'سبيلي', start_url: u, scope: u.replace(/[^/]*$/, ''), display: 'standalone', dir: 'rtl', lang: 'ar', background_color: '#111b18', theme_color: '#000000', icons: [{ src: iconUrl('icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: iconUrl('icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: iconUrl('icon-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }; const addMan = href => { const l = document.createElement('link'); l.rel = 'manifest'; l.href = href; document.head.appendChild(l); }; fetch('manifest.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(() => addMan('manifest.json')).catch(() => { try { addMan(URL.createObjectURL(new Blob([JSON.stringify(man)], { type: 'application/manifest+json' }))); } catch (e) { } }); } catch (e) { }
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pw.prompt = e; if (location.hash === '#/settings') render(); });
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { pw.sw = 'reg'; return navigator.serviceWorker.ready; }).then(() => { pw.sw = 'ready'; ['', 'styles.css', 'js/core.js', 'js/i18n-en.js', 'js/app.js', 'js/util.js', 'js/data.js', 'js/parse.js', 'js/money.js'].forEach(f => fetch(f ? new URL(f, location.href.split('#')[0]).href : location.href.split('#')[0], { cache: 'reload' }).catch(() => { })); if (location.hash === '#/settings') render(); }).catch(() => { pw.sw = 'fail'; });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { pw.sw = 'reg'; return navigator.serviceWorker.ready; }).then(() => { pw.sw = 'ready'; PREFETCH.forEach(f => fetch(f ? new URL(f, location.href.split('#')[0]).href : location.href.split('#')[0], { cache: 'reload' }).catch(() => { })); if (location.hash === '#/settings') render(); }).catch(() => { pw.sw = 'fail'; });
   }
   function installBox() {
     const web = /^https?:$/.test(location.protocol);
