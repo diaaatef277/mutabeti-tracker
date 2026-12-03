@@ -963,7 +963,36 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const d = { title: X('المصاريف', 'Expenses'), tabs, curTab: mx.tab, sectionAria: X('القسم', 'Section'), monthBar: null, sum: null, fab: (mx.tab === 'sum' || mx.tab === 'buy') ? X('إضافة مشتريات', 'Add purchase') : null };
     if (mx.tab === 'sum' || mx.tab === 'buy') d.monthBar = { label: mlabel(curM()), prevAria: X('الشهر اللي قبله', 'Previous month'), nextAria: X('الشهر اللي بعده', 'Next month'), prevArrow: isEn() ? '◀' : '▶', nextArrow: isEn() ? '▶' : '◀' };
     if (mx.tab === 'sum') d.sum = mxSumData();
+    if (mx.tab === 'buy') d.buy = mxBuyData();
     return d;
+  }
+  // View-model for the Money purchases tab: mirrors mxBuy()/mxBuyResults()/mxCompare() exactly.
+  function mxBuyData() {
+    const e = ex(), k = curM();
+    const cats = [...new Set(e.tx.filter(t => String(t.d).slice(0, 7) === k).map(t => t.cat))];
+    let l = e.tx.filter(t => String(t.d).slice(0, 7) === k && (!mx.fcat || t.cat === mx.fcat)).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
+    const query = normN(mx.buyq || '');
+    l = l.filter(t => !query || normN([t.note, catName(t.cat), ...(t.items || []).map(i => i.n)].join(' ')).includes(query));
+    const tot = r2(l.reduce((sum, t) => sum + mn(t.amt), 0));
+    const q = normN(mx.cq || '');
+    const hist = priceHist().filter(o => o.e.length >= 2 && (!q || normN(o.n).includes(q))).sort((a, b) => b.e.length - a.e.length).slice(0, 30).map(o => {
+      const last = o.e[o.e.length - 1], prev = o.e[o.e.length - 2]; const lo = o.e.reduce((a2, b2) => b2.p < a2.p ? b2 : a2), hi = o.e.reduce((a2, b2) => b2.p > a2.p ? b2 : a2);
+      const ch = Math.round((last.p - prev.p) / prev.p * 100);
+      return {
+        name: o.n, summaryPre: '· ' + X('آخر سعر', 'last') + ' ', lastP: fm(last.p),
+        arrow: ch > 0 ? { style: 'color:var(--bad)', text: '▲ ' + ch + '%' } : ch < 0 ? { style: 'color:var(--ok)', text: '▼ ' + (-ch) + '%' } : { style: null, text: '＝' },
+        summaryPost: ' · ' + o.e.length + ' ' + X('مرات', 'times'),
+        loPre: X('الأرخص', 'Cheapest') + ': ', loP: fm(lo.p), loPost: ' (' + mdf(lo.d) + (lo.s ? ' · ' + lo.s : '') + ') · ' + X('الأغلى', 'Highest') + ': ', hiP: fm(hi.p), hiPost: ' (' + mdf(hi.d) + (hi.s ? ' · ' + hi.s : '') + ')',
+        entries: o.e.slice().reverse().map(x => ({ pre: mdf(x.d) + ' · ', p: fm(x.p), post: x.s ? ' · ' + x.s : '' }))
+      };
+    });
+    return {
+      searchVal: mx.buyq || '', searchPh: X('ابحث في مشتريات الشهر…', 'Search this month’s purchases…'), searchAria: X('بحث في المشتريات', 'Search purchases'),
+      chips: cats.length > 1 ? [{ v: '', label: X('الكل', 'All'), on: !mx.fcat }].concat(cats.map(c => ({ v: c, label: catIcon(c) + ' ' + catName(c), on: mx.fcat === c }))) : null,
+      rows: l.map(txVM), tot: fm(tot), cur: cur(), totLabel: X('الإجمالي', 'Total'), emptyText: X('مفيش مشتريات في الشهر ده. اضغط ＋ أو سجّل فاتورة.', 'No purchases this month. Tap ＋ or record a receipt.'),
+      labels: { fixed: X('ثابت', 'Fixed'), itemsSummary: X('الأصناف', 'Items'), edit: X('تعديل', 'Edit'), del: X('حذف', 'Delete') },
+      cmp: { title: X('مقارنة أسعار نفس الصنف', 'Price comparison'), searchVal: mx.cq || '', searchPh: X('دوّر على صنف…', 'Search an item…'), rows: hist, emptyText: X('بتظهر هنا الأصناف اللي اتسجلت في فاتورتين أو أكتر بأسعار (سجّل الأصناف من الفواتير أو القوائم).', 'Items bought at least twice with prices show up here (record items from receipts or lists).') }
+    };
   }
   const normN = s => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
   const addMonths = (s, n) => { const d = C.parse(s); const t = new Date(d.getFullYear(), d.getMonth() + n, 1, 12); const dim = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); t.setDate(Math.min(d.getDate(), dim)); return C.ymd(t); };
@@ -1766,7 +1795,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/day') html = (window.React && window.ReactDOM && window.htm) ? null : dayView(); // React: js/day-react.js
     else if (h === '#/goals') html = (window.React && window.ReactDOM && window.htm) ? null : goalsPage(); // React: js/goals-react.js
     else if (h === '#/yearplan') html = (window.React && window.ReactDOM && window.htm) ? null : yearPlan(); // React: js/yearplan-react.js
-    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && mx.tab === 'sum') ? null : money_(); // React: js/money-react.js (summary tab; other tabs still string-rendered)
+    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && (mx.tab === 'sum' || mx.tab === 'buy')) ? null : money_(); // React: js/money-react.js (summary+purchases tabs; other tabs still string-rendered)
     else if (h === '#/report') html = (window.React && window.ReactDOM && window.htm) ? null : reportPage(); // React: js/report-react.js
     else if (h === '#/settings') html = settings();
     else { html = (window.React && window.ReactDOM && window.htm) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js

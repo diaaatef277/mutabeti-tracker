@@ -2,8 +2,20 @@
 import { makePage } from './reactpage.js';
 import { RpTxRow } from './report-react.js';
 
-const mxPg = makePage(), mxH = mxPg.h, mxSt = mxPg.st;
+const mxPg = makePage(), mxH = mxPg.h, mxSt = mxPg.st, mxOrd = mxPg.ord;
 const mxSelAttr = el => { if (el) el.setAttribute('selected', ''); };
+const mxBuyqRef = el => { if (!el) return; mxOrd('type', 'data-mxi', 'value', 'placeholder', 'aria-label')(el); };
+const mxCqRef = el => { if (!el) return; mxOrd('type', 'data-mxi', 'value', 'placeholder')(el); mxSt('width:100%')(el); };
+
+function MxBuyBody(props) {
+  const b = props.b;
+  return [mxH`<div class="tool" key="tool"><input type="search" data-mxi="buyq" defaultValue=${b.searchVal} placeholder=${b.searchPh} aria-label=${b.searchAria} ref=${mxBuyqRef} /><button class="btn sm" data-mx="csv">⬇ CSV</button></div>`,
+    mxH`<div id="buy-results" key="res">${b.chips ? mxH`<div class="chips">${b.chips.map(c => mxH`<button key=${c.v} class=${c.on ? 'on' : ''} data-mx="fcat" data-a=${c.v}>${c.label}</button>`)}</div>` : ''}<div class="box">${b.rows.length ? b.rows.map(t => mxH`<${RpTxRow} key=${t.id} t=${t} labels=${b.labels} />`).concat(mxH`<div class="row" key="tot"><div class="t"><b>${b.totLabel}: <bdi>${b.tot}</bdi> ${b.cur}</b></div></div>`) : mxH`<p class="muted">${b.emptyText}</p>`}</div></div>`,
+    mxH`<h2 key="cmph">💲 ${b.cmp.title}</h2>`,
+    mxH`<div class="box" key="cmp"><input type="search" data-mxi="cq" defaultValue=${b.cmp.searchVal} placeholder=${b.cmp.searchPh} ref=${mxCqRef} /><div id="mx-price-results">${b.cmp.rows.length ? b.cmp.rows.map(r => mxH`<details class="mxcmp" key=${r.name}><summary><b>${r.name}</b> <span class="muted">${r.summaryPre}<bdi>${r.lastP}</bdi> ${r.arrow.style ? mxH`<span ref=${mxSt(r.arrow.style)}>${r.arrow.text}</span>` : r.arrow.text}${r.summaryPost}</span></summary>
+      <div class="muted">${r.loPre}<b><bdi>${r.loP}</bdi></b>${r.loPost}<b><bdi>${r.hiP}</bdi></b>${r.hiPost}</div>
+      ${r.entries.map((x, ix) => mxH`<div class="muted" key=${ix}>${x.pre}<bdi>${x.p}</bdi>${x.post}</div>`)}</details>`) : mxH`<p class="muted">${b.cmp.emptyText}</p>`}</div></div>`];
+}
 
 function MxSumBody(props) {
   const s = props.s;
@@ -31,6 +43,7 @@ function MoneyScreen(props) {
     mxH`<div class="fsel" key="tabs"><select data-fsel="mxtab" aria-label=${d.sectionAria}>${d.tabs.map(t => mxH`<option key=${t.v} value=${t.v} ref=${d.curTab === t.v ? mxSelAttr : null}>${t.label}</option>`)}</select></div>`,
     d.monthBar ? mxH`<div class="mxmon" key="mon"><button class="ib2" data-mx="mon" data-a="-1" aria-label=${d.monthBar.prevAria}>${d.monthBar.prevArrow}</button><b>${d.monthBar.label}</b><button class="ib2" data-mx="mon" data-a="1" aria-label=${d.monthBar.nextAria}>${d.monthBar.nextArrow}</button></div>` : '',
     d.sum ? mxH`<${MxSumBody} key="sum" s=${d.sum} />` : '',
+    d.buy ? mxH`<${MxBuyBody} key="buy" b=${d.buy} />` : '',
     d.fab ? mxH`<button class="fab" data-mx="buyadd" aria-label=${d.fab} key="fab">＋</button>` : ''];
 }
 
