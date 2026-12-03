@@ -1,59 +1,18 @@
 /*APP*/
+import { KEY, $, esc, now, uid, mn, r2 } from './util.js';
+import { parseText, parseJsonImport } from './parse.js';
+import { fm, lineTot, itemsSum, loanLeft } from './money.js';
+import { PINK, hex, hashPin, verifyPin, migratePin, pinRec } from './lock.js';
+import { SWSRC, PREFETCH } from './pwa.js';
+import { createReport } from './report.js';
+import { createLockUI } from './lockui.js';
+import { createOcr } from './ocr.js';
+import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
-  const KEY = 'mutabeti_v2';
-  const $ = s => document.querySelector(s);
-  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const now = () => window.__NOW ? new Date(window.__NOW) : new Date();
-  const uid = () => 'i' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 
-  const FREQ = [['daily', 'يومي'], ['weekly', 'أسبوعي'], ['monthly', 'شهري'], ['yearly', 'سنوي'], ['once', 'مرة واحدة']];
-  const CATS = ['مذاكرة', 'قراءة', 'Infrastructure', 'SysAdmin', 'AI', 'شهادة', 'صحة', 'أسرة', 'شخصي'];
-  const HFREQ = [['daily', 'يومي'], ['weekly', 'أسبوعي'], ['monthly', 'شهري']];
-  const WD = [['', 'أي يوم'], [6, 'السبت'], [0, 'الأحد'], [1, 'الاثنين'], [2, 'الثلاثاء'], [3, 'الأربعاء'], [4, 'الخميس'], [5, 'الجمعة']];
-  const BOOK_GENRES = ['رواية', 'خيال علمي', 'فانتازيا', 'برمجة', 'DevOps', 'تطوير ذات', 'دين', 'تاريخ', 'سيرة ذاتية', 'إدارة', 'علم نفس', 'أطفال', 'أخرى'].map(g => [g, g]);
-  const MOVIE_GENRES = ['أكشن', 'كوميدي', 'دراما', 'خيال علمي', 'رعب', 'رومانسي', 'وثائقي', 'أنمي', 'عائلي', 'مصري', 'أخرى'].map(g => [g, g]);
-  const PRIO = [['h', '🔴 عالية'], ['m', '🟠 متوسطة'], ['l', '🟢 منخفضة']];
-  const PRANK = { h: 0, m: 1, l: 2 };
-  const prioOf = t => t.prio === 'h' ? 'h' : t.prio === 'l' ? 'l' : 'm';
-  const COURSE_CATS = [];
-  const PLATFORMS = [];
-  const CAT_DEFAULTS = { book: BOOK_GENRES.map(x => x[0]), movie: MOVIE_GENRES.map(x => x[0]), course: ['برمجة', 'شبكات', 'فايروول', 'Backup', 'Virtualization', 'Cloud'], platform: ['YouTube', 'Coursera', 'Udemy', 'أخرى'] };
-  const CAT_LABEL = { book: '📚 أنواع الكتب', movie: '🎬 أنواع الأفلام', course: '🎓 تصنيفات الكورسات والشهادات', platform: '🌐 منصات الكورسات' };
-  const catGroup = t => (t === 'cert' || t === 'playlist') ? 'course' : t;
-  const catArr = { book: BOOK_GENRES, movie: MOVIE_GENRES, course: COURSE_CATS, platform: PLATFORMS };
   function catList(g) { const c = state.settings.cats; return (c && Array.isArray(c[g])) ? c[g] : CAT_DEFAULTS[g]; }
   function syncCats() { state.items.forEach(i => { if (i.type === 'task' && i.prio !== 'h' && i.prio !== 'm' && i.prio !== 'l') i.prio = 'm'; }); for (const g of ['book', 'movie', 'course', 'platform']) { const a = catArr[g]; a.length = 0; if (g === 'course' || g === 'platform') a.push(['', '—']); catList(g).forEach(x => a.push([x, x])); } }
-  const STAT = {
-    book: [['want', 'عايز أقراه'], ['reading', 'بقرأه'], ['paused', 'متوقف مؤقتاً'], ['done', 'خلصته']],
-    movie: [['want', 'عايز أشوفه'], ['watched', 'اتفرجت عليه']],
-    playlist: [['new', 'لسه مبدأتش'], ['going', 'بدأت'], ['paused', 'متوقف'], ['done', 'خلصت']],
-    cert: [['planned', 'لسه مبدأتش'], ['studying', 'بدأت'], ['paused', 'متوقف'], ['passed', 'خلصت (نجحت)']],
-    plan: [['upcoming', 'جاي'], ['done', 'تم']]
-  };
-  const RATING = [[0, 'بدون تقييم'], [1, '★'], [2, '★★'], [3, '★★★'], [4, '★★★★'], [5, '★★★★★']];
-  const YEARS = [['', '—']].concat([-1, 0, 1, 2, 3].map(n => { const y = String(now().getFullYear() + n); return [y, y]; }));
-  const CF = [['instr', 'المحاضر', 'text'], ['sdate', 'تاريخ البدء', 'date'], ['edate', 'تاريخ الانتهاء', 'date'], ['py', 'ضمن خطة سنة', 'select', YEARS]];
-  const T = {
-    task: { label: 'مهمة', icon: '✅', plural: 'المهام', fields: [
-      ['freq', 'التكرار', 'select', FREQ], ['cat', 'التصنيف', 'cat'], ['due', 'الموعد', 'date'], ['prio', 'الأهمية', 'select', PRIO], ['wd', 'في يوم', 'select', WD], ['startTime', 'وقت البداية (اختياري)', 'time'], ['durationMin', 'المدة بالدقائق (اختياري)', 'num']] },
-    habit: { label: 'عادة', icon: '🔁', plural: 'العادات', fields: [
-      ['freq', 'التكرار', 'select', HFREQ], ['cat', 'التصنيف', 'cat']] },
-    book: { label: 'كتاب', icon: '📚', plural: 'الكتب', fields: [
-      ['author', 'المؤلف', 'text'], ['status', 'الحالة', 'select', STAT.book], ['pages', 'عدد الصفحات', 'num'], ['read', 'قرأت (صفحة)', 'num'], ['pace', 'صفحات/يوم', 'num'], ['rating', 'التقييم', 'select', RATING], ['genre', 'النوع', 'select', BOOK_GENRES], ['isbn', 'ISBN (لغلاف تلقائي)', 'text'], ['py', 'ضمن خطة سنة', 'select', YEARS], ['weeklyEstimateMin', 'وقت متوقع أسبوعيًا بالدقائق (اختياري)', 'num']] },
-    movie: { label: 'فيلم', icon: '🎬', plural: 'الأفلام', fields: [
-      ['year', 'السنة', 'text'], ['status', 'الحالة', 'select', STAT.movie], ['who', 'مع مين', 'select', [['', '—'], ['alone', 'لوحدي'], ['family', 'مع الأسرة'], ['friends', 'مع أصحاب']]], ['rating', 'التقييم', 'select', RATING], ['genre', 'النوع', 'select', MOVIE_GENRES], ['date', 'تاريخ المشاهدة', 'date']] },
-    playlist: { label: 'بلاي ليست', icon: '▶️', plural: 'بلاي ليست', fields: [
-      ['channel', 'القناة', 'text'], ['genre', 'التصنيف', 'select', COURSE_CATS], ['platform', 'المنصة', 'select', PLATFORMS], ['cs', 'حالة الكورس', 'select', STAT.playlist], ['total', 'عدد الفيديوهات', 'num'], ['watched', 'اتفرجت على', 'num'], ['pace', 'فيديو/يوم', 'num'], ['url', 'الرابط', 'url'], ...CF, ['weeklyEstimateMin', 'وقت متوقع أسبوعيًا بالدقائق (اختياري)', 'num']] },
-    cert: { label: 'شهادة', icon: '🎓', plural: 'الشهادات', fields: [
-      ['code', 'الكود (مثلاً AZ-104)', 'text'], ['provider', 'الجهة', 'text'], ['genre', 'التصنيف', 'select', COURSE_CATS], ['platform', 'المنصة', 'select', PLATFORMS], ['status', 'حالة الكورس', 'select', STAT.cert], ['date', 'تاريخ الامتحان', 'date'], ['price', 'سعر الامتحان', 'num'], ['center', 'مركز / مكان الامتحان', 'text'], ['expiry', 'تاريخ انتهاء الشهادة (تجديد)', 'date'], ...CF, ['weeklyEstimateMin', 'وقت متوقع أسبوعيًا بالدقائق (اختياري)', 'num']] },
-    plan: { label: 'خطة / حدث', icon: '🗺️', plural: 'الخطط', fields: [
-      ['kind', 'النوع', 'select', [['event', 'حدث في المجال'], ['outing', 'خروجة'], ['trip', 'سفر / إجازة'], ['movie', 'فيلم مع الأسرة'], ['other', 'تاني']]], ['date', 'التاريخ', 'date'], ['status', 'الحالة', 'select', STAT.plan], ['place', 'المكان', 'text'], ['link', 'رابط', 'url']] }
-  };
-  const DEFAULTS = {
-    task: { freq: 'daily', cat: '', prio: 'm' }, habit: { freq: 'daily', cat: '' }, book: { status: 'want', rating: 0 }, movie: { status: 'want', rating: 0 },
-    playlist: { total: 0, watched: 0, cs: 'new' }, cert: { status: 'planned' }, plan: { kind: 'outing', status: 'upcoming' }
-  };
 
   const loadInfo = { corrupt: false, dropped: 0 };
   let state = load();
@@ -581,9 +540,6 @@
   const catIcon = k => { const c = MCATS.find(x => x[0] === k); return c ? c[1] : '🏷'; };
   const catOpts = sel => allCats().map(k => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${catIcon(k)} ${esc(catName(k))}</option>`).join('');
   const cur = () => X('ج.م', 'EGP');
-  const mn = v => { const n = Number(String(v == null ? '' : v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫]/g, '.').replace(/[٬\s]/g, '').replace(/^([^,]*),(\d{1,2})$/, '$1.$2').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
-  const r2 = n => Math.round(n * 100) / 100;
-  const fm = n => r2(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
   const money = n => `<bdi>${fm(n)}</bdi> ${cur()}`;
   const mkey = d => C.ymd(d).slice(0, 7);
   const curM = () => mx.m || (mx.m = mkey(now()));
@@ -592,8 +548,6 @@
   const today = () => C.ymd(now());
   const dayIn = k => { const t = today(); return t.slice(0, 7) === k ? t : k + '-01'; };
   const mdf = s => s ? C.parse(s).toLocaleDateString(isEn() ? 'en-US' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short' }) : '';
-  const lineTot = i => r2(mn(i.q == null || i.q === '' ? 1 : i.q) * mn(i.p));
-  const itemsSum = a => r2((a || []).reduce((s, i) => s + lineTot(i), 0));
   function mxCalc(key) {
     const ck = 'mxCalc|' + dataRevision + '|' + key; if (summaryCache.has(ck)) return summaryCache.get(ck);
     const e = ex(); const inM = d => d && String(d).slice(0, 7) === key; let sal = 0, oth = 0, lin = 0, lout = 0, spent = 0; const byCat = {};
@@ -602,7 +556,6 @@
     e.tx.forEach(t => { if (inM(t.d)) { spent += mn(t.amt); byCat[t.cat] = (byCat[t.cat] || 0) + mn(t.amt); } });
     const result = { sal: r2(sal), oth: r2(oth), lin: r2(lin), lout: r2(lout), spent: r2(spent), byCat, bal: r2(sal + oth + lin - lout - spent) }; summaryCache.set(ck, result); return result;
   }
-  const loanLeft = l => r2(mn(l.amt) - (l.pays || []).reduce((s, p) => s + mn(p.amt), 0));
   function mxTabs() {
     const T2 = [['sum', '📊', 'ملخص', 'Summary'], ['buy', '🧾', 'مشتريات', 'Purchases'], ['lists', '🛒', 'قوائم', 'Lists'], ['loans', '🤝', 'سلف', 'Loans'], ['scan', '📷', 'فاتورة', 'Receipt'], ['items', '📈', 'أصناف', 'Items']];
     return `<div class="fsel"><select data-fsel="mxtab" aria-label="${X('القسم', 'Section')}">${T2.map(t => `<option value="${t[0]}"${mx.tab === t[0] ? ' selected' : ''}>${t[1]} ${X(t[2], t[3])}</option>`).join('')}</select></div>`;
@@ -822,39 +775,8 @@
   const PRESET = { food: ['لبن', 'عيش', 'جبنة', 'بيض', 'رز', 'مكرونة', 'زيت', 'سكر', 'شاي', 'فراخ'], med: ['علاج الضغط', 'فيتامينات', 'مسكن'], tel: ['باقة موبايل', 'باقة الإنترنت المنزلي', 'كارت شحن'] };
   const PRE_EN = { food: ['Milk', 'Bread', 'Cheese', 'Eggs', 'Rice', 'Pasta', 'Oil', 'Sugar', 'Tea', 'Chicken'], med: ['Blood pressure meds', 'Vitamins', 'Painkiller'], tel: ['Mobile plan', 'Home internet plan', 'Recharge card'] };
   // ---------- receipt: parse / import ----------
-  const AD = s => String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g, '.').replace(/٬/g, '');
-  const TOTRE = /(اجمالي|إجمالي|الاجمالي|الإجمالي|المجموع|مجموع|total|صافي|net amount|amount due|grand)/i;
-  const SKIPRE = /(subtotal|sub total|vat|tax|ضريبة|ضريبه|خصم|discount|نقد|cash|change|الباقي|visa|فيزا|رقم الفاتورة|invoice|tel[: ]|هاتف|تليفون|شكرا|thank|الكاشير|cashier)/i;
-  const NUM = '(\\d+(?:\\.\\d+)?)', CURW = '(?:ج\\.?\\s?م\\.?|جنيه|egp|le|l\\.e\\.?)?';
-  function parseText(txt) {
-    const items = []; let total = null, date = '';
-    String(txt || '').split(/\r?\n/).forEach(raw => {
-      let s = AD(raw).replace(/[|_]/g, ' ').replace(/\s+/g, ' ').trim(); if (!s) return;
-      const dm = s.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/) || null; const dm2 = s.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
-      if (dm) { date = dm[1] + '-' + C.pad(+dm[2]) + '-' + C.pad(+dm[3]); return; } if (dm2) { date = dm2[3] + '-' + C.pad(+dm2[2]) + '-' + C.pad(+dm2[1]); return; }
-      if (TOTRE.test(s) && !/sub/i.test(s)) { const m = s.match(new RegExp(NUM + '\\s*' + CURW + '\\s*$', 'i')); if (m) total = mn(m[1]); return; }
-      if (SKIPRE.test(s)) return;
-      let n = '', q = 1, p = 0, m;
-      const parts = s.split(/\t|;|،|,(?=\s*\d)/).map(x => x.trim()).filter(x => x !== '');
-      const isN = x => /^\d+(?:\.\d+)?$/.test(x);
-      if (parts.length >= 2 && isN(parts[parts.length - 1]) && /[A-Za-z\u0600-\u06FF]/.test(parts[0])) {
-        if (parts.length >= 3 && isN(parts[parts.length - 2])) { n = parts.slice(0, -2).join(' '); q = mn(parts[parts.length - 2]); p = mn(parts[parts.length - 1]); } else { n = parts.slice(0, -1).join(' '); p = mn(parts[parts.length - 1]); }
-      } else if ((m = s.match(new RegExp('^(.*?)[\\s:–-]+' + NUM + '\\s*[x×*]\\s*' + NUM + '\\s*(?:=\\s*\\d+(?:\\.\\d+)?)?\\s*' + CURW + '$', 'i')))) { n = m[1]; q = mn(m[2]); p = mn(m[3]); }
-      else if ((m = s.match(new RegExp('^(.*?)[\\s:–-]*' + NUM + '\\s*' + CURW + '$', 'i')))) { n = m[1]; p = mn(m[2]); }
-      else return;
-      n = n.replace(/[\s:–-]+$/, '').replace(/^[\s•*·-]+/, '').trim(); if (!/[A-Za-z\u0600-\u06FF]/.test(n) || !(p > 0)) return;
-      items.push({ n, q: q > 0 ? q : 1, p });
-    });
-    return { items, total, date };
-  }
-  function parseJsonImport(text) {
-    let t = String(text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim(); const a = t.indexOf('{'), b = t.lastIndexOf('}'), a2 = t.indexOf('['), b2 = t.lastIndexOf(']');
-    if (a < 0 && a2 >= 0) t = t.slice(a2, b2 + 1); else if (a >= 0 && (a2 < 0 || a < a2)) t = t.slice(a, b + 1);
-    const o = JSON.parse(t); const arr = Array.isArray(o) ? o : (o && Array.isArray(o.items) ? o.items : null); if (!arr) throw new Error('no items');
-    const items = arr.map(i => { if (!i || typeof i !== 'object') return null; const n = String(i.n || i.name || i.item || '').trim(); const q = i.q != null ? mn(i.q) : i.qty != null ? mn(i.qty) : 1; let p = i.p != null ? mn(i.p) : i.price != null ? mn(i.price) : 0; const tt = i.t != null ? mn(i.t) : i.total != null ? mn(i.total) : 0; if (!(p > 0) && tt > 0) p = r2(tt / (q > 0 ? q : 1)); return n && p > 0 ? { n, q: q > 0 ? q : 1, p } : null; }).filter(Boolean);
-    const meta = Array.isArray(o) ? {} : o; let cat = String(meta.cat || meta.category || ''); const ck = allCats().find(k => k === cat || catName(k) === cat || (MCATS.find(c => c[0] === k) || [])[3] === cat); 
-    return { items, total: meta.total != null ? mn(meta.total) : null, date: /^\d{4}-\d{2}-\d{2}$/.test(meta.date || '') ? meta.date : '', store: String(meta.store || meta.merchant || '').slice(0, 80), cat: ck || (cat ? 'c:' + cat : '') };
-  }
+  const impCatKey = cat => allCats().find(k => k === cat || catName(k) === cat || (MCATS.find(c => c[0] === k) || [])[3] === cat);
+
   function newDraft(r, src, over) {
     mx.draft = Object.assign({ d: r.date || today(), store: r.store || '', cat: r.cat || 'food', items: r.items.slice(), total: r.total, src }, over || {}); mx.tab = 'scan'; render();
     setTimeout(() => { const el = $('#mxdraft'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }, 30);
@@ -894,27 +816,7 @@
     <textarea id="mx-json" data-mxi="jt" rows="5" dir="ltr" style="width:100%">${esc(mx.jsonTxt)}</textarea><button class="btn pri" data-mx="jimp" style="margin-top:6px">${X('استيراد', 'Import')}</button></div>${mxDraft()}`;
   }
   // ---------- OCR ----------
-  const TESS_SRI = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
-  function loadScript(src) { return new Promise((res, rej) => { if (window.Tesseract) return res(); const s = document.createElement('script'); s.src = src; s.crossOrigin = 'anonymous'; if (TESS_SRI) s.integrity = TESS_SRI; s.onload = res; s.onerror = () => rej(new Error('load')); document.head.appendChild(s); }); }
-  async function prepImage(file) {
-    const bmp = await createImageBitmap(file); const sc = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)); const w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc);
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0, w, h);
-    const id = cx.getImageData(0, 0, w, h), a = id.data; for (let i = 0; i < a.length; i += 4) { let g = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11; g = Math.max(0, Math.min(255, (g - 128) * 1.4 + 128)); a[i] = a[i + 1] = a[i + 2] = g; } cx.putImageData(id, 0, 0);
-    return new Promise(r => cv.toBlob(r, 'image/png'));
-  }
-  async function runOcr(file) {
-    const st = $('#mx-st'); const t0 = Date.now(); const say = t => { mx.st = t; const s2 = $('#mx-st'); if (s2) s2.textContent = t; };
-    if (!navigator.onLine) { say(X('مفيش إنترنت: القراءة بالكاميرا مش هتشتغل. استخدم لصق الأصناف أو JSON.', 'No internet: camera reading cannot run. Use paste or JSON instead.')); return; }
-    try {
-      say(X('بنحمّل محرك القراءة…', 'Loading the reading engine…')); await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-      say(X('بنجهّز الصورة…', 'Preparing the image…')); const blob = await prepImage(file);
-      const res = await window.Tesseract.recognize(blob, 'ara+eng', { logger: m => { if (m.status) say((m.status === 'recognizing text' ? X('بنقرأ النص ', 'Reading text ') : X('تحميل: ', 'Loading: ') + m.status + ' ') + Math.round((m.progress || 0) * 100) + '%'); } });
-      const text = (res && res.data && res.data.text) || ''; mx.pasteTxt = text; const r = parseText(text);
-      say(X('خلصت القراءة في ', 'Done in ') + Math.round((Date.now() - t0) / 1000) + X(' ثانية. لقينا ', ' s. Found ') + r.items.length + X(' صنف، راجعهم تحت.', ' items, review them below.'));
-      if (!r.items.length) { toast(X('مقدرتش أطلّع أصناف واضحة، عدّل النص في الخانة وحلّله', 'No clear items found. Edit the text and parse it again.')); mx.tab = 'scan'; render(); return; }
-      newDraft(r, 'ocr');
-    } catch (err) { say(X('فشلت القراءة (غالباً النت أو تحميل المحرك). استخدم لصق الأصناف أو JSON.', 'Reading failed (probably the network or engine download). Use paste or JSON instead.')); }
-  }
+  const { runOcr } = createOcr({ X: (a, e2) => X(a, e2), toast: m => toast(m), render: () => render(), newDraft: (r, s, o) => newDraft(r, s, o), mx });
   // ---------- family errands ----------
   const STORES = [['sm', '🏪', 'سوبر ماركت', 'Supermarket'], ['mall', '🏬', 'مول', 'Mall'], ['ph', '💊', 'صيدلية', 'Pharmacy'], ['ot', '📍', 'مكان تاني', 'Other']];
   const stName = k => { const s = STORES.find(x => x[0] === k) || STORES[3]; return s[1] + ' ' + X(s[2], s[3]); };
@@ -1076,7 +978,7 @@
       case 'edel': { const x = erq().find(z => z.id === v); if (x && cf(X('تحذف الطلب؟ (لو اتشترى، مشترياته هتتشال كمان)', 'Delete the request? (if bought, its purchase is removed too)'))) { if (x.done) errandUndo(x); e.errands = e.errands.filter(z => z.id !== v); addTombstone('errands', v); save(); render(); } break; }
       case 'eesave': { const x = erq().find(z => z.id === v); const n = $('#mxee-n').value.trim(); if (!x || !n) return; Object.assign(x, { n, q: mn($('#mxee-q').value) > 0 ? mn($('#mxee-q').value) : 1, cat: $('#mxee-c').value, store: $('#mxee-s').value, who: $('#mxee-w').value.trim(), prio: $('#mxee-p').value }); const pe = $('#mxee-p'); if (pe && x.done && mn(pe.value) > 0) x.p = mn(pe.value); if (x.done) { const t = e.tx.find(z => z.er === x.id); if (t) { t.amt = lineTot(x); t.cat = x.cat; t.note = stName(x.store) + (x.who ? ' · ' + x.who : ''); t.items = [{ n: x.n, q: x.q, p: x.p }]; } } save(); closeSheet(); render(); break; }
       case 'parse': { const r = parseText($('#mx-paste').value); if (!r.items.length) { toast(X('مقدرتش ألاقي أصناف. اكتب سطر لكل صنف: الاسم ثم السعر', 'No items found. One line per item: name then price')); return; } newDraft(r, 'paste'); break; }
-      case 'jimp': { try { const r = parseJsonImport($('#mx-json').value); if (!r.items.length) throw 0; newDraft(r, 'json'); } catch (x) { toast(X('الـ JSON مش مظبوط أو مفيش أصناف بأسعار', 'JSON is invalid or has no priced items')); } break; }
+      case 'jimp': { try { const r = parseJsonImport($('#mx-json').value, impCatKey); if (!r.items.length) throw 0; newDraft(r, 'json'); } catch (x) { toast(X('الـ JSON مش مظبوط أو مفيش أصناف بأسعار', 'JSON is invalid or has no priced items')); } break; }
       case 'dadd': mx.draft.items.push({ n: '', q: 1, p: 0 }); render(); break;
       case 'drow': mx.draft.items.splice(+v, 1); render(); break;
       case 'dfix': { const d = mx.draft, diff = r2(d.total - itemsSum(d.items)); d.items.push({ n: X('ضريبة / فروق', 'Tax / difference'), q: 1, p: diff }); render(); break; }
@@ -1108,48 +1010,11 @@
   /*ENDMONEY*/
   /*EXTRAS*/
   // ---------- monthly report ----------
-  const rp = { m: null };
-  const rpK = () => rp.m || (rp.m = mkey(now()));
-  function reportData(k) {
-    const inM = d => d && String(d).slice(0, 7) === k; const e = state.exp ? ex() : null;
-    const fin = state.items.filter(i => ['book', 'movie', 'cert', 'playlist'].includes(i.type) && isFin(i) && inM(i.doneDate));
-    const started = state.items.filter(i => ['book', 'cert', 'playlist'].includes(i.type) && inM(i.sdate) && !isFin(i));
-    const going = state.items.filter(i => ['book', 'cert', 'playlist'].includes(i.type) && !isFin(i) && C.progress(i) > 0 && C.progress(i) < 1);
-    const lg = state.log.filter(l => inM(l.d)); const ticks = lg.filter(l => l.k !== 'p' && l.k !== 'b'); const focus = lg.filter(l => l.k === 'p' && l.kind !== 'break').reduce((s, l) => s + (+l.m || 0), 0);
-    const days = new Set(lg.map(l => l.d)).size;
-    const c = mxCalc(k); const tx = (e ? e.tx : []).filter(t => inM(t.d)).sort((a, b) => mn(b.amt) - mn(a.amt));
-    const cats = Object.entries(c.byCat).sort((a, b) => b[1] - a[1]);
-    return { k, fin, started, going, ticks: ticks.length, focus, days, c, cats, top: tx.slice(0, 3), ntx: tx.length, bd: (e && e.budgets) || {}, errBought: e ? erq().filter(x => x.done && inM(x.bd)).length : 0, errOpen: e ? erq().filter(x => !x.done).length : 0, loansLeft: e ? r2(e.loans.filter(l => l.dir === 'taken').reduce((s, l) => s + Math.max(0, loanLeft(l)), 0)) : 0 };
-  }
-  const tn = it => T[it.type].icon + ' ' + it.title;
-  function reportText(k) {
-    const r = reportData(k), L2 = [];
-    L2.push(X('تقرير شهر ', 'Report for ') + mlabel(k)); L2.push('');
-    L2.push(X('📚 التعلّم', '📚 Learning'));
-    L2.push(X('خلصت: ', 'Finished: ') + (r.fin.length ? r.fin.map(tn).join('، ') : X('لا شيء', 'none')));
-    if (r.started.length) L2.push(X('بدأت: ', 'Started: ') + r.started.map(tn).join('، '));
-    L2.push(X(`قيد التقدم: ${r.going.length}`, `In progress: ${r.going.length}`));
-    L2.push(X(`مهام وعادات اتعملت: ${r.ticks} · أيام نشاط: ${r.days}${r.focus ? ' · تركيز ' + r.focus + ' دقيقة' : ''}`, `Tasks and habits done: ${r.ticks} · active days: ${r.days}${r.focus ? ' · focus ' + r.focus + ' min' : ''}`)); L2.push('');
-    L2.push(X('💰 المصاريف', '💰 Spending'));
-    L2.push(X(`الدخل: ${fm(r.c.sal + r.c.oth)} · اتصرف: ${fm(r.c.spent)} · الباقي: ${fm(r.c.bal)} ${cur()}`, `Income: ${fm(r.c.sal + r.c.oth)} · Spent: ${fm(r.c.spent)} · Left: ${fm(r.c.bal)} ${cur()}`));
-    r.cats.forEach(([ck, v]) => L2.push(`- ${catName(ck)}: ${fm(v)}${r.bd[ck] ? ' / ' + fm(r.bd[ck]) : ''}`));
-    if (r.top.length) L2.push(X('أكبر مشتريات: ', 'Biggest purchases: ') + r.top.map(t => `${fm(t.amt)} (${t.note || catName(t.cat)})`).join('، '));
-    L2.push(X(`طلبات الأسرة: اتشترى ${r.errBought} · لسه ${r.errOpen}`, `Family errands: bought ${r.errBought} · open ${r.errOpen}`));
-    if (r.loansLeft) L2.push(X('سلف عليّا متبقية: ', 'Loans I still owe: ') + fm(r.loansLeft));
-    return L2.join('\n');
-  }
-  function reportPage() {
-    const k = rpK(), r = reportData(k); const inc = r.c.sal + r.c.oth;
-    const li = a => a.length ? a.map(i => `<a class="row" href="#/item/${i.id}"><div class="t"><b>${esc(tn(i))}</b></div></a>`).join('') : `<p class="muted">${X('لا شيء', 'None')}</p>`;
-    return `<h1>📈 ${X('التقرير الشهري', 'Monthly report')}</h1><div class="mxmon"><button class="ib2" data-mx="rmon" data-a="-1" aria-label="${X('الشهر اللي قبله', 'Previous month')}">${isEn() ? '◀' : '▶'}</button><b>${esc(mlabel(k))}</b><button class="ib2" data-mx="rmon" data-a="1" aria-label="${X('الشهر اللي بعده', 'Next month')}">${isEn() ? '▶' : '◀'}</button></div>
-    <h2>📚 ${X('التعلّم والإنجاز', 'Learning and progress')}</h2><div class="box mxgrid"><div><span class="muted">${X('خلّصت', 'Finished')}</span><b>${r.fin.length}</b></div><div><span class="muted">${X('بدأت', 'Started')}</span><b>${r.started.length}</b></div><div><span class="muted">${X('مهام وعادات اتعملت', 'Tasks/habits done')}</span><b>${r.ticks}</b></div><div><span class="muted">${X('أيام نشاط', 'Active days')}</span><b>${r.days}</b></div>${r.focus ? `<div><span class="muted">${X('دقايق تركيز', 'Focus minutes')}</span><b>${r.focus}</b></div>` : ''}<div><span class="muted">${X('قيد التقدم الآن', 'In progress now')}</span><b>${r.going.length}</b></div></div>
-    <h3>${X('اللي خلصته الشهر ده', 'Finished this month')}</h3><div class="box">${li(r.fin)}</div>${r.started.length ? `<h3>${X('اللي بدأته', 'Started')}</h3><div class="box">${li(r.started)}</div>` : ''}
-    <h2>💰 ${X('المصاريف', 'Spending')}</h2><div class="box mxgrid"><div><span class="muted">${X('الدخل', 'Income')}</span><b>${money(inc)}</b></div><div><span class="muted">${X('اتصرف', 'Spent')}</span><b>${money(r.c.spent)}</b></div><div><span class="muted">${X('الباقي', 'Left')}</span><b>${money(r.c.bal)}</b></div><div><span class="muted">${X('سلف عليّا', 'Loans I owe')}</span><b>${money(r.loansLeft)}</b></div></div>
-    ${r.cats.length ? `<div class="box" style="margin-top:8px">${r.cats.map(([ck, v]) => `<div class="mxcat"><span>${catIcon(ck)} ${esc(catName(ck))}</span><span><bdi>${fm(v)}</bdi>${r.bd[ck] ? ' / <bdi>' + fm(r.bd[ck]) + '</bdi>' : ''}</span><div class="bar"><i style="width:${Math.min(100, Math.round(v / (r.bd[ck] || r.cats[0][1]) * 100))}%"></i></div></div>`).join('')}</div>` : `<p class="muted">${X('مفيش مشتريات الشهر ده.', 'No purchases this month.')}</p>`}
-    ${r.top.length ? `<h3>${X('أكبر المشتريات', 'Biggest purchases')}</h3><div class="box">${r.top.map(txRow).join('')}</div>` : ''}
-    <p class="muted">${X(`طلبات الأسرة: اتشترى ${r.errBought} · لسه ${r.errOpen}`, `Family errands: bought ${r.errBought} · open ${r.errOpen}`)}</p>
-    <div class="big-btns noprint"><button class="btn pri" data-mx="rcopy">📋 ${X('نسخ التقرير كنص', 'Copy report as text')}</button><button class="btn" data-mx="rprint">🖨 ${X('طباعة / PDF', 'Print / PDF')}</button></div>`;
-  }
+  const { rp, rpK, reportData, reportText, reportPage } = createReport({
+    S: () => state, ex: () => ex(), isFin: it => isFin(it), mxCalc: k => mxCalc(k), erq: () => erq(),
+    X: (a, e2) => X(a, e2), isEn: () => isEn(), mlabel: k => mlabel(k), mkey: d => mkey(d), cur: () => cur(),
+    catName: k => catName(k), catIcon: k => catIcon(k), money: n => money(n), txRow: t => txRow(t)
+  });
   // ---------- global search extension ----------
   function mxSearch(q) {
     if (!state.exp) return ''; const e = ex(), n = normN(q), out = [];
@@ -1160,57 +1025,8 @@
     return out.slice(0, 8).map(o => `<a class="row" href="#/money" data-mx="goto" data-a="${o[0]}|${o[1]}"><div class="t"><b>${o[2]}</b><span class="muted">${o[3]}</span></div></a>`).join('');
   }
   // ---------- lock ----------
-  const PINK = 'mutabeti_pin';
-  // Legacy verifier only: existing f-prefixed PINs are upgraded after a successful unlock.
-  const legacyHash0 = s => { let h = 2166136261 >>> 0; for (let i = 0; i < 4000; i++) for (let j = 0; j < s.length; j++) { h ^= s.charCodeAt(j) + i; h = Math.imul(h, 16777619) >>> 0; } return 'f' + h.toString(16); };
-  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
-  async function hashPin(pin, salt) {
-    if (!window.crypto || !crypto.subtle || !window.TextEncoder) throw new Error('secure-crypto-unavailable');
-    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(String(salt)), iterations: 310000, hash: 'SHA-256' }, key, 256);
-    return 'p' + hex(bits);
-  }
-  async function verifyPin(pin, rec) {
-    if (rec && typeof rec.h === 'string' && rec.h.startsWith('p')) return { ok: (await hashPin(pin, rec.salt)) === rec.h, legacy: false };
-    const legacy = rec && typeof rec.h === 'string' ? (rec.h.startsWith('s') ? 's' + hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rec.salt + ':' + pin))) : legacyHash0(rec.salt + ':' + pin)) : '';
-    return { ok: legacy === rec.h, legacy: true };
-  }
-  async function migratePin(rec, pin) { const salt = hex(crypto.getRandomValues(new Uint8Array(16))); const h = await hashPin(pin, salt); localStorage.setItem(PINK, JSON.stringify({ salt, h })); }
-  const pinRec = () => { try { return JSON.parse(localStorage.getItem(PINK) || 'null'); } catch (e) { return null; } };
-  let lockedAt = 0, fails = (() => { try { return Math.min(4, Math.max(0, parseInt(localStorage.getItem(PINK + '_f'), 10) || 0)); } catch (e) { return 0; } })(); let blockUntil = (() => { try { return +localStorage.getItem(PINK + '_bu') || 0; } catch (e) { return 0; } })();
-  function showLock() {
-    if (document.getElementById('lock')) return; document.body.classList.add('locked');
-    const d = document.createElement('div'); d.id = 'lock'; d.innerHTML = `<div class="lockbox"><div style="font-size:42px">🔒</div><h2>${X('التطبيق مقفول', 'App locked')}</h2><input id="lockin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="${X('اكتب الرقم السري', 'Enter your PIN')}"><div id="lockmsg" class="muted" style="min-height:20px"></div><button class="btn pri" id="lockgo">${X('فتح', 'Unlock')}</button><p><button class="btn sm" id="lockforgot">${X('نسيت الرقم؟', 'Forgot PIN?')}</button></p></div>`;
-    document.body.appendChild(d); const inp = d.querySelector('#lockin'); setTimeout(() => inp.focus(), 50);
-    const go = async () => { const m = d.querySelector('#lockmsg'); if (Date.now() < blockUntil) { m.textContent = X('استنى شوية وحاول تاني', 'Wait a moment and retry'); return; } const r = pinRec(); if (!r) { d.remove(); document.body.classList.remove('locked'); return; } let verified = false; try { const v = await verifyPin(inp.value, r); verified = v.ok; if (verified && v.legacy) await migratePin(r, inp.value); } catch (err) { m.textContent = X('القفل الآمن غير متاح في هذا المتصفح. افتح التطبيق عبر HTTPS أو متصفح حديث.', 'Secure PIN support is unavailable. Open the app over HTTPS in a modern browser.'); return; } if (verified) { fails = 0; try { localStorage.removeItem(PINK + '_f'); } catch (e) { } d.remove(); document.body.classList.remove('locked'); pinTouch(); pinScheduleLock(); } else { fails++; try { localStorage.setItem(PINK + '_f', String(fails)); } catch (e) { } inp.value = ''; m.textContent = X('الرقم غلط', 'Wrong PIN'); if (fails >= 5) { blockUntil = Date.now() + 30000; try { localStorage.setItem(PINK + '_bu', String(blockUntil)); localStorage.removeItem(PINK + '_f'); } catch (e) { } fails = 0; m.textContent = X('محاولات كتير، استنى ٣٠ ثانية', 'Too many tries, wait 30 seconds'); } } };
-    d.querySelector('#lockgo').onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
-    d.querySelector('#lockforgot').onclick = () => { if (window.confirm(X('لو نسيت الرقم الحل الوحيد إنك تمسح كل بيانات التطبيق من الجهاز ده (وتستورد نسخة احتياطية بعدها). تمسح؟', 'If you forgot the PIN the only way in is to erase all app data on this device (then import a backup). Erase?'))) { try { localStorage.removeItem(PINK); localStorage.removeItem(KEY); localStorage.removeItem(KEY + '_sbmeta'); } catch (e) { } location.reload(); } };
-  }
-  function lockSettingsBox() {
-    const has = !!pinRec();
-    return `<h2>🔒 ${X('قفل التطبيق', 'App lock')}</h2><div class="box"><p class="muted">${X('رقم سري بيتطلب عند فتح التطبيق وبعد ما تغيب عنه ٥ دقايق أو أكتر. ده قفل شاشة بس: البيانات نفسها مش متشفّرة، ومحدش يقدر يفتح التطبيق من غير الرقم، لكن اللي معاه جهازك ومعاه خبرة ممكن يوصلها من المتصفح. لو نسيت الرقم لازم تمسح البيانات.', 'A PIN is required when the app opens and after you have been away for 5 minutes or more. This is a screen lock only: the data is not encrypted. If you forget the PIN you must erase the data.')}</p>
-    <div class="fld"><label>${has ? X('رقم جديد (٤ إلى ١٢ رقم)', 'New PIN (4 to 12 digits)') : X('الرقم السري (٤ إلى ١٢ رقم)', 'PIN (4 to 12 digits)')}</label><input id="pin1" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>
-    <div class="fld"><label>${X('أكّد الرقم', 'Confirm PIN')}</label><input id="pin2" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>
-    ${has ? `<div class="fld"><label>${X('الرقم الحالي', 'Current PIN')}</label><input id="pin0" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>` : ''}
-    <div class="big-btns"><button class="btn pri" data-mx="pinset">${has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock')}</button>${has ? `<button class="btn bad" data-mx="pinoff">${X('إلغاء القفل', 'Turn off lock')}</button>` : ''}</div></div>`;
-  }
-  async function pinSet() {
-    const r = pinRec(), p1 = $('#pin1').value, p2 = $('#pin2').value;
-    if (r) { let v; try { v = await verifyPin(($('#pin0') || {}).value || '', r); } catch (e) { toast(X('التشفير الآمن غير متاح في هذا المتصفح', 'Secure crypto is unavailable in this browser')); return; } if (!v.ok) { toast(X('الرقم الحالي غلط', 'Current PIN is wrong')); return; } }
-    if (!/^\d{4,12}$/.test(p1)) { toast(X('الرقم لازم يكون ٤ لـ ١٢ رقم', 'PIN must be 4 to 12 digits')); return; } if (p1 !== p2) { toast(X('الرقمين مش متطابقين', 'PINs do not match')); return; }
-    let salt, h; try { salt = hex(crypto.getRandomValues(new Uint8Array(16))); h = await hashPin(p1, salt); } catch (e) { toast(X('القفل الآمن يحتاج متصفح حديث واتصال HTTPS', 'Secure PIN requires a modern browser and HTTPS')); return; } localStorage.setItem(PINK, JSON.stringify({ salt, h })); toast(X('اتفعّل القفل', 'Lock is on')); pinTouch(); render(); pinScheduleLock();
-  }
-  async function pinOff() { const r = pinRec(); if (!r) return; let v; try { v = await verifyPin(($('#pin0') || {}).value || '', r); } catch (e) { toast(X('التشفير الآمن غير متاح في هذا المتصفح', 'Secure crypto is unavailable in this browser')); return; } if (!v.ok) { toast(X('اكتب الرقم الحالي صح', 'Enter the current PIN')); return; } localStorage.removeItem(PINK); toast(X('اتلغى القفل', 'Lock is off')); render(); }
-  const PTS = PINK + '_ts', AWAY = 300000;
-  const pinTouch = () => { if (document.getElementById('lock')) return; try { localStorage.setItem(PTS, String(Date.now())); } catch (e) { } };
-  const pinAway = () => { try { const t = +localStorage.getItem(PTS) || 0; return !t || Date.now() - t >= AWAY; } catch (e) { return true; } };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { lockedAt = Date.now(); pinTouch(); clearTimeout(pinIdleTimer); } else if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); } });
-  window.addEventListener('pagehide', () => { pinTouch(); clearTimeout(pinIdleTimer); });
-  let pinIdleTimer = null;
-  function pinScheduleLock() { clearTimeout(pinIdleTimer); if (!pinRec() || document.hidden || document.getElementById('lock')) return; pinIdleTimer = setTimeout(() => { if (pinRec() && !document.hidden) showLock(); }, AWAY); }
-  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { if (pinRec()) { pinTouch(); pinScheduleLock(); } }, { passive: true }));
+  const { showLock, lockSettingsBox, pinSet, pinOff, pinTouch, pinAway, pinScheduleLock } = createLockUI({ X: (a, e2) => X(a, e2), toast: m => toast(m), render: () => render() });
   // ---------- install / offline ----------
-  const SWSRC = `const C='mutabeti-v8';self.addEventListener('install',e=>{self.skipWaiting();});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).then(r=>{if(r&&r.ok&&new URL(e.request.url).origin===location.origin){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));}return r;}).catch(()=>caches.match(e.request,{ignoreSearch:true}).then(m=>m||caches.match(self.registration.scope,{ignoreSearch:true}))));});`;
   const pw = { prompt: null, sw: 'none' };
   function iconUrl(f) { return new URL(f, location.href).href; }
   const ACCENTS = ['green', 'blue', 'purple', 'orange', 'rose', 'teal'];
@@ -1223,7 +1039,7 @@
     if (!web) return;
     try { const u = location.href.split('#')[0]; const man = { name: 'سبيلي', short_name: 'سبيلي', start_url: u, scope: u.replace(/[^/]*$/, ''), display: 'standalone', dir: 'rtl', lang: 'ar', background_color: '#111b18', theme_color: '#000000', icons: [{ src: iconUrl('icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: iconUrl('icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: iconUrl('icon-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }; const addMan = href => { const l = document.createElement('link'); l.rel = 'manifest'; l.href = href; document.head.appendChild(l); }; fetch('manifest.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(() => addMan('manifest.json')).catch(() => { try { addMan(URL.createObjectURL(new Blob([JSON.stringify(man)], { type: 'application/manifest+json' }))); } catch (e) { } }); } catch (e) { }
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pw.prompt = e; if (location.hash === '#/settings') render(); });
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { pw.sw = 'reg'; return navigator.serviceWorker.ready; }).then(() => { pw.sw = 'ready'; ['', 'styles.css', 'js/core.js', 'js/i18n-en.js', 'js/app.js'].forEach(f => fetch(f ? new URL(f, location.href.split('#')[0]).href : location.href.split('#')[0], { cache: 'reload' }).catch(() => { })); if (location.hash === '#/settings') render(); }).catch(() => { pw.sw = 'fail'; });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { pw.sw = 'reg'; return navigator.serviceWorker.ready; }).then(() => { pw.sw = 'ready'; PREFETCH.forEach(f => fetch(f ? new URL(f, location.href.split('#')[0]).href : location.href.split('#')[0], { cache: 'reload' }).catch(() => { })); if (location.hash === '#/settings') render(); }).catch(() => { pw.sw = 'fail'; });
   }
   function installBox() {
     const web = /^https?:$/.test(location.protocol);

@@ -20,6 +20,14 @@
     let h = await get('index.html');
     for (const m of [...h.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)]) { const css = await get(m[1]); h = h.replace(m[0], () => '<style>' + css + '</style>'); }
     for (const m of [...h.matchAll(/<script src="([^"]+)"><\/script>/g)]) { const js = await get(m[1]); h = h.replace(m[0], () => '<script>' + js + '<\/script>'); }
+    // ES modules cannot import relative files inside an srcdoc iframe, so each module script is bundled: dependencies first, import lines removed, "export " dropped.
+    for (const m of [...h.matchAll(/<script type="module" src="([^"]+)"><\/script>/g)]) {
+      const done = new Set(), parts = [];
+      const add = async p => { if (done.has(p)) return; done.add(p); let src = await get(p); const dir = p.replace(/[^/]*$/, '');
+        for (const im of [...src.matchAll(/^import [^;]*? from '([^']+)';\s*$/gm)]) await add(dir + im[1].replace(/^\.\//, ''));
+        parts.push(src.replace(/^import [^;]*? from '[^']+';\s*$/gm, '').replace(/^export (const|let|function|class) /gm, '$1 ')); };
+      await add(m[1]); h = h.replace(m[0], () => '<script type="module">' + parts.join('\n') + '<\/script>');
+    }
     return h;
   })();
   const j = o => JSON.stringify(o);

@@ -1,0 +1,40 @@
+/* PIN screen-lock UI: lock screen, settings box, idle timers (ES module). localStorage keys unchanged. */
+import { KEY, $ } from './util.js';
+import { PINK, hex, hashPin, verifyPin, migratePin, pinRec } from './lock.js';
+
+export function createLockUI(D) {
+  const { X, toast, render } = D;
+  let lockedAt = 0, fails = (() => { try { return Math.min(4, Math.max(0, parseInt(localStorage.getItem(PINK + '_f'), 10) || 0)); } catch (e) { return 0; } })(); let blockUntil = (() => { try { return +localStorage.getItem(PINK + '_bu') || 0; } catch (e) { return 0; } })();
+  function showLock() {
+    if (document.getElementById('lock')) return; document.body.classList.add('locked');
+    const d = document.createElement('div'); d.id = 'lock'; d.innerHTML = `<div class="lockbox"><div style="font-size:42px">🔒</div><h2>${X('التطبيق مقفول', 'App locked')}</h2><input id="lockin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="${X('اكتب الرقم السري', 'Enter your PIN')}"><div id="lockmsg" class="muted" style="min-height:20px"></div><button class="btn pri" id="lockgo">${X('فتح', 'Unlock')}</button><p><button class="btn sm" id="lockforgot">${X('نسيت الرقم؟', 'Forgot PIN?')}</button></p></div>`;
+    document.body.appendChild(d); const inp = d.querySelector('#lockin'); setTimeout(() => inp.focus(), 50);
+    const go = async () => { const m = d.querySelector('#lockmsg'); if (Date.now() < blockUntil) { m.textContent = X('استنى شوية وحاول تاني', 'Wait a moment and retry'); return; } const r = pinRec(); if (!r) { d.remove(); document.body.classList.remove('locked'); return; } let verified = false; try { const v = await verifyPin(inp.value, r); verified = v.ok; if (verified && v.legacy) await migratePin(r, inp.value); } catch (err) { m.textContent = X('القفل الآمن غير متاح في هذا المتصفح. افتح التطبيق عبر HTTPS أو متصفح حديث.', 'Secure PIN support is unavailable. Open the app over HTTPS in a modern browser.'); return; } if (verified) { fails = 0; try { localStorage.removeItem(PINK + '_f'); } catch (e) { } d.remove(); document.body.classList.remove('locked'); pinTouch(); pinScheduleLock(); } else { fails++; try { localStorage.setItem(PINK + '_f', String(fails)); } catch (e) { } inp.value = ''; m.textContent = X('الرقم غلط', 'Wrong PIN'); if (fails >= 5) { blockUntil = Date.now() + 30000; try { localStorage.setItem(PINK + '_bu', String(blockUntil)); localStorage.removeItem(PINK + '_f'); } catch (e) { } fails = 0; m.textContent = X('محاولات كتير، استنى ٣٠ ثانية', 'Too many tries, wait 30 seconds'); } } };
+    d.querySelector('#lockgo').onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+    d.querySelector('#lockforgot').onclick = () => { if (window.confirm(X('لو نسيت الرقم الحل الوحيد إنك تمسح كل بيانات التطبيق من الجهاز ده (وتستورد نسخة احتياطية بعدها). تمسح؟', 'If you forgot the PIN the only way in is to erase all app data on this device (then import a backup). Erase?'))) { try { localStorage.removeItem(PINK); localStorage.removeItem(KEY); localStorage.removeItem(KEY + '_sbmeta'); } catch (e) { } location.reload(); } };
+  }
+  function lockSettingsBox() {
+    const has = !!pinRec();
+    return `<h2>🔒 ${X('قفل التطبيق', 'App lock')}</h2><div class="box"><p class="muted">${X('رقم سري بيتطلب عند فتح التطبيق وبعد ما تغيب عنه ٥ دقايق أو أكتر. ده قفل شاشة بس: البيانات نفسها مش متشفّرة، ومحدش يقدر يفتح التطبيق من غير الرقم، لكن اللي معاه جهازك ومعاه خبرة ممكن يوصلها من المتصفح. لو نسيت الرقم لازم تمسح البيانات.', 'A PIN is required when the app opens and after you have been away for 5 minutes or more. This is a screen lock only: the data is not encrypted. If you forget the PIN you must erase the data.')}</p>
+    <div class="fld"><label>${has ? X('رقم جديد (٤ إلى ١٢ رقم)', 'New PIN (4 to 12 digits)') : X('الرقم السري (٤ إلى ١٢ رقم)', 'PIN (4 to 12 digits)')}</label><input id="pin1" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>
+    <div class="fld"><label>${X('أكّد الرقم', 'Confirm PIN')}</label><input id="pin2" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>
+    ${has ? `<div class="fld"><label>${X('الرقم الحالي', 'Current PIN')}</label><input id="pin0" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>` : ''}
+    <div class="big-btns"><button class="btn pri" data-mx="pinset">${has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock')}</button>${has ? `<button class="btn bad" data-mx="pinoff">${X('إلغاء القفل', 'Turn off lock')}</button>` : ''}</div></div>`;
+  }
+  async function pinSet() {
+    const r = pinRec(), p1 = $('#pin1').value, p2 = $('#pin2').value;
+    if (r) { let v; try { v = await verifyPin(($('#pin0') || {}).value || '', r); } catch (e) { toast(X('التشفير الآمن غير متاح في هذا المتصفح', 'Secure crypto is unavailable in this browser')); return; } if (!v.ok) { toast(X('الرقم الحالي غلط', 'Current PIN is wrong')); return; } }
+    if (!/^\d{4,12}$/.test(p1)) { toast(X('الرقم لازم يكون ٤ لـ ١٢ رقم', 'PIN must be 4 to 12 digits')); return; } if (p1 !== p2) { toast(X('الرقمين مش متطابقين', 'PINs do not match')); return; }
+    let salt, h; try { salt = hex(crypto.getRandomValues(new Uint8Array(16))); h = await hashPin(p1, salt); } catch (e) { toast(X('القفل الآمن يحتاج متصفح حديث واتصال HTTPS', 'Secure PIN requires a modern browser and HTTPS')); return; } localStorage.setItem(PINK, JSON.stringify({ salt, h })); toast(X('اتفعّل القفل', 'Lock is on')); pinTouch(); render(); pinScheduleLock();
+  }
+  async function pinOff() { const r = pinRec(); if (!r) return; let v; try { v = await verifyPin(($('#pin0') || {}).value || '', r); } catch (e) { toast(X('التشفير الآمن غير متاح في هذا المتصفح', 'Secure crypto is unavailable in this browser')); return; } if (!v.ok) { toast(X('اكتب الرقم الحالي صح', 'Enter the current PIN')); return; } localStorage.removeItem(PINK); toast(X('اتلغى القفل', 'Lock is off')); render(); }
+  const PTS = PINK + '_ts', AWAY = 300000;
+  const pinTouch = () => { if (document.getElementById('lock')) return; try { localStorage.setItem(PTS, String(Date.now())); } catch (e) { } };
+  const pinAway = () => { try { const t = +localStorage.getItem(PTS) || 0; return !t || Date.now() - t >= AWAY; } catch (e) { return true; } };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { lockedAt = Date.now(); pinTouch(); clearTimeout(pinIdleTimer); } else if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); } });
+  window.addEventListener('pagehide', () => { pinTouch(); clearTimeout(pinIdleTimer); });
+  let pinIdleTimer = null;
+  function pinScheduleLock() { clearTimeout(pinIdleTimer); if (!pinRec() || document.hidden || document.getElementById('lock')) return; pinIdleTimer = setTimeout(() => { if (pinRec() && !document.hidden) showLock(); }, AWAY); }
+  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { if (pinRec()) { pinTouch(); pinScheduleLock(); } }, { passive: true }));
+  return { showLock, lockSettingsBox, pinSet, pinOff, pinTouch, pinAway, pinScheduleLock };
+}
