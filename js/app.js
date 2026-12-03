@@ -14,6 +14,7 @@ import { mountGoals, unmountGoals } from './goals-react.js';
 import { mountCollection, unmountCollection } from './collection-react.js';
 import { mountLearning, unmountLearning } from './learning-react.js';
 import { mountTasks, unmountTasks } from './tasks-react.js';
+import { mountHabits, unmountHabits } from './habits-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -374,6 +375,21 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   };
 
   let qhFreq = 'daily';
+  function habitVM(h, d) {
+    const done = C.isDone(h, d), st = C.streak(h, d);
+    const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
+    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), last7: h.freq === 'daily' ? [6, 5, 4, 3, 2, 1, 0].map(n => C.isDone(h, C.addDays(d, -n))) : null };
+  }
+  function habitsData() {
+    const d = now(); const all = ofType('habit');
+    const groups = [];
+    HFREQ.forEach(([f, l]) => {
+      const g = all.filter(h => h.freq === f); if (!g.length) return;
+      const dn = g.filter(h => C.isDone(h, d)).length;
+      groups.push({ f, title: l + ' ', counts: dn + '/' + g.length, rows: g.map(h => habitVM(h, d)) });
+    });
+    return { qhFreq, freqOpts: HFREQ.map(([f, l]) => [f, l]), groups };
+  }
   function habits() {
     const d = now(); const all = ofType('habit');
     const groups = HFREQ.map(([f, l]) => {
@@ -1449,8 +1465,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); }
+  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); }
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
@@ -1458,7 +1474,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     let html, cur = h;
     if (m) html = detail(m[1]);
     else if (h === '#/tasks') html = (window.React && window.ReactDOM && window.htm) ? null : tasks(); // React: js/tasks-react.js
-    else if (h === '#/habits') html = habits();
+    else if (h === '#/habits') html = (window.React && window.ReactDOM && window.htm) ? null : habits(); // React: js/habits-react.js
     else if (h === '#/week') html = week();
     else if (h === '#/more') html = (window.React && window.ReactDOM && window.htm) ? null : morePage(); // React: js/more-react.js
     else if (h === '#/inbox') html = (window.React && window.ReactDOM && window.htm) ? null : inboxPage(); // React trial: js/inbox-react.js
