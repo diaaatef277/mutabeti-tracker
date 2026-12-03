@@ -53,7 +53,7 @@ function CollBody(props) {
   return collH`<div class="box list">${d.items.map(it => collH`<${CollRow} key=${it.id} it=${it} />`)}</div>`;
 }
 
-function CollScreen(props) {
+export function CollScreen(props) {
   const d = props.data;
   const seg = [['gallery', '▦'], ['board', '☰'], ['list', '≡'], ['table', '▤']];
   return [collH`<div class="hrow"><h1>${d.iconTitle}</h1><button class="btn pri" data-act="add" data-t=${d.type}>${d.addText}</button></div>`,

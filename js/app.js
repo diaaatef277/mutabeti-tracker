@@ -12,6 +12,7 @@ import { mountMore, unmountMore } from './more-react.js';
 import { mountReview, unmountReview } from './review-react.js';
 import { mountGoals, unmountGoals } from './goals-react.js';
 import { mountCollection, unmountCollection } from './collection-react.js';
+import { mountLearning, unmountLearning } from './learning-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -233,6 +234,34 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       d = C.addDays(d, -1);
     }
     return n;
+  }
+  function englishPlanData() {
+    const p = enPlanState(), todayKey = C.ymd(now()), day = p.days[todayKey] || {};
+    const keys = [['w', 'كلمات ١٠ دقايق'], ['l', 'سماع ١٠ دقايق'], ['s', 'كلام ٥ دقايق'], ['r', 'كتابة ٥ دقايق']];
+    const keyLabels = { 'كلمات ١٠ دقايق': 'Vocabulary · 10 min', 'سماع ١٠ دقايق': 'Listening · 10 min', 'كلام ٥ دقايق': 'Speaking · 5 min', 'كتابة ٥ دقايق': 'Writing · 5 min' };
+    const done = keys.filter(x => day[x[0]] === 1).length, streak = enPlanStreak(p, todayKey);
+    const currentWeek = p.start ? enPlanCurrentWeek(p, todayKey) : 0;
+    const weekLabel = currentWeek ? (currentWeek >= 12 && C.daysBetween(C.parse(p.start), C.parse(todayKey)) >= 84 ? X('الأسبوع 12 من 12 · نهاية الخطة', 'Week 12 of 12 · plan complete') : X('الأسبوع الحالي', 'Current week') + ' ' + currentWeek + ' / 12') : X('الخطة لم تبدأ بعد', 'The plan has not started yet');
+    const topicDict = { 'الأساسيات: الحروف والنطق، تعريف نفسك، أرقام، أيام وشهور': 'Basics: alphabet and pronunciation, introducing yourself, numbers, days and months', 'الأسرة، البيت، الأكل، الروتين اليومي': 'Family, home, food and daily routine', 'الشغل، الفلوس، الشراء، الوقت': 'Work, money, shopping and time', 'الأماكن والمواصلات، الطقس، الهوايات': 'Places and transport, weather and hobbies', 'اللي حصل: إجازة، أخبار، قصص قصيرة': 'Past events: holidays, news and short stories', 'الخطط والمستقبل، رسائل ومكالمات بسيطة': 'Plans and future, simple messages and calls' };
+    const goalDict = { 'تعرّف نفسك وتسأل أسئلة بسيطة': 'Introduce yourself and ask simple questions', 'تحكي يومك في 5 جمل': 'Describe your day in 5 sentences', 'تسأل عن سعر وتطلب حاجة في محل': 'Ask a price and order something in a shop', 'تشرح مكان وتوصف طريق': 'Describe a place and give directions', 'تحكي حاجة حصلت امبارح أو في الأجازة': 'Talk about something that happened yesterday or on holiday', 'تكتب رسالة قصيرة وتعمل محادثة 3 دقايق': 'Write a short message and hold a 3-minute conversation' };
+    return {
+      title: X('خطة تعلّم الإنجليزية', 'English learning plan'),
+      subtitle: X('12 أسبوعًا · من المبتدئ إلى A2/B1 تقريبًا · 30 دقيقة يوميًا · 6 أيام أسبوعيًا', '12 weeks · beginner to around A2/B1 · 30 minutes/day · 6 days/week'),
+      streakText: '🔥 ' + streak + ' ' + X('أيام', 'days'),
+      doneText: done + '/4 ' + X('مهام اليوم', 'today tasks'),
+      todayTitle: '☀️ ' + X('مهام النهارده', 'Today'),
+      todaySub: dfmt(todayKey) + ' · 30 ' + X('دقيقة', 'min'),
+      checks: keys.map(([k, label]) => ({ k, label: X(label, keyLabels[label]), on: day[k] === 1 })),
+      startLine: weekLabel + (p.start ? ' · ' + X('بدأت', 'Started') + ' ' + dfmt(p.start) : ''),
+      started: !!p.start,
+      startBtn: X('ابدأ الخطة', 'Start plan'),
+      weeksTitle: X('خطة الـ 12 أسبوع', '12-week checklist'),
+      labels: { details: X('التفاصيل', 'Details'), topic: X('الموضوع', 'Topic'), grammar: X('القواعد', 'Grammar'), goal: X('الهدف', 'Goal'), levelNote: '🎙️ ' + X('قياس مستوى: سجّل صوتك دقيقة تعرّف فيها نفسك واكتب 5 جمل وقارن.', 'Level check: record one minute introducing yourself, write 5 sentences, and compare.'), friTest: X('اختبار الجمعة', 'Friday mini-test'), current: X('حالي', 'Current'), done: X('تم', 'Done') },
+      weeks: EN_PLAN_WEEKS.map((info, ix) => {
+        const w = ix + 1, rec = p.weeks[w] || {}, test = p.tests[w] || {};
+        return { w, done: !!rec.done, isCurrent: currentWeek === w, name: X('الأسبوع', 'Week') + ' ' + w, topic: X(info[0], topicDict[info[0]]), grammar: info[1], goal: X(info[2], goalDict[info[2]]), level: [1, 6, 12].includes(w), score: test.score == null ? '' : test.score, ariaTick: X('إنجاز الأسبوع', 'Mark week complete') + ' ' + w, ariaScore: X('درجة اختبار الأسبوع', 'Weekly test score') + ' ' + w + ' / 15' };
+      })
+    };
   }
   function englishPlanCard() {
     const p = enPlanState(), todayKey = C.ymd(now()), day = p.days[todayKey] || {};
@@ -1400,8 +1429,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); }
+  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); }
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
@@ -1416,7 +1445,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/review') html = (window.React && window.ReactDOM && window.htm) ? null : reviewPage(); // React: js/review-react.js
     else if (h === '#/books') html = (window.React && window.ReactDOM && window.htm) ? null : collection(['book'], 'الكتب', '📚'); // React: js/collection-react.js
     else if (h === '#/movies') html = (window.React && window.ReactDOM && window.htm) ? null : collection(['movie'], 'الأفلام والمسلسلات', '🎬'); // React: js/collection-react.js
-    else if (h === '#/learning') html = englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓');
+    else if (h === '#/learning') html = (window.React && window.ReactDOM && window.htm) ? null : englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓'); // React: js/learning-react.js
     else if (h === '#/plans') html = (window.React && window.ReactDOM && window.htm) ? null : collection(['plan'], 'الخطط والإجازات', '🗺️'); // React: js/collection-react.js
     else if (h === '#/calendar') html = calendar();
     else if (h === '#/day') html = dayView();
