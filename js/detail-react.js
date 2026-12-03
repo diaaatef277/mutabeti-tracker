@@ -1,7 +1,7 @@
 /* React: the Item detail screen (#/item/<id>) rendered with React 18 via js/reactpage.js (vendored UMD + htm, no build step). Markup, attributes and behavior match the old detail() string template exactly; all data and text are computed in app.js (detailData) and actions still flow through the delegated data-act/data-f handlers. */
 import { makePage } from './reactpage.js';
 
-const detPg = makePage(), detH = detPg.h, detSt = detPg.st;
+const detPg = makePage(), detH = detPg.h, detSt = detPg.st, detOrd = detPg.ord;
 const detOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
 const detSel = el => { if (el) el.setAttribute('selected', ''); };
 
@@ -18,11 +18,11 @@ function DetCover(props) {
 function DetField(props) {
   const f = props.f;
   if (f.kind === 'select') return detH`<select undefined="" data-f=${f.k}>${f.opts.map(([ov, ol, sel]) => detH`<option key=${ov} value=${ov} ref=${sel ? detSel : null}>${ol}</option>`)}</select>`;
-  if (f.kind === 'cat') return [detH`<input key="i" undefined="" data-f=${f.k} list="cats" defaultValue=${f.v} placeholder="اختر أو اكتب" />`, detH`<datalist key="dl" id="cats">${f.cats.map(c => detH`<option key=${c} value=${c}></option>`)}</datalist>`];
+  if (f.kind === 'cat') return [detH`<input key="i" undefined="" data-f=${f.k} list="cats" defaultValue=${f.v} placeholder="اختر أو اكتب" ref=${detOrd('undefined', 'data-f', 'list', 'value', 'placeholder')} />`, detH`<datalist key="dl" id="cats">${f.cats.map(c => detH`<option key=${c} value=${c}></option>`)}</datalist>`];
   if (f.kind === 'num') return detH`<input undefined="" data-f=${f.k} type="number" inputMode="numeric" min="0" defaultValue=${f.v} />`;
   if (f.kind === 'date') return detH`<input undefined="" data-f=${f.k} type="date" defaultValue=${f.v} />`;
   if (f.kind === 'time') return detH`<input undefined="" data-f=${f.k} type="time" defaultValue=${f.v} />`;
-  if (f.kind === 'url') return detH`<input undefined="" data-f=${f.k} type="url" dir="ltr" defaultValue=${f.v} placeholder="https://" />`;
+  if (f.kind === 'url') return detH`<input undefined="" data-f=${f.k} type="url" dir="ltr" defaultValue=${f.v} placeholder="https://" ref=${detOrd('undefined', 'data-f', 'type', 'dir', 'value', 'placeholder')} />`;
   return detH`<input undefined="" data-f=${f.k} type="text" defaultValue=${f.v} />`;
 }
 
@@ -37,12 +37,12 @@ function DetProg(props) {
 
 function DetTodo(props) {
   const x = props.x;
-  return detH`<div class=${'tl ' + (x.d ? 'd' : '')}><button class=${'ck ' + (x.d ? 'on' : '')} data-act="todo" data-id=${x.itemId} data-i=${x.i}>${x.d ? '✓' : ''}</button><input class="tinp" data-te=${x.i} data-id=${x.itemId} defaultValue=${x.t} aria-label="تعديل" /><button class="x" data-act="deltodo" data-id=${x.itemId} data-i=${x.i} aria-label="حذف">×</button></div>`;
+  return detH`<div class=${'tl ' + (x.d ? 'd' : '')}><button class=${'ck ' + (x.d ? 'on' : '')} data-act="todo" data-id=${x.itemId} data-i=${x.i}>${x.d ? '✓' : ''}</button><input class="tinp" data-te=${x.i} data-id=${x.itemId} defaultValue=${x.t} aria-label="تعديل" ref=${detOrd('data-te', 'data-id', 'value', 'aria-label')} /><button class="x" data-act="deltodo" data-id=${x.itemId} data-i=${x.i} aria-label="حذف">×</button></div>`;
 }
 
 function DetSubtask(props) {
   const x = props.x;
-  return detH`<div class=${'tl ' + (x.done ? 'd' : '')}><button class=${'ck ' + (x.done ? 'on' : '')} data-act="subtaskTick" data-id=${x.itemId} data-subid=${x.id} aria-label=${x.done ? 'إلغاء إنجاز' : 'إنجاز المهمة الفرعية'}>${x.done ? '✓' : ''}</button><input class="tinp" data-subtask-edit=${x.id} data-id=${x.itemId} defaultValue=${x.t} aria-label="تعديل المهمة الفرعية" /><button class="x" data-act="subtaskDel" data-id=${x.itemId} data-subid=${x.id} aria-label="حذف المهمة الفرعية">×</button></div>`;
+  return detH`<div class=${'tl ' + (x.done ? 'd' : '')}><button class=${'ck ' + (x.done ? 'on' : '')} data-act="subtaskTick" data-id=${x.itemId} data-subid=${x.id} aria-label=${x.done ? 'إلغاء إنجاز' : 'إنجاز المهمة الفرعية'}>${x.done ? '✓' : ''}</button><input class="tinp" data-subtask-edit=${x.id} data-id=${x.itemId} defaultValue=${x.t} aria-label="تعديل المهمة الفرعية" ref=${detOrd('data-subtask-edit', 'data-id', 'value', 'aria-label')} /><button class="x" data-act="subtaskDel" data-id=${x.itemId} data-subid=${x.id} aria-label="حذف المهمة الفرعية">×</button></div>`;
 }
 
 function DetLinkedNote(props) {
@@ -60,7 +60,7 @@ function DetailScreen(props) {
     d.hasCover ? detH`<div class="muted" ref=${detSt('margin-top:8px', true)} id="coverhint" key="hint">${d.coverHint ? ['مفيش صورة؟ ', detH`<a key="a" ref=${detSt('color:var(--ac)', true)} target="_blank" rel="noopener" href=${d.coverHintUrl}>${d.coverHintLink}</a>`, ' وانزّل الصورة وارفعها من الجهاز.'] : ''}</div>` : '',
     detH`<${DetProg} key="prog" p=${d.prog} id=${d.id} />`,
     d.alerts.length ? detH`<div class="box warn-b" id="detalert" ref=${detSt('margin-top:12px', true)} key="alerts">${d.alerts.map((x, i) => detH`<div key=${i}>${x}</div>`)}</div>` : '',
-    detH`<div class="props" key="props"><div class="prop"><label>الأيقونة</label><input data-f="icon" defaultValue=${d.icon} placeholder=${d.typeIcon} maxLength="4" /></div>${d.fields.map(f => detH`<div class="prop" key=${f.k}><label>${f.label}</label><${DetField} f=${f} /></div>`)}</div>`,
+    detH`<div class="props" key="props"><div class="prop"><label>الأيقونة</label><input data-f="icon" defaultValue=${d.icon} placeholder=${d.typeIcon} maxLength="4" ref=${detOrd('data-f', 'value', 'placeholder', 'maxlength')} /></div>${d.fields.map(f => detH`<div class="prop" key=${f.k}><label>${f.label}</label><${DetField} f=${f} /></div>`)}</div>`,
     detH`<h2 key="th">☑️ ${d.todosLabel}${d.subPctText ? [' ', detH`<small key="s" class="muted">${d.subPctText}</small>`] : ''}</h2>`,
     d.subPct != null ? detH`<${DetBar} key="tb" pct=${d.subPct} />` : '',
     detH`<div id="todos" key="todos">${d.todos.map(x => detH`<${DetTodo} key=${x.i} x=${x} />`)}</div>`,

@@ -3,9 +3,9 @@ import { makePage } from './reactpage.js';
 
 const rpPg = makePage(), rpH = rpPg.h, rpSt = rpPg.st;
 
-function RpTxRow(props) {
+export function RpTxRow(props) {
   const t = props.t, L = props.labels;
-  return rpH`<div class="row" ref=${rpSt('align-items:flex-start')}><div class="t"><b>${t.amt}</b> <span class="chip">${t.chip}</span>${t.fx ? [' ', rpH`<span key="fx" class="chip ac">${L.fixed}</span>`] : ''}${t.items ? rpH`<div class="itn"><b>${t.items.parts.map((p2, ix) => [ix ? '، ' : '', p2.n, p2.qtyText ? [' ', rpH`<span key=${'q' + ix} ref=${rpSt('font-weight:400;opacity:.65;white-space:nowrap')}>${p2.qtyText}</span>`] : ''])}${t.items.more}</b></div>` : ''}<span class="muted">${t.muted}</span>${t.details ? rpH`<details><summary class="muted">${L.itemsSummary}</summary>${t.details.map((i2, ix) => rpH`<div class="muted" key=${ix}>${i2.n} · ${i2.q} × ${i2.p} = <bdi>${i2.tot}</bdi></div>`)}</details>` : ''}</div><span class="ra"><button class="ib2" data-mx="txedit" data-a=${t.id} aria-label=${L.edit}>✏️</button><button class="ib2" data-mx="txdel" data-a=${t.id} aria-label=${L.del}>🗑</button></span></div>`;
+  return rpH`<div class="row" ref=${rpSt('align-items:flex-start')}><div class="t"><b><bdi>${t.amt.v}</bdi> ${t.amt.c}</b> <span class="chip">${t.chip}</span>${t.fx ? [' ', rpH`<span key="fx" class="chip ac">${L.fixed}</span>`] : ''}${t.items ? rpH`<div class="itn"><b>${t.items.parts.length === 1 && t.items.parts[0].qtyText ? [t.items.parts[0].n, rpH`<span key="q" ref=${rpSt('font-weight:400;opacity:.65;white-space:nowrap')}>${t.items.parts[0].qtyText}</span>`] : t.items.parts.map(p2 => p2.n).join('، ') + t.items.more}</b></div>` : ''}<span class="muted">${t.muted}</span>${t.details ? rpH`<details><summary class="muted">${L.itemsSummary}</summary>${t.details.map((i2, ix) => rpH`<div class="muted" key=${ix}>${i2.n} · ${i2.q} × ${i2.p} = <bdi>${i2.tot}</bdi></div>`)}</details>` : ''}</div><span class="ra"><button class="ib2" data-mx="txedit" data-a=${t.id} aria-label=${L.edit}>✏️</button><button class="ib2" data-mx="txdel" data-a=${t.id} aria-label=${L.del}>🗑</button></span></div>`;
 }
 
 function RpLi(props) {
@@ -23,7 +23,7 @@ function ReportScreen(props) {
     rpH`<div class="box" key="fb"><${RpLi} rows=${d.fin} noneText=${d.noneText} /></div>`,
     d.started.length ? [rpH`<h3 key="sh">${d.startedTitle}</h3>`, rpH`<div class="box" key="sb"><${RpLi} rows=${d.started} noneText=${d.noneText} /></div>`] : '',
     rpH`<h2 key="mh">💰 ${d.spendTitle}</h2>`,
-    rpH`<div class="box mxgrid" key="mg">${d.moneyCells.map(([l, n], ix) => rpH`<div key=${ix}><span class="muted">${l}</span><b>${n}</b></div>`)}</div>`,
+    rpH`<div class="box mxgrid" key="mg">${d.moneyCells.map(([l, v, c], ix) => rpH`<div key=${ix}><span class="muted">${l}</span><b><bdi>${v}</bdi> ${c}</b></div>`)}</div>`,
     d.cats.length ? rpH`<div class="box" ref=${rpSt('margin-top:8px')} key="cats">${d.cats.map((c, ix) => rpH`<div class="mxcat" key=${ix}><span>${c.name}</span><span><bdi>${c.v}</bdi>${c.bd ? [' / ', rpH`<bdi key="bd">${c.bd}</bdi>`] : ''}</span><div class="bar"><i ref=${rpSt('width:' + c.pct + '%')}></i></div></div>`)}</div>` : rpH`<p class="muted" key="cats">${d.noPurch}</p>`,
     d.top.length ? [rpH`<h3 key="th">${d.topTitle}</h3>`, rpH`<div class="box" key="tb">${d.top.map(t => rpH`<${RpTxRow} key=${t.id} t=${t} labels=${d.labels} />`)}</div>`] : '',
     rpH`<p class="muted" key="err">${d.errands}</p>`,

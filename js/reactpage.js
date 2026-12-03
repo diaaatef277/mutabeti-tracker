@@ -7,6 +7,8 @@ export function makePage() {
     h,
     // st writes the authored style string verbatim; pass first=true when the old template puts style after class but before other attributes (refs normally run last); class keeps its leading spot, only the other attrs move after style
     st: (s, first) => el => { if (!el) return; styled.add(el); if (first) { const attrs = el.getAttributeNames().filter(a => a !== 'style' && a !== 'class').map(a => [a, el.getAttribute(a)]); el.setAttribute('style', s); attrs.forEach(([a, v]) => { el.removeAttribute(a); el.setAttribute(a, v); }); } else el.setAttribute('style', s); },
+    // ord reorders an element's attributes into the old template's order (React moves value/defaultValue to the end; the old markup often has value mid-list). Unlisted attributes keep their relative order after the listed ones.
+    ord: (...order) => el => { if (!el) return; const attrs = {}; el.getAttributeNames().forEach(a => { attrs[a] = el.getAttribute(a); }); const seq = order.filter(a => a in attrs).concat(Object.keys(attrs).filter(a => !order.includes(a))); seq.forEach(a => el.removeAttribute(a)); seq.forEach(a => el.setAttribute(a, attrs[a])); },
     mount(view, element) {
       view.querySelectorAll(':scope > .fab').forEach(x => x.remove());
       if (!root) root = ReactDOM.createRoot(view);

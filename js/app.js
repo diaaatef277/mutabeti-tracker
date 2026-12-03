@@ -21,6 +21,7 @@ import { mountDay, unmountDay } from './day-react.js';
 import { mountYearPlan, unmountYearPlan } from './yearplan-react.js';
 import { mountDashboard, unmountDashboard } from './dashboard-react.js';
 import { mountReport, unmountReport } from './report-react.js';
+import { mountMoney, unmountMoney } from './money-react.js';
 import { mountDetail, unmountDetail } from './detail-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
@@ -926,6 +927,44 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       ${empty ? `<div class="box"><p class="muted">${X('ابدأ بتسجيل المرتب، أو جرّب بيانات تجريبية تشوف الشكل.', 'Start by recording your salary, or load demo data to see how it looks.')}</p><button class="btn" data-mx="demo">${X('بيانات مصاريف تجريبية', 'Load demo expenses')}</button></div>` : ''}
       ${e.tx.length || e.inc.length ? `<p style="margin-top:14px"><button class="btn bad sm" data-mx="wipe">${X('مسح بيانات المصاريف فقط', 'Erase expenses data only')}</button></p>` : ''}`;
   }
+  // View-model for js/money-react.js: mirrors money_()/mxSum()/mxTabs()/mxMonthBar()/monthCompareCard()/savingsGoalsHtml()/alertHtml exactly (currently the summary tab only).
+  function mxSumData() {
+    const e = ex(), k = curM(), c = mxCalc(k); const inc = c.sal + c.oth;
+    const pct = inc > 0 ? Math.min(100, Math.round((c.spent + c.lout - c.lin) / inc * 100)) : 0;
+    const bd = e.budgets || {}; const cm = Object.assign({}, c.byCat); Object.keys(bd).forEach(q => { if (!(q in cm)) cm[q] = 0; }); const catPairs = Object.entries(cm).sort((a, b) => b[1] - a[1]); const mxv = Math.max(1, ...catPairs.map(x => Math.max(x[1], bd[x[0]] || 0)));
+    const cats = catPairs.map(([ck, v]) => ({ name: catIcon(ck) + ' ' + catName(ck), v: fm(v), bd: bd[ck] ? fm(bd[ck]) : null, pctSmall: bd[ck] ? Math.round(v / bd[ck] * 100) : (c.spent ? Math.round(v / c.spent * 100) : 0), barStyle: 'width:' + Math.min(100, Math.round(v / (bd[ck] || mxv) * 100)) + '%;' + (bd[ck] && v >= bd[ck] ? 'background:var(--bad)' : bd[ck] && v >= bd[ck] * .8 ? 'background:var(--warn)' : '') }));
+    const incRows = e.inc.filter(i => String(i.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1).map(i => ({ id: i.id, amt: fm(i.amt), muted: (i.kind === 'salary' ? X('مرتب', 'Salary') : X('دخل تاني', 'Other')) + ' · ' + mdf(i.d) + (i.note ? ' · ' + i.note : '') }));
+    const recent = e.tx.filter(t => String(t.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 5).map(txVM);
+    const empty = !e.inc.length && !e.tx.length && !e.loans.length && !e.lists.length;
+    const prev = mshift(k, -1), a = mxCalc(k), b = mxCalc(prev);
+    const delta = (x, y) => { const d2 = r2(x - y); return { d: d2, pct: y ? Math.round(d2 / Math.abs(y) * 100) : null }; };
+    const fmtDelta = z => (z.d > 0 ? '+' : '') + fm(z.d) + ' (' + (z.pct == null ? '—' : (z.pct > 0 ? '+' : '') + z.pct + '%') + ')';
+    const sd = delta(a.spent, b.spent), id2 = delta(a.sal + a.oth, b.sal + b.oth);
+    const goals = Array.isArray(e.savingsGoals) ? e.savingsGoals : [];
+    return {
+      heroClass: 'box mxhero ' + (c.bal < 0 ? 'neg' : ''), left: X('الباقي من المرتب', 'Left from salary'), bal: fm(c.bal), cur: cur(),
+      barClass: 'bar ' + (c.bal < 0 ? '' : 'ok'), barStyle: 'width:' + pct + '%;' + (c.bal < 0 ? 'background:var(--bad)' : ''),
+      salaryLabel: X('المرتب', 'Salary'), sal: fm(c.sal), otherLabel: X('دخل تاني', 'Other income'), oth: fm(c.oth), purchasesLabel: X('مشتريات', 'Purchases'), spent: fm(c.spent), loansLabel: X('سلف (داخل/خارج)', 'Loans (in/out)'), lin: fm(c.lin), lout: fm(c.lout),
+      negWarn: c.bal < 0 ? X('صرفت أكتر من الدخل المسجّل في الشهر ده', 'You spent more than the income recorded this month') : null,
+      alerts: mxAlertItems(k),
+      cmp: { title: X('مقارنة بالشهر السابق', 'Compared with last month'), spentLabel: X('المصروفات', 'Spending'), spent: fm(a.spent), spentSmall: X('السابق', 'Previous') + ': ' + fm(b.spent) + ' · ' + fmtDelta(sd), incLabel: X('الدخل', 'Income'), inc: fm(a.sal + a.oth), incSmall: X('السابق', 'Previous') + ': ' + fm(b.sal + b.oth) + ' · ' + fmtDelta(id2) },
+      sg: { title: X('أهداف الادخار', 'Savings goals'), addLabel: X('هدف', 'Goal'), delAria: X('حذف الهدف', 'Delete goal'), noneText: X('أضف هدفًا وابدأ متابعة المبلغ الذي تدّخره.', 'Add a goal to track your savings.'), goals: goals.map(g => ({ id: g.id, name: g.name, saved: fm(g.saved || 0), target: fm(g.target || 0), pct: g.target > 0 ? Math.min(100, Math.round((g.saved || 0) / g.target * 100)) : 0 })) },
+      csvLabel: X('تصدير CSV', 'Export CSV'), salaryAdd: X('مرتب', 'Salary'), otherAdd: X('دخل تاني', 'Other income'), purchaseAdd: X('مشتريات', 'Purchase'),
+      incTitle: X('الدخل', 'Income'), incRows, incNone: X('لسه مسجلتش مرتب الشهر ده. اضغط "＋ مرتب".', 'No salary recorded this month. Tap "＋ Salary".'), editAria: X('تعديل', 'Edit'), delAria: X('حذف', 'Delete'),
+      catTitle: X('حسب التصنيف', 'By category'), budgetsLabel: X('ميزانيات', 'Budgets'), cats, catNone: X('مفيش مشتريات في الشهر ده.', 'No purchases this month.'),
+      recentTitle: X('آخر المشتريات', 'Latest purchases'), recent, labels: { fixed: X('ثابت', 'Fixed'), itemsSummary: X('الأصناف', 'Items'), edit: X('تعديل', 'Edit'), del: X('حذف', 'Delete') },
+      empty, emptyText: X('ابدأ بتسجيل المرتب، أو جرّب بيانات تجريبية تشوف الشكل.', 'Start by recording your salary, or load demo data to see how it looks.'), demoBtn: X('بيانات مصاريف تجريبية', 'Load demo expenses'),
+      wipe: !!(e.tx.length || e.inc.length), wipeLabel: X('مسح بيانات المصاريف فقط', 'Erase expenses data only')
+    };
+  }
+  function moneyData() {
+    autoLog(); genRecurring();
+    const tabs = [['sum', '📊', 'ملخص', 'Summary'], ['buy', '🧾', 'مشتريات', 'Purchases'], ['lists', '🛒', 'قوائم', 'Lists'], ['loans', '🤝', 'سلف', 'Loans'], ['scan', '📷', 'فاتورة', 'Receipt'], ['items', '📈', 'أصناف', 'Items']].map(t => ({ v: t[0], label: t[1] + ' ' + X(t[2], t[3]) }));
+    const d = { title: X('المصاريف', 'Expenses'), tabs, curTab: mx.tab, sectionAria: X('القسم', 'Section'), monthBar: null, sum: null, fab: (mx.tab === 'sum' || mx.tab === 'buy') ? X('إضافة مشتريات', 'Add purchase') : null };
+    if (mx.tab === 'sum' || mx.tab === 'buy') d.monthBar = { label: mlabel(curM()), prevAria: X('الشهر اللي قبله', 'Previous month'), nextAria: X('الشهر اللي بعده', 'Next month'), prevArrow: isEn() ? '◀' : '▶', nextArrow: isEn() ? '▶' : '◀' };
+    if (mx.tab === 'sum') d.sum = mxSumData();
+    return d;
+  }
   const normN = s => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
   const addMonths = (s, n) => { const d = C.parse(s); const t = new Date(d.getFullYear(), d.getMonth() + n, 1, 12); const dim = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); t.setDate(Math.min(d.getDate(), dim)); return C.ymd(t); };
   const dimOf = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m, 0).getDate(); };
@@ -937,7 +976,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function txVM(t) {
     const its = t.items && t.items.length ? t.items : null;
     return {
-      id: t.id, amt: money(t.amt), chip: catIcon(t.cat) + ' ' + catName(t.cat), fx: !!t.fx,
+      id: t.id, amt: { v: fm(t.amt), c: cur() }, chip: catIcon(t.cat) + ' ' + catName(t.cat), fx: !!t.fx,
       items: its ? { parts: its.slice(0, 2).map(i => ({ n: i.n, qtyText: (its.length === 1 && (mn(i.q || 1) !== 1 || i.u)) ? '· ' + fm(mn(i.q || 1)) + (i.u ? ' ' + i.u : '') : null })), more: its.length > 2 ? ' +' + (its.length - 2) : '' } : null,
       muted: mdf(t.d) + (t.note ? ' · ' + t.note : '') + (its && its.length > 1 ? ' · ' + its.length + ' ' + X('صنف', 'items') : ''),
       details: (its && its.length > 1) ? its.map(i => ({ n: i.n, q: fm(mn(i.q || 1)), p: fm(mn(i.p)), tot: fm(lineTot(i)) })) : null
@@ -1704,8 +1743,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); }
+  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); unmountMoney(); }
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
@@ -1727,7 +1766,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/day') html = (window.React && window.ReactDOM && window.htm) ? null : dayView(); // React: js/day-react.js
     else if (h === '#/goals') html = (window.React && window.ReactDOM && window.htm) ? null : goalsPage(); // React: js/goals-react.js
     else if (h === '#/yearplan') html = (window.React && window.ReactDOM && window.htm) ? null : yearPlan(); // React: js/yearplan-react.js
-    else if (h === '#/money') html = money_();
+    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && mx.tab === 'sum') ? null : money_(); // React: js/money-react.js (summary tab; other tabs still string-rendered)
     else if (h === '#/report') html = (window.React && window.ReactDOM && window.htm) ? null : reportPage(); // React: js/report-react.js
     else if (h === '#/settings') html = settings();
     else { html = (window.React && window.ReactDOM && window.htm) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js

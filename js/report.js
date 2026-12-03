@@ -61,7 +61,7 @@ export function createReport(D) {
       finTitle: X('اللي خلصته الشهر ده', 'Finished this month'), fin: liVM(r.fin), noneText: X('لا شيء', 'None'),
       startedTitle: X('اللي بدأته', 'Started'), started: liVM(r.started),
       spendTitle: X('المصاريف', 'Spending'),
-      moneyCells: [[X('الدخل', 'Income'), money(inc)], [X('اتصرف', 'Spent'), money(r.c.spent)], [X('الباقي', 'Left'), money(r.c.bal)], [X('سلف عليّا', 'Loans I owe'), money(r.loansLeft)]],
+      moneyCells: [[X('الدخل', 'Income'), fm(inc), cur()], [X('اتصرف', 'Spent'), fm(r.c.spent), cur()], [X('الباقي', 'Left'), fm(r.c.bal), cur()], [X('سلف عليّا', 'Loans I owe'), fm(r.loansLeft), cur()]],
       cats: r.cats.map(([ck, v]) => ({ name: catIcon(ck) + ' ' + catName(ck), v: fm(v), bd: r.bd[ck] ? fm(r.bd[ck]) : null, pct: Math.min(100, Math.round(v / (r.bd[ck] || r.cats[0][1]) * 100)) })),
       noPurch: X('مفيش مشتريات الشهر ده.', 'No purchases this month.'),
       topTitle: X('أكبر المشتريات', 'Biggest purchases'), top: r.top.map(D.txVM),
