@@ -15,6 +15,7 @@ import { mountCollection, unmountCollection } from './collection-react.js';
 import { mountLearning, unmountLearning } from './learning-react.js';
 import { mountTasks, unmountTasks } from './tasks-react.js';
 import { mountHabits, unmountHabits } from './habits-react.js';
+import { mountWeek, unmountWeek } from './week-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -443,6 +444,57 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     });
     taskRows.forEach(r => { const x = subjects.get(r.subject) || { subject: r.subject, estimate: 0, actual: 0 }; x.estimate += r.estimate; subjects.set(r.subject, x); });
     return { taskRows: taskRows.sort((a,b) => b.actual - a.actual || b.estimate - a.estimate), subjectRows: [...subjects.values()].sort((a,b) => b.actual - a.actual || b.estimate - a.estimate), totalActual: logs.reduce((n,l) => n + Number(l.m),0), totalEstimate: taskRows.reduce((n,r)=>n+r.estimate,0) + state.items.filter(i => ['book','playlist','cert'].includes(i.type) && (!i.created || i.created <= days[6].d)).reduce((n,i)=>n+Number(i.weeklyEstimateMin||0),0) };
+  }
+  function weekData() {
+    const d = C.addDays(now(), weekOffset * 7), ws = C.weekStart(d);
+    const days = []; for (let i = 0; i < 7; i++) { const dd = C.addDays(ws, i); days.push({ d: C.ymd(dd), n: state.log.filter(l => l.d === C.ymd(dd) && l.k !== 'p' && l.k !== 'b').length, future: C.daysBetween(noon2(now()), dd) > 0 }); }
+    const total = days.reduce((a, x) => a + x.n, 0);
+    const focus = state.log.filter(l => l.k === 'p' && l.kind !== 'break' && days.some(x => x.d === l.d)).reduce((s2, l) => s2 + (Number(l.m) || 25), 0);
+    const best = days.reduce((m, x) => x.n > m.n ? x : m, days[0]);
+    const bestName = best.n ? weekDayLabel(best.d) : '—';
+    const maxv = Math.max(1, ...days.map(x => x.n));
+    const dhs = ofType('habit').filter(h => h.freq === 'daily');
+    const hdone = dhs.filter(h => state.log.some(l => l.id === h.id && days.some(x => x.d === l.d))).length;
+    const streaks = state.items.filter(i => (i.type === 'task' || i.type === 'habit') && i.freq !== 'once').map(i => [C.streak(i, d), i]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 5);
+    const range = dfmt(days[0].d, { day: 'numeric', month: 'short' }) + ' – ' + dfmt(days[6].d, { day: 'numeric', month: 'short', year: 'numeric' });
+    const fmtMin = n => Math.floor(n / 60) + ':' + String(Math.round(n % 60)).padStart(2, '0');
+    const analytics = weekFocusRows(days);
+    return {
+      title: X('مراجعة الأسبوع', 'Weekly review'),
+      prevAria: X('الأسبوع السابق', 'Previous week'), nowText: X('الأسبوع الحالي', 'This week'), nextAria: X('الأسبوع التالي', 'Next week'), range,
+      weekStartText: X('الأسبوع بيبدأ السبت', 'Week starts Saturday') + ' ' + dfmt(C.ymd(ws)),
+      wkText: X('الأسبوع رقم ' + C.weekNumber(ws).n + ' في ' + C.weekNumber(ws).year, 'Week ' + C.weekNumber(ws).n + ' of ' + C.weekNumber(ws).year),
+      stats: { total, bestName, bestN: '(' + best.n + ')', focus: fmtMin(focus), habits: hdone + '/' + dhs.length },
+      statLabels: [X('إنجاز الأسبوع ده', 'Completions this week'), X('أكتر يوم نشاط', 'Most active day'), X('وقت تركيز بومودورو', 'Pomodoro focus time'), X('عادات يومية اتعملت', 'Daily habits completed')],
+      timelineTitle: '🗓 ' + X('الجدول الأسبوعي', 'Weekly timeline'),
+      timelineNote: X('المهام ذات وقت البداية والمدة المحددة تظهر في يومها.', 'Tasks with a start time appear on their scheduled day.'),
+      dayLink: X('اليوم', 'Day') + ' ↗', noneText: X('لا توجد مهام مجدولة', 'No scheduled tasks'),
+      timeline: days.map(day => {
+        const its = state.items.filter(t => t.type === 'task' && t.startTime && taskOnDate(t, day.d)).sort((a, b) => a.startTime.localeCompare(b.startTime));
+        return { date: day.d, isToday: day.d === C.ymd(now()), head: weekDayLabel(day.d) + ' · ' + day.d.slice(8), events: its.map(t => ({ id: t.id, startTime: t.startTime, title: t.title, muted: (t.durationMin ? String(t.durationMin) + ' ' + X('دقيقة', 'min') : X('مدة غير محددة', 'Duration not set')) + (t.cat ? ' · ' + t.cat : '') })) };
+      }),
+      flexibleTitle: X('مهام أسبوعية بدون يوم محدد', 'Weekly tasks without a set day'),
+      flexible: state.items.filter(t => t.type === 'task' && t.freq === 'weekly' && (t.wd === undefined || t.wd === null || t.wd === '') && t.startTime).sort((a, b) => a.startTime.localeCompare(b.startTime)).map(t => ({ id: t.id, startTime: t.startTime, title: t.title, dur: t.durationMin ? String(t.durationMin) + ' ' + X('دقيقة', 'min') : '' })),
+      analyticsTitle: '⏱ ' + X('تحليل الوقت: المتوقع مقابل الفعلي', 'Time analytics: estimated vs actual'),
+      totEstimate: fmtMin(analytics.totalEstimate), totActual: fmtMin(analytics.totalActual),
+      totLabels: [X('إجمالي الوقت المتوقع', 'Total estimated time'), X('إجمالي وقت بومودورو الفعلي', 'Total actual Pomodoro time')],
+      note1: X('ملاحظة: جلسات بومودورو القديمة التي لم تسجل نوع الجلسة تُحسب كوقت تركيز؛ الجلسات الجديدة تستبعد الاستراحات تلقائيًا.', 'Note: older Pomodoro logs without a session type are counted as focus; new break sessions are excluded automatically.'),
+      note2: X('تقدير المهمة = المدة المحددة × مرات تكرارها في الأسبوع؛ الكتب والكورسات تستخدم التقدير الأسبوعي الاختياري في بيانات العنصر.', 'Task estimate = set duration × occurrences this week; books and courses use the optional weekly estimate saved on the item.'),
+      byTask: X('حسب المهمة', 'By task'), bySubject: X('حسب الموضوع / التصنيف', 'By subject / category'),
+      taskHead: [X('المهمة', 'Task'), X('متوقع', 'Estimated'), X('فعلي', 'Actual'), X('الفرق', 'Difference')],
+      taskRows: analytics.taskRows.map(r => ({ id: r.id, title: r.title, subject: r.subject, est: r.estimate ? fmtMin(r.estimate) : '—', act: fmtMin(r.actual), diff: r.estimate ? (r.actual - r.estimate < 0 ? '-' : r.actual - r.estimate > 0 ? '+' : '') + fmtMin(Math.abs(r.actual - r.estimate)) : '—' })),
+      taskEmpty: X('سجّل جلسات بومودورو أو حدّد مدة متوقعة للمهام لعرض المقارنة.', 'Log Pomodoro sessions or set task estimates to see comparisons.'),
+      subjHead: [X('الموضوع / التصنيف', 'Subject / category'), X('متوقع أسبوعيًا', 'Weekly estimate'), X('فعلي', 'Actual'), X('مقارنة', 'Comparison')],
+      subjRows: analytics.subjectRows.map(r => ({ subject: r.subject, est: r.estimate ? fmtMin(r.estimate) : '—', act: fmtMin(r.actual), barPct: r.estimate ? Math.min(100, r.actual / r.estimate * 100) : (r.actual ? 100 : 0) })),
+      subjEmpty: X('لا توجد بيانات وقت كافية لهذا الأسبوع.', 'Not enough time data for this week yet.'),
+      activityTitle: '📈 ' + X('نشاط كل يوم', 'Daily activity'),
+      bars: days.map(x => ({ style: 'height:' + Math.round(x.n / maxv * 100) + '%;' + (x.future ? 'opacity:.25' : ''), title: x.d + ': ' + x.n, label: weekDayLabel(x.d) })),
+      streaksTitle: '🔥 ' + X('السلاسل الحالية', 'Current streaks'),
+      streaks: streaks.map(([n, i]) => ({ id: i.id, title: i.title, typeLabel: i.type === 'habit' ? X('عادة', 'Habit') : X('مهمة', 'Task'), chip: '🔥 ' + n })),
+      streaksEmpty: X('لسه مفيش سلاسل. علّم عادة أو مهمة النهارده', 'No streaks yet. Complete a task or habit today.'),
+      reflectTitle: '📝 ' + X('المراجعة الأسبوعية', 'Weekly reflection'),
+      reflectBtn: X('ابدأ مراجعة الأسبوع', 'Start weekly review')
+    };
   }
   function week() {
     const d = C.addDays(now(), weekOffset * 7), ws = C.weekStart(d);
@@ -1465,8 +1517,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); }
+  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); }
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
@@ -1475,7 +1527,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (m) html = detail(m[1]);
     else if (h === '#/tasks') html = (window.React && window.ReactDOM && window.htm) ? null : tasks(); // React: js/tasks-react.js
     else if (h === '#/habits') html = (window.React && window.ReactDOM && window.htm) ? null : habits(); // React: js/habits-react.js
-    else if (h === '#/week') html = week();
+    else if (h === '#/week') html = (window.React && window.ReactDOM && window.htm) ? null : week(); // React: js/week-react.js
     else if (h === '#/more') html = (window.React && window.ReactDOM && window.htm) ? null : morePage(); // React: js/more-react.js
     else if (h === '#/inbox') html = (window.React && window.ReactDOM && window.htm) ? null : inboxPage(); // React trial: js/inbox-react.js
     else if (h === '#/review') html = (window.React && window.ReactDOM && window.htm) ? null : reviewPage(); // React: js/review-react.js
