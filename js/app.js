@@ -19,6 +19,7 @@ import { mountWeek, unmountWeek } from './week-react.js';
 import { mountCalendar, unmountCalendar } from './calendar-react.js';
 import { mountDay, unmountDay } from './day-react.js';
 import { mountYearPlan, unmountYearPlan } from './yearplan-react.js';
+import { mountDashboard, unmountDashboard } from './dashboard-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -134,6 +135,88 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   };
 
   // ---------- views ----------
+  function periodData(d) {
+    const r = state.settings.rng || 'day', off = state.settings.roff || 0; const R = rangeOf(r, off, d);
+    const logs = state.log.filter(l => inR(l.d, R));
+    const typeOf = id => { const x = find(id); return x ? x.type : ''; };
+    const tk = logs.filter(l => l.k !== 'p' && l.k !== 'b' && typeOf(l.id) === 'task').length;
+    const hb = logs.filter(l => l.k !== 'p' && l.k !== 'b' && typeOf(l.id) === 'habit').length;
+    const focus = logs.filter(l => l.k === 'p' && l.kind !== 'break').reduce((a, l) => a + C.num(l.m), 0);
+    const fin = t => state.items.filter(i => t.includes(i.type) && isFin(i) && inR(i.doneDate, R)).length;
+    const bks = fin(['book']), crs = fin(['cert', 'playlist']), mv = fin(['movie']);
+    const due = ofType('task').filter(t => t.freq === 'once' && inR(t.due, R));
+    const dueDone = due.filter(t => t.done && t.done.once).length;
+    const exams = ofType('cert').filter(c => inR(c.date, R));
+    const dayIdx = {}; state.log.forEach(l => { if (l.k !== 'p' && l.k !== 'b') dayIdx[l.d] = (dayIdx[l.d] || 0) + 1; });
+    const max = Math.max(1, ...R.bk.map(b => b[2].reduce((a, x) => a + (dayIdx[x] || 0), 0)));
+    const bars = R.bk.map(b => { const n = b[2].reduce((a, x) => a + (dayIdx[x] || 0), 0); return { n, h: Math.round(n / max * 100), lb: b[1] }; });
+    const finItems = state.items.filter(i => ['book', 'movie', 'cert', 'playlist'].includes(i.type) && isFin(i) && inR(i.doneDate, R));
+    return {
+      r, off, label: R.label, rng: RNG, prevArrow: isEn() ? '←' : '→', nextArrow: isEn() ? '→' : '←',
+      cells: [[tk, 'مهام اتنفذت', 'ps-tasks'], [hb, 'عادات اتعملت', 'ps-habits'], [dueDone + '/' + due.length, 'مهام ميعادها في الفترة', 'ps-due'], [Math.round(focus / 6) / 10 + ' س', 'وقت مذاكرة', 'ps-focus'], [bks, 'كتب خلصتها', 'ps-books'], [crs, 'كورسات وشهادات خلصتها', 'ps-courses'], [mv, 'أفلام شفتها', 'ps-movies'], [exams.length, 'امتحانات في الفترة', 'ps-exams']].map(([n, l, id]) => ({ n, l, id })),
+      bars,
+      due: due.map(t => taskVM(t, d)),
+      exams: exams.map(itemVM),
+      fin: finItems.map(itemVM)
+    };
+  }
+  function mxMiniData() {
+    const e = state.exp; if (!e || !(e.inc || []).length && !(e.tx || []).length && !(e.loans || []).length) return null;
+    const k = mkey(now()), c = mxCalc(k), al = mxAlertItems(k);
+    return { neg: c.bal < 0, label: X('الباقي من مرتب الشهر', "Left from this month's salary"), bal: money(c.bal), alerts: al.slice(0, 2).map(x => ({ l: x.l, icon: x.l === 'bad' ? '🔴' : '🟠', t: x.t })) };
+  }
+  function dashboardData() {
+    const d = now(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
+    const hr = d.getHours();
+    const greet = hr < 12 ? 'صباح الخير' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
+    const today = ofType('task').filter(t => C.showsToday(t, d));
+    const over = ofType('task').filter(t => t.freq === 'once' && t.due && t.due < C.ymd(d) && !(t.done && t.done.once)).sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
+    const dhabs = ofType('habit');
+    const done = today.filter(t => C.isDone(t, d)).length;
+    const p = today.length ? Math.round(done / today.length * 100) : 0;
+    const act = C.activity(state, d, 14);
+    const week = C.activity(state, d, 7).reduce((a, b) => a + b.n, 0);
+    const certs = ofType('cert').filter(c => c.date && C.daysLeft(c.date, d) >= 0 && c.status !== 'passed').sort((a, b) => a.date < b.date ? -1 : 1);
+    const near = certs[0];
+    const cont = [...ofType('book').filter(b => b.status === 'reading'), ...ofType('playlist').filter(x => C.statusOf(x) === 'going'), ...ofType('movie').filter(m => m.status === 'want').slice(0, 4), ...ofType('book').filter(b => b.status === 'want').slice(0, 3)];
+    const plans = ofType('plan').filter(x => x.status !== 'done' && x.date && C.daysLeft(x.date, d) >= 0 && C.daysLeft(x.date, d) <= 30).sort((a, b) => a.date < b.date ? -1 : 1).slice(0, 4);
+    const nm = state.settings.name ? ' ' + state.settings.name : '';
+    const heatCls = n => n >= 5 ? 'l3' : n >= 3 ? 'l2' : n >= 1 ? 'l1' : '';
+    const favs = state.items.filter(i => i.fav && i.type !== 'task');
+    const gs = goalsList().filter(g => String(g.year) === String(now().getFullYear()));
+    const alerts = [];
+    state.items.forEach(it => {
+      if (!isCourse(it)) return;
+      const bd = behindDays(it, d);
+      if (bd > 0) alerts.push({ id: it.id, icon: '⏰', title: it.title, muted: 'متأخر عن الخطة ' + bd + ' يوم' });
+      if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) alerts.push({ id: it.id, icon: '🔔', title: it.code || it.title, muted: dl < 0 ? 'الشهادة انتهت، جدّدها' : dl === 0 ? 'الشهادة بتنتهي النهارده' : 'الشهادة بتنتهي بعد ' + dl + ' يوم، جدّدها' }); }
+    });
+    let backup = null;
+    { const st2 = state.settings; const snoozed = st2.bkSnooze && st2.bkSnooze > Date.now(); const age = st2.lastBackup ? (Date.now() - st2.lastBackup) / 864e5 : null; if (state.items.length && !snoozed && !(age != null && age < 7)) backup = age == null ? 'لسه معملتش نسخة احتياطية، اعملها دلوقتي عشان بياناتك ما تضيعش' : 'عدّى أكتر من أسبوع على آخر نسخة احتياطية'; }
+    return {
+      bannerTitle: greet + nm + ' 👋', bannerDate: dfmt(C.ymd(d), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+      isDay,
+      recovery: loadInfo.corrupt ? 'البيانات المحفوظة كانت تالفة واتحفظت نسخة منها' : (loadInfo.dropped ? 'اتشال ' + loadInfo.dropped + ' عنصر تالف عند التحميل، واتحفظت نسخة كاملة قبل التنضيف' : null),
+      backup,
+      alerts,
+      ring: { p, text: done + '/' + today.length },
+      weekN: week, streakN: C.maxStreak(state, d),
+      examN: near ? C.daysLeft(near.date, d) : '—', examLabel: near ? 'يوم على ' + (near.code || near.title) : 'مفيش امتحان قريب',
+      over: over.map(t => taskVM(t, d)),
+      today: today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskVM(t, d)),
+      habits: dhabs.map(h => habitVM(h, d)),
+      goalsHeaderOnly: !gs.length, goals: gs.slice(0, 4).map(goalRowData),
+      period: periodData(d),
+      favs: favs.map(itemVM),
+      cont: cont.map(itemVM),
+      playlists: ofType('playlist').filter(x => C.statusOf(x) !== 'done').slice(0, 4).map(itemVM),
+      certs: certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return { id: c.id, code: c.code || c.title, title: c.title, pct: pct(c), muted: 'باقي ' + C.daysLeft(c.date, d) + ' يوم · ' + pct(c) + '% ' + (tp ? '· ' + tp + ' موضوع/يوم' : '') }; }),
+      plans: plans.map(itemVM),
+      heat: act.map(a => ({ cls: heatCls(a.n), title: a.d + ': ' + a.n })),
+      showEmpty: state.items.length === 0,
+      mx: mxMiniData()
+    };
+  }
   function dashboard() {
     const d = now(); const hr = d.getHours(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
     const greet = hr < 12 ? 'صباح الخير' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
@@ -1571,8 +1654,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); }
+  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); }
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
@@ -1596,7 +1679,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/money') html = money_();
     else if (h === '#/report') html = reportPage();
     else if (h === '#/settings') html = settings();
-    else { html = dashboard() + mxMini(); cur = '#/'; }
+    else { html = (window.React && window.ReactDOM && window.htm) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
     if (html === null) { unmountReactPages(); REACT_MOUNT[h](); } else { unmountReactPages(); $('#view').innerHTML = html; }
     if (h === '#/money') updDraft();
     if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
