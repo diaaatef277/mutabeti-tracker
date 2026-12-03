@@ -1,0 +1,2293 @@
+/*APP*/
+(() => {
+  const C = Core;
+  const KEY = 'mutabeti_v2';
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const now = () => window.__NOW ? new Date(window.__NOW) : new Date();
+  const uid = () => 'i' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+
+  const FREQ = [['daily', 'يومي'], ['weekly', 'أسبوعي'], ['monthly', 'شهري'], ['yearly', 'سنوي'], ['once', 'مرة واحدة']];
+  const CATS = ['مذاكرة', 'قراءة', 'Infrastructure', 'SysAdmin', 'AI', 'شهادة', 'صحة', 'أسرة', 'شخصي'];
+  const HFREQ = [['daily', 'يومي'], ['weekly', 'أسبوعي'], ['monthly', 'شهري']];
+  const WD = [['', 'أي يوم'], [6, 'السبت'], [0, 'الأحد'], [1, 'الاثنين'], [2, 'الثلاثاء'], [3, 'الأربعاء'], [4, 'الخميس'], [5, 'الجمعة']];
+  const BOOK_GENRES = ['رواية', 'خيال علمي', 'فانتازيا', 'برمجة', 'DevOps', 'تطوير ذات', 'دين', 'تاريخ', 'سيرة ذاتية', 'إدارة', 'علم نفس', 'أطفال', 'أخرى'].map(g => [g, g]);
+  const MOVIE_GENRES = ['أكشن', 'كوميدي', 'دراما', 'خيال علمي', 'رعب', 'رومانسي', 'وثائقي', 'أنمي', 'عائلي', 'مصري', 'أخرى'].map(g => [g, g]);
+  const PRIO = [['h', '🔴 عالية'], ['m', '🟠 متوسطة'], ['l', '🟢 منخفضة']];
+  const PRANK = { h: 0, m: 1, l: 2 };
+  const prioOf = t => t.prio === 'h' ? 'h' : t.prio === 'l' ? 'l' : 'm';
+  const COURSE_CATS = [];
+  const PLATFORMS = [];
+  const CAT_DEFAULTS = { book: BOOK_GENRES.map(x => x[0]), movie: MOVIE_GENRES.map(x => x[0]), course: ['برمجة', 'شبكات', 'فايروول', 'Backup', 'Virtualization', 'Cloud'], platform: ['YouTube', 'Coursera', 'Udemy', 'أخرى'] };
+  const CAT_LABEL = { book: '📚 أنواع الكتب', movie: '🎬 أنواع الأفلام', course: '🎓 تصنيفات الكورسات والشهادات', platform: '🌐 منصات الكورسات' };
+  const catGroup = t => (t === 'cert' || t === 'playlist') ? 'course' : t;
+  const catArr = { book: BOOK_GENRES, movie: MOVIE_GENRES, course: COURSE_CATS, platform: PLATFORMS };
+  function catList(g) { const c = state.settings.cats; return (c && Array.isArray(c[g])) ? c[g] : CAT_DEFAULTS[g]; }
+  function syncCats() { state.items.forEach(i => { if (i.type === 'task' && i.prio !== 'h' && i.prio !== 'm' && i.prio !== 'l') i.prio = 'm'; }); for (const g of ['book', 'movie', 'course', 'platform']) { const a = catArr[g]; a.length = 0; if (g === 'course' || g === 'platform') a.push(['', '—']); catList(g).forEach(x => a.push([x, x])); } }
+  const STAT = {
+    book: [['want', 'عايز أقراه'], ['reading', 'بقرأه'], ['paused', 'متوقف مؤقتاً'], ['done', 'خلصته']],
+    movie: [['want', 'عايز أشوفه'], ['watched', 'اتفرجت عليه']],
+    playlist: [['new', 'لسه مبدأتش'], ['going', 'بدأت'], ['paused', 'متوقف'], ['done', 'خلصت']],
+    cert: [['planned', 'لسه مبدأتش'], ['studying', 'بدأت'], ['paused', 'متوقف'], ['passed', 'خلصت (نجحت)']],
+    plan: [['upcoming', 'جاي'], ['done', 'تم']]
+  };
+  const RATING = [[0, 'بدون تقييم'], [1, '★'], [2, '★★'], [3, '★★★'], [4, '★★★★'], [5, '★★★★★']];
+  const YEARS = [['', '—']].concat([-1, 0, 1, 2, 3].map(n => { const y = String(now().getFullYear() + n); return [y, y]; }));
+  const CF = [['instr', 'المحاضر', 'text'], ['sdate', 'تاريخ البدء', 'date'], ['edate', 'تاريخ الانتهاء', 'date'], ['py', 'ضمن خطة سنة', 'select', YEARS]];
+  const T = {
+    task: { label: 'مهمة', icon: '✅', plural: 'المهام', fields: [
+      ['freq', 'التكرار', 'select', FREQ], ['cat', 'التصنيف', 'cat'], ['due', 'الموعد', 'date'], ['prio', 'الأهمية', 'select', PRIO], ['wd', 'في يوم', 'select', WD], ['startTime', 'وقت البداية (اختياري)', 'time'], ['durationMin', 'المدة بالدقائق (اختياري)', 'num']] },
+    habit: { label: 'عادة', icon: '🔁', plural: 'العادات', fields: [
+      ['freq', 'التكرار', 'select', HFREQ], ['cat', 'التصنيف', 'cat']] },
+    book: { label: 'كتاب', icon: '📚', plural: 'الكتب', fields: [
+      ['author', 'المؤلف', 'text'], ['status', 'الحالة', 'select', STAT.book], ['pages', 'عدد الصفحات', 'num'], ['read', 'قرأت (صفحة)', 'num'], ['pace', 'صفحات/يوم', 'num'], ['rating', 'التقييم', 'select', RATING], ['genre', 'النوع', 'select', BOOK_GENRES], ['isbn', 'ISBN (لغلاف تلقائي)', 'text'], ['py', 'ضمن خطة سنة', 'select', YEARS], ['weeklyEstimateMin', 'وقت متوقع أسبوعيًا بالدقائق (اختياري)', 'num']] },
+    movie: { label: 'فيلم', icon: '🎬', plural: 'الأفلام', fields: [
+      ['year', 'السنة', 'text'], ['status', 'الحالة', 'select', STAT.movie], ['who', 'مع مين', 'select', [['', '—'], ['alone', 'لوحدي'], ['family', 'مع الأسرة'], ['friends', 'مع أصحاب']]], ['rating', 'التقييم', 'select', RATING], ['genre', 'النوع', 'select', MOVIE_GENRES], ['date', 'تاريخ المشاهدة', 'date']] },
+    playlist: { label: 'بلاي ليست', icon: '▶️', plural: 'بلاي ليست', fields: [
+      ['channel', 'القناة', 'text'], ['genre', 'التصنيف', 'select', COURSE_CATS], ['platform', 'المنصة', 'select', PLATFORMS], ['cs', 'حالة الكورس', 'select', STAT.playlist], ['total', 'عدد الفيديوهات', 'num'], ['watched', 'اتفرجت على', 'num'], ['pace', 'فيديو/يوم', 'num'], ['url', 'الرابط', 'url'], ...CF, ['weeklyEstimateMin', 'وقت متوقع أسبوعيًا بالدقائق (اختياري)', 'num']] },
+    cert: { label: 'شهادة', icon: '🎓', plural: 'الشهادات', fields: [
+      ['code', 'الكود (مثلاً AZ-104)', 'text'], ['provider', 'الجهة', 'text'], ['genre', 'التصنيف', 'select', COURSE_CATS], ['platform', 'المنصة', 'select', PLATFORMS], ['status', 'حالة الكورس', 'select', STAT.cert], ['date', 'تاريخ الامتحان', 'date'], ['price', 'سعر الامتحان', 'num'], ['center', 'مركز / مكان الامتحان', 'text'], ['expiry', 'تاريخ انتهاء الشهادة (تجديد)', 'date'], ...CF, ['weeklyEstimateMin', 'وقت متوقع أسبوعيًا بالدقائق (اختياري)', 'num']] },
+    plan: { label: 'خطة / حدث', icon: '🗺️', plural: 'الخطط', fields: [
+      ['kind', 'النوع', 'select', [['event', 'حدث في المجال'], ['outing', 'خروجة'], ['trip', 'سفر / إجازة'], ['movie', 'فيلم مع الأسرة'], ['other', 'تاني']]], ['date', 'التاريخ', 'date'], ['status', 'الحالة', 'select', STAT.plan], ['place', 'المكان', 'text'], ['link', 'رابط', 'url']] }
+  };
+  const DEFAULTS = {
+    task: { freq: 'daily', cat: '', prio: 'm' }, habit: { freq: 'daily', cat: '' }, book: { status: 'want', rating: 0 }, movie: { status: 'want', rating: 0 },
+    playlist: { total: 0, watched: 0, cs: 'new' }, cert: { status: 'planned' }, plan: { kind: 'outing', status: 'upcoming' }
+  };
+
+  const loadInfo = { corrupt: false, dropped: 0 };
+  let state = load();
+  let memoryOnly = false;
+  function backupRaw(raw, suf) { try { localStorage.setItem(KEY + suf, raw); } catch (e) { } }
+  const hasKey = suf => { try { return !!localStorage.getItem(KEY + suf); } catch (e) { return false; } };
+  const hasPrev = () => hasKey('_prev');
+  const hasRawBk = () => hasKey('_corrupt') || hasKey('_dropped');
+  function load() {
+    let raw = null;
+    try { raw = localStorage.getItem(KEY); } catch (e) { }
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && Number(parsed.v) > 2) backupRaw(raw, '_newer');
+        const before = Array.isArray(parsed && parsed.items) ? parsed.items.length : 0;
+        const v = C.validate(parsed);
+        if (v) {
+          loadInfo.dropped = Math.max(0, before - v.items.length);
+          if (loadInfo.dropped) backupRaw(raw, '_dropped');
+          return v;
+        }
+      } catch (e) { }
+      loadInfo.corrupt = true; backupRaw(raw, '_corrupt');
+    }
+    return { v: 2, items: [], log: [], settings: { name: '', views: {} }, fresh: true };
+  }
+  function recoveryBanner() {
+    if (!loadInfo.corrupt && !loadInfo.dropped) return '';
+    return `<div class="bk"><span style="font-size:22px">⚠️</span><b>${loadInfo.corrupt ? 'البيانات المحفوظة كانت تالفة واتحفظت نسخة منها' : 'اتشال ' + loadInfo.dropped + ' عنصر تالف عند التحميل، واتحفظت نسخة كاملة قبل التنضيف'}</b><button class="btn pri sm" data-act="dlraw">تنزيل النسخة المحفوظة</button><button class="btn sm" data-act="dismissraw">تمام</button></div>`;
+  }
+  function toastUndo(msg, undo) {
+    const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); t.setAttribute('aria-atomic', 'true'); t.appendChild(document.createTextNode(msg + ' '));
+    const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'تراجع'; b.style.marginInlineStart = '8px';
+    b.onclick = () => { t.remove(); undo(); }; t.appendChild(b); document.body.appendChild(t); setTimeout(() => t.remove(), 6000);
+  }
+  let dataRevision = 0;
+  const summaryCache = new Map();
+  function save() {
+    dataRevision++; summaryCache.clear();
+    try { try { localStorage.setItem(KEY, JSON.stringify(state)); } finally { try { syncDirty(); } catch (e2) { } } }
+    catch (e) { if (!memoryOnly) { memoryOnly = true; toast('تعذّر الحفظ (المساحة ممتلئة أو التخزين مقفول)، اعمل نسخة احتياطية'); } }
+  }
+  function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); t.setAttribute('aria-atomic', 'true'); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+
+  const find = id => state.items.find(i => i.id === id);
+  const ofType = t => state.items.filter(i => i.type === t);
+  const viewOf = t => (state.settings.views && state.settings.views[t]) || (t === 'plan' ? 'list' : 'gallery');
+  const statusLabel = (it) => { const s = C.statusOf(it); const m = (STAT[it.type] || []).find(x => x[0] === s); return m ? m[1] : ''; };
+
+  // ---------- covers ----------
+  const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+  const grad = it => { const h = hue(it.title + it.type); return `linear-gradient(135deg,hsl(${h},58%,52%),hsl(${(h + 45) % 360},60%,34%))`; };
+  const coverUrl = it => it.cover || (it.type === 'book' && it.isbn ? `https://covers.openlibrary.org/b/isbn/${encodeURIComponent(it.isbn.replace(/[^0-9Xx]/g, ''))}-L.jpg?default=false` : '');
+  const safeSrc = u => /^(https?:|data:image\/)/i.test(u) ? u : '';
+  function coverEl(it, cls) {
+    const u = safeSrc(coverUrl(it));
+    return `<div class="cov ${cls || ''}" style="--g:${grad(it)}"><div class="ph"><b>${esc(it.icon || T[it.type].icon)}</b>${esc(it.title)}</div>${u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>`;
+  }
+
+  // ---------- helpers for text ----------
+  const dfmt = (s, o) => s ? C.parse(s).toLocaleDateString(state.settings.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', o || { day: 'numeric', month: 'short' }) : '';
+  const stars = n => n ? `<span class="stars">${'★'.repeat(n)}</span>` : '';
+  const pct = it => Math.round(C.progress(it) * 100);
+  const bar = it => `<div class="bar ${pct(it) >= 100 ? 'ok' : ''}"><i style="width:${pct(it)}%"></i></div>`;
+  function sub(it) {
+    const d = now(); const p = [];
+    if (it.type === 'book') { if (it.author) p.push(esc(it.author)); if (C.num(it.pages)) p.push(`${C.num(it.read)}/${C.num(it.pages)} ص`); }
+    if (it.type === 'movie') { if (it.year) p.push(esc(it.year)); if (it.rating) p.push(stars(+it.rating)); }
+    if (it.type === 'playlist') { p.push(`باقي ${C.remaining(it)} من ${C.num(it.total)}`); }
+    if (it.type === 'cert') { const dl = C.daysLeft(it.date, d); if (dl != null) p.push(dl > 0 ? `باقي ${dl} يوم` : dl === 0 ? 'الامتحان النهارده' : 'عدّى'); p.push(`${pct(it)}%`); }
+    if (it.type === 'plan') { if (it.date) p.push(dfmt(it.date)); if (it.place) p.push(esc(it.place)); }
+    if ((it.type === 'cert' || it.type === 'playlist')) {
+      if (it.instr) p.push('👤 ' + esc(it.instr));
+      if (it.sdate || it.edate) p.push('📆 ' + (it.sdate ? dfmt(it.sdate) : '…') + ' ← ' + (it.edate ? dfmt(it.edate) : '…'));
+      if (it.platform) p.unshift('🌐 ' + esc(it.platform));
+    }
+    return p.join(' · ');
+  }
+  function card(it) {
+    const showBar = ['book', 'playlist', 'cert'].includes(it.type);
+    return `<a class="card" href="#/item/${it.id}">${coverEl(it)}<div class="meta"><div class="nm">${esc(it.title)}</div><div class="muted">${sub(it)}</div>${showBar ? bar(it) : ''}</div></a>`;
+  }
+  function miniCard(it) {
+    return `<a class="card" href="#/item/${it.id}">${coverEl(it)}<div class="meta"><div class="nm">${esc(it.title)}</div><div class="muted">${sub(it)}</div></div></a>`;
+  }
+  function rowItem(it) {
+    return `<a class="row" href="#/item/${it.id}"><div style="width:40px;flex:none">${coverEl(it)}</div><div class="t"><b>${esc(it.title)}</b><span class="muted">${sub(it)}</span></div><span class="chip">${esc(statusLabel(it))}</span></a>`;
+  }
+  const subPct = t => { const l = t.todos || []; return l.length ? Math.round(l.filter(x => x.d).length / l.length * 100) : null; };
+  const subChip = t => { const p = subPct(t); if (p == null) return ''; const l = t.todos; return `<span class="sp" title="${p}%"><span class="chip ${p >= 100 ? 'ok' : 'ac'}">${l.filter(x => x.d).length}/${l.length} · ${p}%</span><span class="bar ${p >= 100 ? 'ok' : ''}"><i style="width:${p}%"></i></span></span>`; };
+  const subtaskChip = t => { const a = Array.isArray(t.subtasks) ? t.subtasks : []; if (!a.length) return ''; const n = a.filter(x => x.done).length, p = Math.round(n / a.length * 100); return `<span class="chip ${p === 100 ? 'ok' : 'ac'}" title="المهام الفرعية المستقلة">🧩 ${n}/${a.length}</span>`; };
+  const rowActs = id => `<span class="ra"><button class="ib2" data-act="redit" data-id="${id}" aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id="${id}" aria-label="حذف">🗑</button></span>`;
+  const taskRow = (t, d) => {
+    const done = C.isDone(t, d), st = C.streak(t, d);
+    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
+  };
+
+  // ---------- views ----------
+  function dashboard() {
+    const d = now(); const hr = d.getHours(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
+    const greet = hr < 12 ? 'صباح الخير' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
+    const today = ofType('task').filter(t => C.showsToday(t, d));
+    const over = ofType('task').filter(t => t.freq === 'once' && t.due && t.due < C.ymd(d) && !(t.done && t.done.once)).sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
+    const dhabs = ofType('habit');
+    const done = today.filter(t => C.isDone(t, d)).length;
+    const p = today.length ? Math.round(done / today.length * 100) : 0;
+    const act = C.activity(state, d, 14);
+    const week = C.activity(state, d, 7).reduce((a, b) => a + b.n, 0);
+    const certs = ofType('cert').filter(c => c.date && C.daysLeft(c.date, d) >= 0 && c.status !== 'passed').sort((a, b) => a.date < b.date ? -1 : 1);
+    const near = certs[0];
+    const cont = [...ofType('book').filter(b => b.status === 'reading'), ...ofType('playlist').filter(x => C.statusOf(x) === 'going'), ...ofType('movie').filter(m => m.status === 'want').slice(0, 4), ...ofType('book').filter(b => b.status === 'want').slice(0, 3)];
+    const plans = ofType('plan').filter(x => x.status !== 'done' && x.date && C.daysLeft(x.date, d) >= 0 && C.daysLeft(x.date, d) <= 30).sort((a, b) => a.date < b.date ? -1 : 1).slice(0, 4);
+    const nm = state.settings.name ? ' ' + esc(state.settings.name) : '';
+    const heatCls = n => n >= 5 ? 'l3' : n >= 3 ? 'l2' : n >= 1 ? 'l1' : '';
+    const favs = state.items.filter(i => i.fav && i.type !== 'task');
+    return `<div class="banner"><h1>${greet}${nm} 👋</h1><div class="muted">${dfmt(C.ymd(d), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+    <div class="acts2"><button class="btn pri" data-act="add" data-t="task">＋ مهمة</button><button class="btn" data-act="add" data-t="book">＋ كتاب</button><button class="btn" data-act="add" data-t="movie">＋ فيلم</button><button class="btn" data-act="add" data-t="plan">＋ خطة</button><button class="btn" data-act="add">＋ حاجة تانية</button></div>
+    <div class="gs"><input type="search" id="gq" placeholder="🔎 دوّر في كل حاجة (مهام، كتب، شهادات، مصاريف، طلبات...)"></div><div id="gres"></div><div class="qa" style="margin-top:10px"><input id="inbox-quick" maxlength="240" placeholder="📥 التقط فكرة أو حاجة بسرعة…"><button class="btn" data-act="inboxAddQuick">＋</button></div></div>
+    ${recoveryBanner()}${bkBanner()}
+    ${alertsBox(d)}
+    ${isDay ? `<div class="grid g4" style="margin-top:14px">
+     <div class="box stat"><div class="ring" style="--p:${p}"><i>${p}%</i></div><div><div class="n" id="st-today">${done}/${today.length}</div><div class="muted">مهام النهارده</div></div></div>
+     <div class="box stat"><div class="emo">⚡</div><div><div class="n" id="st-week">${week}</div><div class="muted">إنجازات آخر 7 أيام</div></div></div>
+     <div class="box stat"><div class="emo">🔥</div><div><div class="n" id="st-streak">${C.maxStreak(state, d)}</div><div class="muted">أطول سلسلة التزام</div></div></div>
+     <div class="box stat"><div class="emo">🎓</div><div><div class="n" id="st-exam">${near ? C.daysLeft(near.date, d) : '—'}</div><div class="muted">${near ? 'يوم على ' + esc(near.code || near.title) : 'مفيش امتحان قريب'}</div></div></div>
+    </div>` : ''}
+    ${over.length ? `<h2>⚠️ مهام متأخرة</h2><div class="box warn-b list">${over.map(t => taskRow(t, d)).join('')}</div>` : ''}
+    ${isDay ? `<h2>✅ مهام النهارده <small><a href="#/tasks">الكل</a> · <a href="#/calendar">التقويم</a> · <a href="#/day">🕒 جدول اليوم</a></small></h2>
+    <div class="box list">${today.length ? today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskRow(t, d)).join('') : '<div class="empty"><b>🌿</b>مفيش مهام النهارده. أضف مهمة بزر +</div>'}</div>` : `<p class="muted"><a href="#/tasks" style="color:var(--ac)">✅ كل المهام</a></p>`}
+    ${dhabs.length ? `<h2>🔁 العادات <small><a href="#/habits">الكل</a></small></h2><div class="box list">${dhabs.map(h => habitRow(h, d)).join('')}</div>` : ''}
+    ${goalsBox()}
+    ${periodBox(d)}
+    ${favs.length ? `<h2>⭐ المفضلة</h2><div class="shelf">${favs.map(it => miniCard(it)).join('')}</div>` : ''}
+    ${cont.length ? `<h2>📖 كمّل من حيث وقفت</h2><div class="shelf">${cont.map(it => miniCard(it)).join('')}</div>` : ''}
+    ${ofType('playlist').filter(x => C.statusOf(x) !== 'done').length ? `<h2>▶️ البلاي ليست <small><a href="#/learning">الكل</a></small></h2><div class="box list">${ofType('playlist').filter(x => C.statusOf(x) !== 'done').slice(0, 4).map(playRow).join('')}</div>` : ''}
+    ${certs.length ? `<h2>🎓 العد التنازلي للامتحانات</h2><div class="grid g2">${certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return `<a class="box" href="#/item/${c.id}"><b>${esc(c.code || c.title)}</b> <span class="muted">${esc(c.title)}</span><div style="margin:6px 0">${bar(c)}</div><span class="muted">باقي ${C.daysLeft(c.date, d)} يوم · ${pct(c)}% ${tp ? '· ' + tp + ' موضوع/يوم' : ''}</span></a>`; }).join('')}</div>` : ''}
+    ${plans.length ? `<h2>🗺️ قريب <small><a href="#/plans">الكل</a></small></h2><div class="box list">${plans.map(rowItem).join('')}</div>` : ''}
+    <h2>📈 نشاطك آخر 14 يوم <small><a href="#/week">📊 مراجعة الأسبوع</a></small></h2><div class="box"><div class="heat">${act.map(a => `<i class="${heatCls(a.n)}" title="${a.d}: ${a.n}"></i>`).join('')}</div></div>
+    ${state.items.length === 0 ? `<div class="box" style="margin-top:14px;text-align:center"><p>ابدأ فاضي أو جرّب بيانات تجريبية</p><button class="btn pri" data-act="demo">حمّل بيانات تجريبية</button></div>` : ''}`;
+  }
+  function playRow(it) {
+    return `<div class="row"><div style="width:52px;flex:none">${coverEl(it, 'wide')}</div><div class="t"><a href="#/item/${it.id}">${esc(it.title)}</a><span class="muted">${sub(it)}</span><div style="margin-top:4px">${bar(it)}</div></div><button class="btn sm" data-act="bump" data-id="${it.id}" data-d="1">+1</button><button class="btn sm" data-act="bump" data-id="${it.id}" data-d="5">+5</button></div>`;
+  }
+
+  let tf = { freq: 'all', cat: 'all', q: '' }; let qaFreq = 'daily';
+  function tasks() {
+    const d = now(); const all = ofType('task');
+    const cats = [...new Set(all.map(t => t.cat).filter(Boolean))];
+    let list = all.filter(t => (tf.freq === 'all' || (tf.freq === 'today' ? C.showsToday(t, d) : tf.freq === 'overdue' ? (t.freq === 'once' && t.due && t.due < C.ymd(d) && !C.isDone(t, d)) : t.freq === tf.freq)) && (tf.cat === 'all' || t.cat === tf.cat) && (!tf.q || t.title.toLowerCase().includes(tf.q.toLowerCase())));
+    const chip = (k, v, l, cur) => `<button class="${cur === v ? 'on' : ''}" data-act="${k}" data-v="${v}">${l}</button>`;
+    const groups = FREQ.map(([f, l]) => {
+      const g = list.filter(t => t.freq === f); if (!g.length) return '';
+      if (tf.sort === 'prio') g.sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
+      const dn = g.filter(t => C.isDone(t, d)).length;
+      return `<h2>${l} <small class="muted">${dn}/${g.length} (${Math.round(dn / g.length * 100)}%)</small></h2><div class="box list">${g.map(t => taskRow(t, d)).join('')}</div>`;
+    }).join('');
+    return `<div class="hrow"><h1>✅ المهام</h1></div>
+    <div class="qa"><input id="qat" placeholder="＋ اكتب مهمة جديدة واضغط Enter" maxlength="200"><select id="qaf" aria-label="التكرار">${FREQ.map(([f, l]) => `<option value="${f}" ${f === qaFreq ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="qadd">إضافة</button></div>
+    <div class="tool"><input type="search" id="tq" placeholder="ابحث في المهام" value="${esc(tf.q)}"></div>
+    <div class="fsel"><select data-fsel="tsort" aria-label="ترتيب"><option value="def"${(tf.sort || 'def') === 'def' ? ' selected' : ''}>ترتيب: الافتراضي</option><option value="prio"${tf.sort === 'prio' ? ' selected' : ''}>ترتيب: الأولوية</option></select><select data-fsel="tfreq" aria-label="التكرار"><option value="all"${tf.freq === 'all' ? ' selected' : ''}>كل التكرارات</option><option value="today"${tf.freq === 'today' ? ' selected' : ''}>النهارده</option><option value="overdue"${tf.freq === 'overdue' ? ' selected' : ''}>المتأخرة</option>${FREQ.map(([f, l]) => `<option value="${f}"${tf.freq === f ? ' selected' : ''}>${l}</option>`).join('')}</select>${cats.length ? `<select data-fsel="tcat" aria-label="التصنيف"><option value="all">كل التصنيفات</option>${cats.map(c => `<option value="${esc(c)}"${tf.cat === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}</div>
+    <div id="task-results">${groups || '<div class="empty"><b>📝</b>مفيش مهام هنا. اكتب مهمة في المربع اللي فوق واضغط «إضافة»</div>'}</div>`;
+  }
+
+  function enPlanState() {
+    state.settings = state.settings || {};
+    const p = state.settings.enPlan && typeof state.settings.enPlan === 'object' ? state.settings.enPlan : (state.settings.enPlan = {});
+    p.days = p.days && typeof p.days === 'object' ? p.days : {};
+    p.weeks = p.weeks && typeof p.weeks === 'object' ? p.weeks : {};
+    p.tests = p.tests && typeof p.tests === 'object' ? p.tests : {};
+    return p;
+  }
+  const EN_PLAN_WEEKS = [
+    ['الأساسيات: الحروف والنطق، تعريف نفسك، أرقام، أيام وشهور','to be (am/is/are) + this/that','تعرّف نفسك وتسأل أسئلة بسيطة'],
+    ['الأساسيات: الحروف والنطق، تعريف نفسك، أرقام، أيام وشهور','to be (am/is/are) + this/that','تعرّف نفسك وتسأل أسئلة بسيطة'],
+    ['الأسرة، البيت، الأكل، الروتين اليومي','Present simple + have/has + a/an/the','تحكي يومك في 5 جمل'],
+    ['الأسرة، البيت، الأكل، الروتين اليومي','Present simple + have/has + a/an/the','تحكي يومك في 5 جمل'],
+    ['الشغل، الفلوس، الشراء، الوقت','Questions (what, where, how much) + can/can’t + plurals','تسأل عن سعر وتطلب حاجة في محل'],
+    ['الشغل، الفلوس، الشراء، الوقت','Questions (what, where, how much) + can/can’t + plurals','تسأل عن سعر وتطلب حاجة في محل'],
+    ['الأماكن والمواصلات، الطقس، الهوايات','there is/there are + prepositions (in, on, at) + like + verb-ing','تشرح مكان وتوصف طريق'],
+    ['الأماكن والمواصلات، الطقس، الهوايات','there is/there are + prepositions (in, on, at) + like + verb-ing','تشرح مكان وتوصف طريق'],
+    ['اللي حصل: إجازة، أخبار، قصص قصيرة','Past simple (regular + common irregular)','تحكي حاجة حصلت امبارح أو في الأجازة'],
+    ['اللي حصل: إجازة، أخبار، قصص قصيرة','Past simple (regular + common irregular)','تحكي حاجة حصلت امبارح أو في الأجازة'],
+    ['الخطط والمستقبل، رسائل ومكالمات بسيطة','going to + will + want to + would like','تكتب رسالة قصيرة وتعمل محادثة 3 دقايق'],
+    ['الخطط والمستقبل، رسائل ومكالمات بسيطة','going to + will + want to + would like','تكتب رسالة قصيرة وتعمل محادثة 3 دقايق']
+  ];
+  function enPlanCurrentWeek(p, todayKey) {
+    if (!p.start) return 0;
+    const delta = C.daysBetween(C.parse(p.start), C.parse(todayKey));
+    return Math.max(1, Math.min(12, Math.floor(Math.max(0, delta) / 7) + 1));
+  }
+  function enPlanStreak(p, todayKey) {
+    const complete = d => { const x = p.days[d] || {}; return ['w','l','s','r'].every(k => x[k] === 1); };
+    let d = C.parse(todayKey);
+    if (!complete(todayKey)) d = C.addDays(d, -1);
+    let n = 0, lastMiss = null;
+    for (let i = 0; i < 3700; i++) {
+      const k = C.ymd(d);
+      if (!complete(k)) {
+        if (lastMiss !== null && i - lastMiss < 7) break; // second miss inside a 7-day window ends the streak
+        lastMiss = i;
+      } else n++;
+      d = C.addDays(d, -1);
+    }
+    return n;
+  }
+  function englishPlanCard() {
+    const p = enPlanState(), todayKey = C.ymd(now()), day = p.days[todayKey] || {};
+    const keys = [['w','كلمات ١٠ دقايق'],['l','سماع ١٠ دقايق'],['s','كلام ٥ دقايق'],['r','كتابة ٥ دقايق']];
+    const done = keys.filter(x => day[x[0]] === 1).length, streak = enPlanStreak(p, todayKey);
+    const currentWeek = p.start ? enPlanCurrentWeek(p, todayKey) : 0;
+    const weekLabel = currentWeek ? (currentWeek >= 12 && C.daysBetween(C.parse(p.start), C.parse(todayKey)) >= 84 ? X('الأسبوع 12 من 12 · نهاية الخطة','Week 12 of 12 · plan complete') : X('الأسبوع الحالي','Current week') + ' ' + currentWeek + ' / 12') : X('الخطة لم تبدأ بعد','The plan has not started yet');
+    return `<section class="en-plan box" aria-labelledby="en-plan-title">
+      <div class="en-plan-top"><div><h2 id="en-plan-title" style="margin:0 0 3px">🇬🇧 ${X('خطة تعلّم الإنجليزية','English learning plan')}</h2><div class="muted">${X('12 أسبوعًا · من المبتدئ إلى A2/B1 تقريبًا · 30 دقيقة يوميًا · 6 أيام أسبوعيًا','12 weeks · beginner to around A2/B1 · 30 minutes/day · 6 days/week')}</div></div><div class="en-plan-stats"><span class="chip ac">🔥 ${streak} ${X('أيام','days')}</span><span class="chip">${done}/4 ${X('مهام اليوم','today tasks')}</span></div></div>
+      <div class="en-plan-today">
+        <div class="en-plan-subhead"><b>☀️ ${X('مهام النهارده','Today')}</b><span class="muted">${dfmt(todayKey)} · 30 ${X('دقيقة','min')}</span></div>
+        <div class="en-plan-checks">${keys.map(([k,label]) => `<label class="en-plan-check ${day[k] === 1 ? 'done' : ''}"><input type="checkbox" data-en-day="${k}" ${day[k] === 1 ? 'checked' : ''}><span>${X(label, ({'كلمات ١٠ دقايق':'Vocabulary · 10 min','سماع ١٠ دقايق':'Listening · 10 min','كلام ٥ دقايق':'Speaking · 5 min','كتابة ٥ دقايق':'Writing · 5 min'})[label])}</span></label>`).join('')}</div>
+      </div>
+      <div class="en-plan-start"><span class="muted">${weekLabel}${p.start ? ' · ' + X('بدأت','Started') + ' ' + dfmt(p.start) : ''}</span>${!p.start ? `<button class="btn pri sm" data-act="enStartPlan">${X('ابدأ الخطة','Start plan')}</button>` : ''}</div>
+      <h3 class="en-plan-weeks-title">${X('خطة الـ 12 أسبوع','12-week checklist')}</h3>
+      <div class="en-plan-weeks">${EN_PLAN_WEEKS.map((info, ix) => {
+        const w = ix + 1, rec = p.weeks[w] || {}, test = p.tests[w] || {}, level = [1,6,12].includes(w);
+        return `<div class="en-plan-week">
+          <div class="en-plan-week-head">
+            <button class="ck ${rec.done ? 'on' : ''}" data-act="enWeekTick" data-w="${w}" aria-label="${X('إنجاز الأسبوع','Mark week complete')} ${w}">${rec.done ? '✓' : ''}</button>
+            <div class="en-plan-week-name"><b>${X('الأسبوع','Week')} ${w}</b>${currentWeek === w ? `<span class="chip ac">${X('حالي','Current')}</span>` : ''}${rec.done ? `<span class="chip ok">${X('تم','Done')}</span>` : ''}</div>
+            <details class="en-plan-details"><summary>${X('التفاصيل','Details')}</summary>
+              <div class="muted"><b>${X('الموضوع','Topic')}:</b> ${X(info[0], ({'الأساسيات: الحروف والنطق، تعريف نفسك، أرقام، أيام وشهور':'Basics: alphabet and pronunciation, introducing yourself, numbers, days and months','الأسرة، البيت، الأكل، الروتين اليومي':'Family, home, food and daily routine','الشغل، الفلوس، الشراء، الوقت':'Work, money, shopping and time','الأماكن والمواصلات، الطقس، الهوايات':'Places and transport, weather and hobbies','اللي حصل: إجازة، أخبار، قصص قصيرة':'Past events: holidays, news and short stories','الخطط والمستقبل، رسائل ومكالمات بسيطة':'Plans and future, simple messages and calls'})[info[0]])}</div>
+              <div class="muted"><b>${X('القواعد','Grammar')}:</b> ${esc(info[1])}</div>
+              <div class="muted"><b>${X('الهدف','Goal')}:</b> ${X(info[2], ({'تعرّف نفسك وتسأل أسئلة بسيطة':'Introduce yourself and ask simple questions','تحكي يومك في 5 جمل':'Describe your day in 5 sentences','تسأل عن سعر وتطلب حاجة في محل':'Ask a price and order something in a shop','تشرح مكان وتوصف طريق':'Describe a place and give directions','تحكي حاجة حصلت امبارح أو في الأجازة':'Talk about something that happened yesterday or on holiday','تكتب رسالة قصيرة وتعمل محادثة 3 دقايق':'Write a short message and hold a 3-minute conversation'})[info[2]])}</div>
+              ${level ? `<div class="en-level-note">🎙️ ${X('قياس مستوى: سجّل صوتك دقيقة تعرّف فيها نفسك واكتب 5 جمل وقارن.','Level check: record one minute introducing yourself, write 5 sentences, and compare.')}</div>` : ''}
+            </details>
+          </div>
+          <label class="en-plan-test"><span>${X('اختبار الجمعة','Friday mini-test')} / 15</span><input type="number" min="0" max="15" step="1" inputmode="numeric" data-en-test="${w}" value="${test.score == null ? '' : test.score}" placeholder="—" aria-label="${X('درجة اختبار الأسبوع','Weekly test score')} ${w} / 15"></label>
+        </div>`;
+      }).join('')}</div>
+    </section>`;
+  }
+
+  let qs = {};
+  function collection(types, title, icon) {
+    const key = types.join('+');
+    const sel = qs[key] && types.includes(qs[key].t) ? qs[key].t : types[0];
+    const q = (qs[key] && qs[key].q) || ''; const st = (qs[key] && qs[key].st) || 'all'; const gsel = (qs[key] && qs[key].g) || 'all'; const psel = (qs[key] && qs[key].pl) || 'all';
+    const type = sel; const view = viewOf(type);
+    let items = ofType(type).filter(i => (!q || i.title.toLowerCase().includes(q.toLowerCase()) || (i.author || '').toLowerCase().includes(q.toLowerCase())) && (st === 'all' || C.statusOf(i) === st) && (gsel === 'all' || i.genre === gsel) && (psel === 'all' || i.platform === psel));
+    if (type === 'plan' || type === 'cert') items.sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1); else items.reverse();
+    const stl = STAT[type] || [];
+    const body = !items.length ? `<div class="empty"><b>${T[type].icon}</b>مفيش ${T[type].plural} هنا لسه. اضغط + للإضافة</div>`
+      : view === 'gallery' ? `<div class="gallery">${items.map(card).join('')}</div>`
+      : view === 'table' ? tableView(items, type)
+      : view === 'board' ? `<div class="board">${stl.map(([s, l]) => { const g = items.filter(i => C.statusOf(i) === s); return `<div class="col"><h3>${l} (${g.length})</h3>${g.map(i => `<a class="card" href="#/item/${i.id}">${coverEl(i)}<div class="meta"><div class="nm">${esc(i.title)}</div><div class="muted">${sub(i)}</div></div></a>`).join('') || '<div class="muted" style="padding:6px">فاضي</div>'}</div>`; }).join('')}</div>`
+      : `<div class="box list">${items.map(rowItem).join('')}</div>`;
+    return `<div class="hrow"><h1>${icon} ${title}</h1><button class="btn pri" data-act="add" data-t="${type}">＋ ${T[type].label} جديد</button></div>
+    <div class="tool"><input type="search" id="cq" data-k="${key}" placeholder="بحث" value="${esc(q)}"><div class="seg">${[['gallery', '▦'], ['board', '☰'], ['list', '≡'], ['table', '▤']].map(([v, l]) => `<button class="${view === v ? 'on' : ''}" data-act="view" data-t="${type}" data-v="${v}" aria-label="${({ gallery: X('معرض', 'Gallery'), board: X('لوحة', 'Board'), list: X('قائمة', 'List'), table: X('جدول', 'Table') })[v] || v}">${l}</button>`).join('')}</div></div>
+    ${(() => { const sel = (act, all, cur, opts) => `<select data-fsel="${act}" data-k="${key}" aria-label="${all}"><option value="all">${all}</option>${opts.map(([v, l]) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`; let h = types.length > 1 ? `<select data-fsel="ctype" data-k="${key}" aria-label="النوع">${types.map(t => `<option value="${t}"${t === type ? ' selected' : ''}>${T[t].icon} ${T[t].plural}</option>`).join('')}</select>` : ''; if (stl.length) h += sel('cst', 'كل الحالات', st, stl); if (['book', 'movie', 'cert', 'playlist'].includes(type)) { const gs = [...new Set(catList(catGroup(type)).concat(ofType(type).map(i => i.genre).filter(Boolean)))]; if (gs.length) h += sel('cgn', 'كل الأنواع', gsel, gs.map(g => [g, esc(g)])); } if (['cert', 'playlist'].includes(type)) { const ps = [...new Set(catList('platform').concat(ofType(type).map(i => i.platform).filter(Boolean)))]; if (ps.length) h += sel('cpl', 'كل المنصات', psel, ps.map(g => [g, esc(g)])); } return h ? `<div class="fsel">${h}</div>` : ''; })()}
+    <div id="collection-results">${body}</div><button class="fab" data-act="add" data-t="${type}" aria-label="إضافة">+</button>`;
+  }
+
+  function tableView(items, type) {
+    const fs = T[type].fields.filter(f => !['isbn', 'url'].includes(f[0])).slice(0, 5);
+    const cell = (it, f) => { const v = it[f[0]]; if (f[2] === 'select') { const o = (f[3] || []).find(x => String(x[0]) === String(v)); return esc(o ? o[1] : ''); } if (f[2] === 'date') return v ? dfmt(v) : ''; return esc(v == null ? '' : v); };
+    return `<div class="tblw"><table class="tbl"><thead><tr><th>الاسم</th>${fs.map(f => `<th>${f[1]}</th>`).join('')}<th>التقدم</th></tr></thead><tbody>${items.map(it => `<tr class="lk" tabindex="0" role="link" data-href="#/item/${it.id}"><td><b>${it.fav ? '⭐ ' : ''}${esc(it.icon || T[type].icon)} ${esc(it.title)}</b></td>${fs.map(f => `<td>${cell(it, f)}</td>`).join('')}<td style="min-width:90px">${['book', 'playlist', 'cert'].includes(type) ? pct(it) + '%' + bar(it) : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  const habitRow = (h, d) => {
+    const done = C.isDone(h, d), st = C.streak(h, d);
+    const last7 = h.freq === 'daily' ? `<span class="h7">${[6, 5, 4, 3, 2, 1, 0].map(n => `<i class="${C.isDone(h, C.addDays(d, -n)) ? 'on' : ''}"></i>`).join('')}</span>` : '';
+    const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
+    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${h.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${h.id}">${esc(h.title)}</a><span class="muted">${esc(fl)}${h.cat ? ' · ' + esc(h.cat) : ''}${st ? ' · 🔥 سلسلة ' + st : ''}</span></div>${last7}${rowActs(h.id)}</div>`;
+  };
+
+  let qhFreq = 'daily';
+  function habits() {
+    const d = now(); const all = ofType('habit');
+    const groups = HFREQ.map(([f, l]) => {
+      const g = all.filter(h => h.freq === f); if (!g.length) return '';
+      const dn = g.filter(h => C.isDone(h, d)).length;
+      return `<h2>${l} <small class="muted">${dn}/${g.length}</small></h2><div class="box list">${g.map(h => habitRow(h, d)).join('')}</div>`;
+    }).join('');
+    return `<div class="hrow"><h1>🔁 العادات</h1><button class="btn pri" data-act="add" data-t="habit">＋ عادة جديدة</button></div>
+    <div class="qa"><input id="qah" placeholder="＋ اكتب عادة جديدة واضغط Enter" maxlength="200"><select id="qahf" aria-label="التكرار">${HFREQ.map(([f, l]) => `<option value="${f}" ${f === qhFreq ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="qhadd">إضافة</button></div>
+    ${groups || '<div class="empty"><b>🔁</b>مفيش عادات لسه. اكتب عادة فوق أو اضغط +</div>'}`;
+  }
+
+  let weekOffset = 0;
+  const weekDaysAr = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const weekDayLabel = ds => isEn() ? C.parse(ds).toLocaleDateString('en-US', { weekday: 'short' }) : weekDaysAr[C.parse(ds).getDay()];
+  function taskOnDate(t, ds) {
+    const d = C.parse(ds), today = C.ymd(now());
+    if (t.created && t.created > ds) return false;
+    if (t.freq === 'once') return t.due === ds || t.doneDate === ds || (!t.due && ds === today);
+    if (t.freq === 'daily') return true;
+    if (t.freq === 'weekly') return t.wd !== undefined && t.wd !== null && t.wd !== '' && d.getDay() === Number(t.wd);
+    return false;
+  }
+  function weekFocusRows(days) {
+    const daySet = new Set(days.map(x => x.d));
+    const logs = state.log.filter(l => l && l.k === 'p' && l.kind !== 'break' && daySet.has(l.d) && Number.isFinite(Number(l.m)) && Number(l.m) > 0);
+    const mins = new Map();
+    logs.forEach(l => mins.set(l.id, (mins.get(l.id) || 0) + Number(l.m)));
+    const items = new Map(state.items.map(i => [i.id, i]));
+    const taskRows = [];
+    state.items.filter(i => i.type === 'task').forEach(it => {
+      let occurrences = 0;
+      const activeDays = days.filter(x => !it.created || it.created <= x.d);
+      if (it.freq === 'daily') occurrences = activeDays.length;
+      else if (it.freq === 'weekly') occurrences = it.wd !== undefined && it.wd !== null && it.wd !== '' ? (activeDays.some(x => C.parse(x.d).getDay() === Number(it.wd)) ? 1 : 0) : (activeDays.length ? 1 : 0);
+      else if (it.freq === 'once') occurrences = days.some(x => it.due === x.d || it.doneDate === x.d) ? 1 : 0;
+      else occurrences = state.log.some(l => l.id === it.id && days.some(x => x.d === l.d) && l.k !== 'p' && l.k !== 'b') ? 1 : 0;
+      const estimate = Number(it.durationMin || 0) * occurrences;
+      const actual = mins.get(it.id) || 0;
+      if (estimate || actual) taskRows.push({ id: it.id, title: it.title, subject: it.cat || X('بدون تصنيف','Uncategorized'), estimate, actual });
+    });
+    logs.forEach(l => { if (!items.has(l.id)) mins.delete(l.id); });
+    const subjects = new Map();
+    state.items.forEach(it => {
+      const actual = mins.get(it.id) || 0;
+      const estimate = it.type === 'task' ? 0 : (['book','playlist','cert'].includes(it.type) && (!it.created || it.created <= days[6].d) ? Number(it.weeklyEstimateMin || 0) : 0);
+      const subject = it.cat || it.genre || (it.type === 'book' ? X('قراءة','Reading') : it.type === 'playlist' || it.type === 'cert' ? X('تعلّم','Learning') : X('بدون تصنيف','Uncategorized'));
+      if (!actual && !estimate) return;
+      const x = subjects.get(subject) || { subject, estimate: 0, actual: 0 };
+      x.estimate += estimate; x.actual += actual; subjects.set(subject, x);
+    });
+    taskRows.forEach(r => { const x = subjects.get(r.subject) || { subject: r.subject, estimate: 0, actual: 0 }; x.estimate += r.estimate; subjects.set(r.subject, x); });
+    return { taskRows: taskRows.sort((a,b) => b.actual - a.actual || b.estimate - a.estimate), subjectRows: [...subjects.values()].sort((a,b) => b.actual - a.actual || b.estimate - a.estimate), totalActual: logs.reduce((n,l) => n + Number(l.m),0), totalEstimate: taskRows.reduce((n,r)=>n+r.estimate,0) + state.items.filter(i => ['book','playlist','cert'].includes(i.type) && (!i.created || i.created <= days[6].d)).reduce((n,i)=>n+Number(i.weeklyEstimateMin||0),0) };
+  }
+  function week() {
+    const d = C.addDays(now(), weekOffset * 7), ws = C.weekStart(d);
+    const days = []; for (let i = 0; i < 7; i++) { const dd = C.addDays(ws, i); days.push({ d: C.ymd(dd), n: state.log.filter(l => l.d === C.ymd(dd) && l.k !== 'p' && l.k !== 'b').length, future: C.daysBetween(noon2(now()), dd) > 0 }); }
+    const total = days.reduce((a, x) => a + x.n, 0);
+    const focus = state.log.filter(l => l.k === 'p' && l.kind !== 'break' && days.some(x => x.d === l.d)).reduce((s2, l) => s2 + (Number(l.m) || 25), 0);
+    const best = days.reduce((m, x) => x.n > m.n ? x : m, days[0]);
+    const bestName = best.n ? weekDayLabel(best.d) : '—';
+    const maxv = Math.max(1, ...days.map(x => x.n));
+    const dhs = ofType('habit').filter(h => h.freq === 'daily');
+    const hdone = dhs.filter(h => state.log.some(l => l.id === h.id && days.some(x => x.d === l.d))).length;
+    const streaks = state.items.filter(i => (i.type === 'task' || i.type === 'habit') && i.freq !== 'once').map(i => [C.streak(i, d), i]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 5);
+    const range = dfmt(days[0].d, {day:'numeric',month:'short'}) + ' – ' + dfmt(days[6].d, {day:'numeric',month:'short',year:'numeric'});
+    const timeline = days.map(day => {
+      const its = state.items.filter(t => t.type === 'task' && t.startTime && taskOnDate(t, day.d)).sort((a,b) => a.startTime.localeCompare(b.startTime));
+      return `<section class="wt-day ${day.d === C.ymd(now()) ? 'today' : ''}"><div class="wt-head"><span>${weekDayLabel(day.d)} · ${day.d.slice(8)}</span><a href="#/day" data-weekday="${day.d}" class="muted">${X('اليوم','Day')} ↗</a></div><div class="wt-events">${its.length ? its.map(t => `<div class="wt-event"><span class="wt-time">${esc(t.startTime)}</span><div class="t"><a href="#/item/${t.id}"><b>${esc(t.title)}</b></a><div class="muted">${t.durationMin ? esc(String(t.durationMin)) + ' ' + X('دقيقة','min') : X('مدة غير محددة','Duration not set')}${t.cat ? ' · ' + esc(t.cat) : ''}</div></div></div>`).join('') : `<div class="muted">${X('لا توجد مهام مجدولة','No scheduled tasks')}</div>`}</div></section>`;
+    }).join('');
+    const flexibleWeekly = state.items.filter(t => t.type === 'task' && t.freq === 'weekly' && (t.wd === undefined || t.wd === null || t.wd === '') && t.startTime).sort((a,b) => a.startTime.localeCompare(b.startTime));
+    const flexibleHtml = flexibleWeekly.length ? `<div class="box list" style="margin-top:8px"><b>${X('مهام أسبوعية بدون يوم محدد','Weekly tasks without a set day')}</b>${flexibleWeekly.map(t=>`<div class="row"><span class="wt-time">${esc(t.startTime)}</span><div class="t"><a href="#/item/${t.id}">${esc(t.title)}</a><span class="muted">${t.durationMin ? esc(String(t.durationMin))+' '+X('دقيقة','min') : ''}</span></div></div>`).join('')}</div>` : '';
+    const analytics = weekFocusRows(days);
+    const fmtMin = n => Math.floor(n / 60) + ':' + String(Math.round(n % 60)).padStart(2,'0');
+    const taskTable = analytics.taskRows.length ? `<div style="overflow-x:auto"><table class="analytics-table"><thead><tr><th>${X('المهمة','Task')}</th><th class="num">${X('متوقع','Estimated')}</th><th class="num">${X('فعلي','Actual')}</th><th>${X('الفرق','Difference')}</th></tr></thead><tbody>${analytics.taskRows.map(r => `<tr><td><a href="#/item/${r.id}">${esc(r.title)}</a><div class="muted">${esc(r.subject)}</div></td><td class="num">${r.estimate ? fmtMin(r.estimate) : '—'}</td><td class="num">${fmtMin(r.actual)}</td><td>${r.estimate ? (r.actual-r.estimate < 0 ? '-' : r.actual-r.estimate > 0 ? '+' : '') + fmtMin(Math.abs(r.actual-r.estimate)) : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${X('سجّل جلسات بومودورو أو حدّد مدة متوقعة للمهام لعرض المقارنة.','Log Pomodoro sessions or set task estimates to see comparisons.')}</div>`;
+    const subjectTable = analytics.subjectRows.length ? `<div style="overflow-x:auto"><table class="analytics-table"><thead><tr><th>${X('الموضوع / التصنيف','Subject / category')}</th><th class="num">${X('متوقع أسبوعيًا','Weekly estimate')}</th><th class="num">${X('فعلي','Actual')}</th><th>${X('مقارنة','Comparison')}</th></tr></thead><tbody>${analytics.subjectRows.map(r => `<tr><td>${esc(r.subject)}</td><td class="num">${r.estimate ? fmtMin(r.estimate) : '—'}</td><td class="num">${fmtMin(r.actual)}</td><td><div class="analytics-bar"><i style="width:${r.estimate ? Math.min(100, r.actual/r.estimate*100) : (r.actual ? 100 : 0)}%"></i></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${X('لا توجد بيانات وقت كافية لهذا الأسبوع.','Not enough time data for this week yet.')}</div>`;
+    return `<div class="hrow"><h1>📊 ${X('مراجعة الأسبوع','Weekly review')}</h1></div>
+    <div class="week-nav"><button class="btn" data-act="weekShift" data-v="-1" aria-label="${X('الأسبوع السابق','Previous week')}">›</button><button class="btn" data-act="weekNow">${X('الأسبوع الحالي','This week')}</button><span class="range">${range}</span><button class="btn" data-act="weekShift" data-v="1" aria-label="${X('الأسبوع التالي','Next week')}">‹</button></div>
+    <div class="muted">${X('الأسبوع بيبدأ السبت','Week starts Saturday')} ${dfmt(C.ymd(ws))} · <b id="wknum">${X('الأسبوع رقم ' + C.weekNumber(ws).n + ' في ' + C.weekNumber(ws).year, 'Week ' + C.weekNumber(ws).n + ' of ' + C.weekNumber(ws).year)}</b></div>
+    <div class="grid g4" style="margin-top:10px">
+     <div class="box stat"><div class="emo">✅</div><div><div class="n">${total}</div><div class="muted">${X('إنجاز الأسبوع ده','Completions this week')}</div></div></div>
+     <div class="box stat"><div class="emo">🏆</div><div><div class="n" style="font-size:18px">${bestName}</div><div class="muted">${X('أكتر يوم نشاط','Most active day')} (${best.n})</div></div></div>
+     <div class="box stat"><div class="emo">⏱</div><div><div class="n">${fmtMin(focus)}</div><div class="muted">${X('وقت تركيز بومودورو','Pomodoro focus time')}</div></div></div>
+     <div class="box stat"><div class="emo">🔁</div><div><div class="n">${hdone}/${dhs.length}</div><div class="muted">${X('عادات يومية اتعملت','Daily habits completed')}</div></div></div>
+    </div>
+    <h2>🗓 ${X('الجدول الأسبوعي','Weekly timeline')}</h2><div class="muted">${X('المهام ذات وقت البداية والمدة المحددة تظهر في يومها.','Tasks with a start time appear on their scheduled day.')}</div><div class="week-timeline">${timeline}</div>${flexibleHtml}
+    <h2>⏱ ${X('تحليل الوقت: المتوقع مقابل الفعلي','Time analytics: estimated vs actual')}</h2><div class="grid g2"><div class="box stat"><div><div class="n">${fmtMin(analytics.totalEstimate)}</div><div class="muted">${X('إجمالي الوقت المتوقع','Total estimated time')}</div></div></div><div class="box stat"><div><div class="n">${fmtMin(analytics.totalActual)}</div><div class="muted">${X('إجمالي وقت بومودورو الفعلي','Total actual Pomodoro time')}</div></div></div></div>
+    <p class="muted">${X('ملاحظة: جلسات بومودورو القديمة التي لم تسجل نوع الجلسة تُحسب كوقت تركيز؛ الجلسات الجديدة تستبعد الاستراحات تلقائيًا.','Note: older Pomodoro logs without a session type are counted as focus; new break sessions are excluded automatically.')}</p><p class="muted">${X('تقدير المهمة = المدة المحددة × مرات تكرارها في الأسبوع؛ الكتب والكورسات تستخدم التقدير الأسبوعي الاختياري في بيانات العنصر.','Task estimate = set duration × occurrences this week; books and courses use the optional weekly estimate saved on the item.')}</p><h3>${X('حسب المهمة','By task')}</h3><div class="box">${taskTable}</div><h3>${X('حسب الموضوع / التصنيف','By subject / category')}</h3><div class="box">${subjectTable}</div>
+    <h2>📈 ${X('نشاط كل يوم','Daily activity')}</h2><div class="box"><div class="wbars">${days.map(x => `<div class="c"><div class="b" style="height:${Math.round(x.n / maxv * 100)}%;${x.future ? 'opacity:.25' : ''}" title="${x.d}: ${x.n}"></div><div class="lb">${weekDayLabel(x.d)}</div></div>`).join('')}</div></div>
+    <h2>🔥 ${X('السلاسل الحالية','Current streaks')}</h2><div class="box list">${streaks.length ? streaks.map(([n, i]) => `<a class="row" href="#/item/${i.id}"><div class="t"><b>${esc(i.title)}</b><span class="muted">${i.type === 'habit' ? X('عادة','Habit') : X('مهمة','Task')}</span></div><span class="chip warn">🔥 ${n}</span></a>`).join('') : `<div class="empty"><b>🌱</b>${X('لسه مفيش سلاسل. علّم عادة أو مهمة النهارده','No streaks yet. Complete a task or habit today.')}</div>`}</div><h2>📝 ${X('المراجعة الأسبوعية','Weekly reflection')}</h2><a class="btn pri" href="#/review">${X('ابدأ مراجعة الأسبوع','Start weekly review')}</a>`;
+  }
+  const noon2 = d => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
+
+  // ---------- calendar ----------
+  let cal = { y: null, m: null, sel: null };
+  const KC = { plan: '#2383e2', cert: '#e03e3e', task: '#d9730d', book: '#0f9d58', movie: '#9b59b6', habit: '#40c463' };
+  function calItems() {
+    const out = [];
+    state.items.forEach(it => {
+      if (it.type === 'plan' && it.date) out.push([it.date, it]);
+      if (it.type === 'cert' && it.date) out.push([it.date, it]);
+      if (it.type === 'task' && it.freq === 'once' && it.due) out.push([it.due, it]);
+      if (it.type === 'habit' && it.freq === 'daily' && it.done) Object.keys(it.done).forEach(k => out.push([k, it]));
+    });
+    return out;
+  }
+  function calendar() {
+    const d = now(); if (cal.y == null) { cal.y = d.getFullYear(); cal.m = d.getMonth(); cal.sel = C.ymd(d); }
+    const first = new Date(cal.y, cal.m, 1, 12); const start = C.weekStart(first);
+    const its = calItems(); const today = C.ymd(d);
+    const names = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+    let cells = '';
+    for (let i = 0; i < 42; i++) {
+      const dd = C.addDays(start, i); const k = C.ymd(dd); const here = its.filter(x => x[0] === k);
+      if (i >= 35 && dd.getMonth() !== cal.m) break;
+      cells += `<button class="dy ${dd.getMonth() !== cal.m ? 'out' : ''} ${k === today ? 'td' : ''} ${k === cal.sel ? 'sel' : ''}" data-act="calsel" data-v="${k}">${dd.getDate()}<span class="dots">${here.slice(0, 4).map(x => `<i style="background:${KC[x[1].type]}"></i>`).join('')}</span></button>`;
+    }
+    const sel = its.filter(x => x[0] === cal.sel && x[1].type !== 'habit').map(x => x[1]);
+    const dh2 = ofType('habit').filter(h => h.freq === 'daily');
+    const title = first.toLocaleDateString(state.settings.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
+    return `<div class="hrow"><h1>📅 التقويم</h1><span><button class="btn" data-act="icsExport">⬇ ICS</button> <a class="btn" href="#/day">🕒 جدول اليوم</a> <button class="btn pri" data-act="calplan">＋ خطة في اليوم المحدد</button></span></div>
+    <div class="calh"><button class="btn" data-act="calnav" data-v="-1" aria-label="الشهر اللي فات">›</button><b>${title}</b><button class="btn" data-act="calnav" data-v="1" aria-label="الشهر الجاي">‹</button></div>
+    <div class="cal">${names.map(n => `<div class="hd">${isEn() ? L(n).slice(0, 3) : ({ 'السبت': 'سبت', 'الأحد': 'أحد', 'الاثنين': 'إثنين', 'الثلاثاء': 'ثلاثاء', 'الأربعاء': 'أربعاء', 'الخميس': 'خميس', 'الجمعة': 'جمعة' })[n]}</div>`).join('')}${cells}</div>
+    <div class="stat2 muted"><span><i style="color:${KC.plan}">●</i> خطة</span><span><i style="color:${KC.cert}">●</i> امتحان</span><span><i style="color:${KC.task}">●</i> مهمة بموعد</span><span><i style="color:${KC.habit}">●</i> عادة اتعملت</span></div>
+    <h2>${dfmt(cal.sel, { weekday: 'long', day: 'numeric', month: 'long' })}</h2>
+    <div class="acts2" style="margin:0 0 10px"><button class="btn sm pri" data-act="caladd" data-t="task" data-d="${cal.sel}">＋ مهمة</button><button class="btn sm" data-act="caladd" data-t="plan" data-d="${cal.sel}">＋ خطة</button><button class="btn sm" data-act="caladd" data-t="cert" data-d="${cal.sel}">＋ امتحان</button></div>
+    <div class="box list">${sel.length ? sel.map(rowItem).join('') : '<div class="empty"><b>🗓️</b>مفيش حاجة في اليوم ده</div>'}</div>
+    ${dh2.length ? `<h2>🔁 عادات اليوم ده</h2><div class="box list">${dh2.map(h => { const dd2 = C.parse(cal.sel); const dn2 = C.isDone(h, dd2); return `<div class="row ${dn2 ? 'done' : ''}"><button class="ck ${dn2 ? 'on' : ''}" data-act="habtick" data-id="${h.id}" data-d="${cal.sel}" aria-label="تم">${dn2 ? '✓' : ''}</button><div class="t"><a href="#/item/${h.id}">${esc(h.title)}</a></div></div>`; }).join('')}</div>` : ''}`;
+  }
+
+  let dayViewDate = null;
+  function dayView() {
+    const dstr = dayViewDate || C.ymd(now()), today = C.ymd(now()), d = C.parse(dstr);
+    const all = ofType('task').filter(t => {
+      if (t.freq === 'once') return (t.due === dstr) || (t.doneDate === dstr) || (!t.due && dstr === today);
+      return C.showsToday(t, d);
+    });
+    const timed = all.filter(t => t.startTime).sort((a,b) => a.startTime.localeCompare(b.startTime));
+    const untimed = all.filter(t => !t.startTime).sort((a,b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
+    const row = t => `<div class="row"><span class="chip" style="min-width:76px;text-align:center">${t.startTime ? esc(t.startTime) : 'بدون وقت'}</span><div class="t"><a href="#/item/${t.id}"><b>${esc(t.title)}</b></a><span class="muted">${t.durationMin ? esc(String(t.durationMin)) + ' دقيقة' : 'مدة غير محددة'}${t.cat ? ' · ' + esc(t.cat) : ''}</span></div><button class="ck ${C.isDone(t,d) ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${C.isDone(t,d) ? '✓' : ''}</button></div>`;
+    return `<div class="hrow"><h1>🕒 جدول اليوم</h1><button class="btn pri" data-act="dayAddTask">＋ مهمة بوقت</button></div><div class="box"><div class="fld"><label for="day-date">اليوم</label><input id="day-date" type="date" value="${dstr}"></div><button class="btn sm" data-act="dayToday">العودة للنهارده</button></div><h2>⏰ المهام المجدولة (${timed.length})</h2><div class="box list">${timed.length ? timed.map(row).join('') : '<div class="empty">مفيش مهام محددة بوقت في اليوم ده</div>'}</div><h2>📋 مهام بدون وقت (${untimed.length})</h2><div class="box list">${untimed.length ? untimed.map(row).join('') : '<div class="empty">كل المهام محددة بوقت أو لا توجد مهام</div>'}</div>`;
+  }
+
+  function fieldInput(f, val, attr) {
+    const [k, l, t, opts] = f; const v = val == null ? '' : val;
+    if (t === 'select') { let os = opts; if (v !== '' && v != null && !opts.some(o => String(o[0]) === String(v))) os = opts.concat([[v, v]]); return `<select ${attr} data-f="${k}">${os.map(([ov, ol]) => `<option value="${esc(ov)}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>`; }
+    if (t === 'cat') return `<input ${attr} data-f="${k}" list="cats" value="${esc(v)}" placeholder="اختر أو اكتب"><datalist id="cats">${CATS.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
+    if (t === 'num') return `<input ${attr} data-f="${k}" type="number" inputmode="numeric" min="0" value="${esc(v)}">`;
+    if (t === 'date') return `<input ${attr} data-f="${k}" type="date" value="${esc(v)}">`;
+    if (t === 'time') return `<input ${attr} data-f="${k}" type="time" value="${esc(v)}">`;
+    if (t === 'url') return `<input ${attr} data-f="${k}" type="url" dir="ltr" value="${esc(v)}" placeholder="https://">`;
+    return `<input ${attr} data-f="${k}" type="text" value="${esc(v)}">`;
+  }
+  function visible(f, it) { return !(f[0] === 'due' && it.freq !== 'once') && !(f[0] === 'wd' && it.freq !== 'weekly'); }
+
+  function detail(id) {
+    const it = find(id);
+    if (!it) return `<div class="empty"><b>🤷</b>العنصر مش موجود<br><a class="btn" href="#/">الرئيسية</a></div>`;
+    const d = now(); const tdef = T[it.type]; const hasCover = !['task', 'habit'].includes(it.type);
+    const u = safeSrc(coverUrl(it));
+    const title = encodeURIComponent(it.title + (it.type === 'book' ? ' book cover' : it.type === 'movie' ? ' movie poster' : ''));
+    let prog = '';
+    if (it.type === 'playlist') prog = `<div class="box" style="margin-top:12px"><b>${C.num(it.watched)} / ${C.num(it.total)}</b> <span class="muted">· باقي ${C.remaining(it)} فيديو · ${pct(it)}%</span>${bar(it)}<div class="big-btns"><button class="btn" data-act="bump" data-id="${it.id}" data-d="1">+1 فيديو</button><button class="btn" data-act="bump" data-id="${it.id}" data-d="5">+5</button><button class="btn" data-act="bump" data-id="${it.id}" data-d="-1">−1</button></div>${C.finishDate(it, d) ? `<div class="muted" style="margin-top:6px">بالمعدل ده هتخلص حوالي ${dfmt(C.finishDate(it, d), { day: 'numeric', month: 'long' })}</div>` : ''}</div>`;
+    if (it.type === 'book') prog = `<div class="box" style="margin-top:12px"><b>${C.num(it.read)} / ${C.num(it.pages)} صفحة</b> <span class="muted">· ${pct(it)}%</span>${bar(it)}<div class="big-btns"><button class="btn" data-act="bump" data-id="${it.id}" data-d="10">+10 ص</button><button class="btn" data-act="bump" data-id="${it.id}" data-d="25">+25</button><button class="btn" data-act="bump" data-id="${it.id}" data-d="-10">−10</button></div>${C.finishDate(it, d) ? `<div class="muted" style="margin-top:6px">هتخلصه حوالي ${dfmt(C.finishDate(it, d), { day: 'numeric', month: 'long' })}</div>` : ''}</div>`;
+    if (it.type === 'cert') { const dl = C.daysLeft(it.date, d), tp = C.topicsPerDay(it, d); prog = `<div class="box" style="margin-top:12px"><b>${dl == null ? 'حدد تاريخ الامتحان' : dl > 0 ? 'باقي ' + dl + ' يوم' : dl === 0 ? 'الامتحان النهارده' : 'الامتحان عدّى'}</b> <span class="muted">· المواضيع ${pct(it)}%</span>${bar(it)}${tp ? `<div class="muted" style="margin-top:6px">محتاج ${tp} موضوع في اليوم</div>` : ''}<div class="big-btns"><button class="btn" data-act="pomo" data-id="${it.id}">⏱ مؤقت مذاكرة</button></div>${it.focus ? `<div class="muted" style="margin-top:4px">⏱ مجموع المذاكرة: ${Math.round(it.focus / 60 * 10) / 10} ساعة</div>` : ''}</div>`; }
+    if (it.type === 'task') { const st = C.streak(it, d); prog = `<div class="box" style="margin-top:12px;display:flex;align-items:center;gap:10px"><button class="ck ${C.isDone(it, d) ? 'on' : ''}" data-act="tick" data-id="${it.id}">${C.isDone(it, d) ? '✓' : ''}</button><span>${C.isDone(it, d) ? 'تمت في الفترة الحالية' : 'لسه'}</span>${st ? `<span class="chip warn">🔥 سلسلة ${st}</span>` : ''}${it.focus ? `<span class="chip">⏱ ${Math.round(it.focus / 60 * 10) / 10} س</span>` : ''}<button class="btn sm" data-act="pomo" data-id="${it.id}">⏱ مؤقت</button></div>`; }
+    if (it.type === 'habit') { const st2 = C.streak(it, d); prog = `<div class="box" style="margin-top:12px"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button class="ck ${C.isDone(it, d) ? 'on' : ''}" data-act="tick" data-id="${it.id}">${C.isDone(it, d) ? '✓' : ''}</button><span>${C.isDone(it, d) ? 'اتعملت في الفترة الحالية' : 'لسه'}</span>${st2 ? `<span class="chip warn">🔥 سلسلة ${st2}</span>` : ''}${it.focus ? `<span class="chip">⏱ ${Math.round(it.focus / 60 * 10) / 10} س</span>` : ''}<button class="btn sm" data-act="pomo" data-id="${it.id}">⏱ مؤقت</button></div>${it.freq === 'daily' ? `<div class="h7" style="margin-top:10px">${[13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(n => `<i class="${C.isDone(it, C.addDays(d, -n)) ? 'on' : ''}"></i>`).join('')}</div><div class="muted" style="margin-top:4px">آخر 14 يوم</div>` : ''}</div>`; }
+    const todosLabel = it.type === 'cert' ? 'مواضيع الامتحان' : it.type === 'task' ? 'قائمة تحقق إضافية' : 'قائمة تحقق';
+    const todos = (it.todos || []).map((x, i) => `<div class="tl ${x.d ? 'd' : ''}"><button class="ck ${x.d ? 'on' : ''}" data-act="todo" data-id="${it.id}" data-i="${i}">${x.d ? '✓' : ''}</button><input class="tinp" data-te="${i}" data-id="${it.id}" value="${esc(x.t)}" aria-label="تعديل"><button class="x" data-act="deltodo" data-id="${it.id}" data-i="${i}" aria-label="حذف">×</button></div>`).join('');
+    const quotes = (it.quotes || []).map((x, i) => `<div class="tl"><span>“${esc(x.t)}”</span><button class="x" data-act="delquote" data-id="${it.id}" data-i="${i}" aria-label="حذف">×</button></div>`).join('');
+    const subtasks = (it.type === 'task' ? (it.subtasks || []) : []).map((x, i) => `<div class="tl ${x.done ? 'd' : ''}"><button class="ck ${x.done ? 'on' : ''}" data-act="subtaskTick" data-id="${it.id}" data-subid="${x.id}" aria-label="${x.done ? 'إلغاء إنجاز' : 'إنجاز المهمة الفرعية'}">${x.done ? '✓' : ''}</button><input class="tinp" data-subtask-edit="${x.id}" data-id="${it.id}" value="${esc(x.t)}" aria-label="تعديل المهمة الفرعية"><button class="x" data-act="subtaskDel" data-id="${it.id}" data-subid="${x.id}" aria-label="حذف المهمة الفرعية">×</button></div>`).join('');
+    const linkedNotes = ['book','playlist','cert'].includes(it.type) ? (it.linkedNotes || []).map(x => `<div class="box" style="margin:8px 0"><div class="muted" style="font-size:12px;margin-bottom:5px">${x.created ? dfmt(x.created) : 'ملاحظة مرتبطة'}</div><textarea class="notes" data-linked-note-edit="${x.id}" data-id="${it.id}" rows="3" aria-label="تعديل الملاحظة المرتبطة">${esc(x.text)}</textarea><div class="big-btns"><button class="btn sm pri" data-act="linkedNoteSave" data-id="${it.id}" data-noteid="${x.id}">حفظ التعديل</button><button class="btn sm bad" data-act="linkedNoteDel" data-id="${it.id}" data-noteid="${x.id}">حذف</button></div></div>`).join('') : '';
+    return `<div style="margin:0 0 8px"><button class="btn sm" data-act="back">→ رجوع</button></div>${hasCover ? `<div class="hero" style="--g:${grad(it)}">${u ? `<img src="${esc(u)}" alt="" onerror="this.remove()">` : ''}<div class="acts"><label class="btn sm" style="cursor:pointer">📷 صورة من الجهاز<input type="file" accept="image/*" id="cfile" hidden></label><button class="btn sm" data-act="coverurl" data-id="${it.id}">🔗 رابط</button>${it.type === 'book' || it.type === 'movie' ? `<button class="btn sm" data-act="autocover" data-id="${it.id}">🔎 تلقائي</button>` : ''}${it.cover ? `<button class="btn sm" data-act="coverrm" data-id="${it.id}">إزالة</button>` : ''}</div></div>` : '<div style="height:6px"></div>'}
+    <div class="dhead" ${hasCover ? '' : 'style="margin-top:8px"'}>${hasCover ? `<div class="poster">${coverEl(it)}</div>` : ''}<div class="ttl"><textarea class="big" rows="2" data-f="title" aria-label="العنوان">${esc(it.title)}</textarea><span class="chip">${tdef.icon} ${tdef.label}</span> <button class="favb" data-act="fav" data-id="${it.id}" aria-label="مفضلة">${it.fav ? '⭐' : '☆'}</button></div></div>
+    ${hasCover ? `<div class="muted" style="margin-top:8px" id="coverhint">${it.type === 'book' || it.type === 'movie' ? `مفيش صورة؟ <a style="color:var(--ac)" target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=${title}">دوّر على ${it.type === 'book' ? 'غلاف' : 'بوستر'}</a> وانزّل الصورة وارفعها من الجهاز.` : ''}</div>` : ''}
+    ${prog}${detAlert(it, d)}
+    <div class="props"><div class="prop"><label>الأيقونة</label><input data-f="icon" value="${esc(it.icon || '')}" placeholder="${tdef.icon}" maxlength="4"></div>${tdef.fields.filter(f => visible(f, it)).map(f => `<div class="prop"><label>${f[1]}</label>${fieldInput(f, it[f[0]])}</div>`).join('')}</div>
+    <h2>☑️ ${todosLabel}${subPct(it) != null ? ` <small class="muted">${subPct(it)}%</small>` : ''}</h2>${subPct(it) != null ? `<div class="bar ${subPct(it) >= 100 ? 'ok' : ''}"><i style="width:${subPct(it)}%"></i></div>` : ''}<div id="todos">${todos}</div>
+    <div class="tl"><input type="text" id="newtodo" placeholder="${it.type === 'task' ? 'أضف بند قائمة التحقق واضغط Enter' : 'أضف بند واضغط Enter'}"><button class="btn" data-act="addtodo" data-id="${it.id}">إضافة</button></div>
+    ${it.type === 'task' ? `<h2>🧩 المهام الفرعية المستقلة <small class="muted">${(it.subtasks || []).filter(x => x.done).length}/${(it.subtasks || []).length}</small></h2><p class="muted">إنجاز كل مهمة فرعية مستقل ولا يغيّر حالة المهمة الرئيسية.</p><div id="subtasks-list">${subtasks || '<div class="empty">مفيش مهام فرعية لسه</div>'}</div><div class="tl"><input id="new-subtask" maxlength="500" placeholder="أضف مهمة فرعية مستقلة…"><button class="btn" data-act="subtaskAdd" data-id="${it.id}">إضافة</button></div>` : ''}
+    ${it.type === 'book' ? `<h2>💬 اقتباسات</h2><div id="quotes">${quotes}</div><div class="tl"><input type="text" id="newquote" placeholder="أضف اقتباس واضغط Enter"><button class="btn" data-act="addquote" data-id="${it.id}">إضافة</button></div>` : ''}
+    <h2>📝 ملاحظات</h2><textarea class="notes" id="notes" data-id="${it.id}" placeholder="اكتب ملاحظاتك، ملخص الكتاب، رأيك في الفيلم...">${esc(it.notes || '')}</textarea>
+    ${['book','playlist','cert'].includes(it.type) ? `<h2>🔗 ملاحظات مرتبطة بالعنصر</h2><p class="muted">ملاحظات مستقلة مرتبطة بهذا الكتاب أو الكورس، مع الاحتفاظ بالملاحظات الأساسية كما هي.</p><div id="linked-notes">${linkedNotes || '<div class="empty">مفيش ملاحظات مرتبطة لسه</div>'}</div><div class="tl"><textarea id="new-linked-note" rows="3" maxlength="10000" placeholder="اكتب ملاحظة أو ملخصًا أو فكرة…"></textarea><button class="btn" data-act="linkedNoteAdd" data-id="${it.id}">إضافة ملاحظة</button></div>` : ''}
+    <div style="margin-top:20px"><button class="btn bad" data-act="del" data-id="${it.id}">🗑 حذف</button></div>`;
+  }
+
+  function settings() {
+    const th = document.documentElement.getAttribute('data-theme') || 'auto', ac = document.documentElement.getAttribute('data-accent') || 'green';
+    return `<h1>⚙️ الإعدادات</h1>
+    <div class="box"><div class="fld"><label>اسمك (يظهر في الترحيب)</label><input id="sname" value="${esc(state.settings.name || '')}"></div>
+    <div class="fld"><label>اللغة / Language</label><div class="seg" style="display:inline-flex"><button class="${state.settings.lang !== 'en' ? 'on' : ''}" data-act="lang" data-v="ar">العربية</button><button class="${state.settings.lang === 'en' ? 'on' : ''}" data-act="lang" data-v="en">English</button></div></div>
+    <div class="fld"><label>المظهر</label><div class="seg" style="display:inline-flex">${[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']].map(([v, l]) => `<button class="${th === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
+    <div class="fld"><label>لون التطبيق</label><div class="swatches">${[['green','أخضر','#287b6c'],['blue','أزرق','#2f6fb5'],['purple','بنفسجي','#7b4fb8'],['orange','برتقالي','#c4661a'],['rose','وردي','#c24569'],['teal','تركواز','#1f8a9a']].map(([v, l, c]) => `<button class="sw ${ac === v ? 'on' : ''}" style="--c:${c}" data-act="accent" data-v="${v}" aria-label="${l}" aria-pressed="${ac === v}"></button>`).join('')}</div></div></div>
+    <h2>🏷️ التصنيفات</h2><div class="box"><p class="muted">أضف وعدّل واحذف التصنيفات اللي بتختار منها. التعديل بيتطبق على العناصر القديمة. الحذف بيشيل التصنيف من القائمة بس، والعناصر اللي عليه بتفضل محتفظة بيه.</p>
+    ${['book', 'movie', 'course', 'platform'].map(g => `<div class="fld"><label>${CAT_LABEL[g]}</label><div class="chips" style="flex-wrap:wrap">${catList(g).map((c, i) => `<span class="catrow" style="display:inline-flex;gap:4px;margin:2px"><input data-cr="${g}|${i}" value="${esc(c)}" aria-label="تعديل التصنيف" style="width:7.5em"><button class="btn sm bad" data-act="catdel" data-g="${g}" data-i="${i}" aria-label="حذف">🗑</button></span>`).join('')}</div>
+    <div class="tl" style="margin-top:6px"><input type="text" id="newcat-${g}" placeholder="تصنيف جديد واضغط Enter"><button class="btn" data-act="catadd" data-g="${g}">إضافة</button></div>
+    <button class="btn sm" data-act="catreset" data-g="${g}" style="margin-top:6px">رجوع للقائمة الأصلية</button></div>`).join('')}</div>
+    ${cloudBox()}
+    <h2>💾 النسخة الاحتياطية</h2><div class="box"><p class="muted">${sbSess ? X('البيانات محفوظة على جهازك وعلى حسابك السحابي. ', 'Your data is saved on this device and in your cloud account. ') : 'البيانات محفوظة على جهازك فقط. '}اعمل نسخة احتياطية من وقت للتاني.</p>
+    <div class="big-btns"><button class="btn pri" data-act="export">تصدير ملف</button><button class="btn" data-act="showjson">عرض النص للنسخ</button><label class="btn" style="cursor:pointer">استيراد ملف<input type="file" id="ifile" accept=".json,.txt,application/json,text/plain" hidden></label>${hasPrev() ? '<button class="btn" data-act="restoreprev">استرجاع نسخة ما قبل الاستيراد</button>' : ''}${hasRawBk() ? '<button class="btn" data-act="dlraw">تنزيل نسخة الاسترجاع</button>' : ''}</div>
+    <div id="jsonbox"></div></div>
+    <h2>🧪 بيانات</h2><div class="box"><div class="big-btns"><button class="btn" data-act="demo">إضافة بيانات تجريبية</button><button class="btn bad" data-act="wipe">${wipeSignedIn() ? 'مسح كل البيانات (والسحابة)' : 'مسح كل البيانات'}</button></div>${wipeSignedIn() ? '<p class="muted">أنت مسجل دخول: المسح هيمسح نسختك على السحابة وعلى كل أجهزتك كمان. لو غلطت تقدر ترجّع نسخة قديمة من الإعدادات (آخر 40 نسخة).</p>' : ''}</div>
+    ${lockSettingsBox()}${installBox()}<p class="muted"><a class="btn" href="#/report">📈 التقرير الشهري</a></p>
+    <p class="muted" style="margin-top:20px">سبيلي v8 · ${state.items.length} عنصر</p>`;
+  }
+
+  // ---------- quick capture, more menu and weekly reflection ----------
+  function inboxItems() { state.settings.inbox = Array.isArray(state.settings.inbox) ? state.settings.inbox : []; return state.settings.inbox; }
+  function morePage() {
+    const links = [['#/movies','🎬','الأفلام والمسلسلات'],['#/learning','🎓','التعلّم'],['#/plans','🗺️','الخطط'],['#/calendar','📅','التقويم'],['#/day','🕒','جدول اليوم'],['#/week','📊','إحصائيات الأسبوع'],['#/review','📝','المراجعة الأسبوعية'],['#/inbox','📥','صندوق الوارد'],['#/goals','🎯','أهداف السنة'],['#/report','📈','التقرير الشهري'],['#/yearplan','🧭','الخطة السنوية'],['#/settings','⚙️','الإعدادات']];
+    return `<h1>☰ المزيد</h1><div class="box list">${links.map(x => `<a class="row" href="${x[0]}"><span style="font-size:22px">${x[1]}</span><b class="t">${x[2]}</b><span class="muted">‹</span></a>`).join('')}</div>`;
+  }
+  function inboxPage() {
+    const items = inboxItems();
+    return `<div class="hrow"><h1>📥 صندوق الوارد</h1><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? items.slice().reverse().map(x => `<div class="row"><div class="t"><b>${esc(x.text)}</b><span class="muted">${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف">🗑</button></div>`).join('') : '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div>'}</div>`;
+  }
+  function reviewPage() {
+    const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
+    const r = state.settings.weeklyReviews[ws] || {};
+    return `<h1>📝 المراجعة الأسبوعية</h1><p class="muted">الأسبوع الذي يبدأ ${dfmt(ws)}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3">${esc(r.good || '')}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3">${esc(r.hard || '')}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3">${esc(r.next || '')}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
+  }
+  function saveWeeklyReview() { const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {}; state.settings.weeklyReviews[ws] = { good: ($('#review-good') || {}).value || '', hard: ($('#review-hard') || {}).value || '', next: ($('#review-next') || {}).value || '', updated: Date.now() }; save(); toast('اتحفظت المراجعة الأسبوعية'); }
+  function exportCalendarICS() {
+    const escI = v => String(v || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+    const stamp = d => String(d || '').replace(/-/g, '');
+    const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Sabeely//Calendar//AR','CALSCALE:GREGORIAN','METHOD:PUBLISH'];
+    calItems().forEach(([date, it], n) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return; lines.push('BEGIN:VEVENT','UID:' + escI((it.id || ('event-' + n)) + '-' + date) + '@sabeely','DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''),'DTSTART;VALUE=DATE:' + stamp(date),'DTEND;VALUE=DATE:' + stamp(C.ymd(C.addDays(C.parse(date), 1))),'SUMMARY:' + escI(it.title || it.type),'DESCRIPTION:' + escI(it.notes || it.type),'END:VEVENT'); });
+    lines.push('END:VCALENDAR'); dlText('sabeely-calendar.ics', lines.join('\r\n'), 'text/calendar;charset=utf-8'); toast('تم تصدير التقويم');
+  }
+  function exportExpensesCSV() {
+    const rows = [['date','amount','category','note','items']];
+    ex().tx.slice().sort((a,b) => String(a.d).localeCompare(String(b.d))).forEach(t => rows.push([t.d || '', mn(t.amt), catName(t.cat), t.note || '', (t.items || []).map(i => `${i.n} x${i.q == null ? 1 : i.q} @${i.p}`).join(' | ')]));
+    const csv = '\uFEFF' + rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n'); dlText('sabeely-expenses-' + today() + '.csv', csv, 'text/csv;charset=utf-8'); toast('تم تصدير المشتريات CSV');
+  }
+  function ensureButtonLabels() {
+    document.querySelectorAll('button:not([aria-label])').forEach(b => { const t = (b.textContent || '').trim(); if (!t || (!b.classList.contains('ib') && !b.classList.contains('ib2') && !b.classList.contains('ck') && !b.classList.contains('fab') && !b.dataset.act && !b.dataset.mx)) return; if (/[\u0600-\u06FFa-zA-Z0-9]/i.test(t) && t.length > 1) return; const action = b.dataset.act || b.dataset.mx || ''; const labels = { tick:'تحديد إنجاز المهمة',todo:'تحديد المهمة الفرعية',fav:'تبديل المفضلة',back:'رجوع',calnav:'تغيير الشهر',calsel:'اختيار اليوم',mon:'تغيير الشهر',txedit:'تعديل',txdel:'حذف',inboxDel:'حذف من صندوق الوارد',sgdel:'حذف هدف الادخار',inboxAddQuick:'إضافة للصندوق' }; b.setAttribute('aria-label', labels[action] || (action ? 'إجراء: ' + action : t || 'زر')); });
+  }
+  const searchTimers = Object.create(null);
+  function debounceSearch(key, fn) { clearTimeout(searchTimers[key]); searchTimers[key] = setTimeout(fn, 180); }
+  function updateOnly(selector, html) { const tmp = document.createElement('div'); tmp.innerHTML = html; const n = tmp.querySelector(selector), old = $(selector); if (n && old) old.innerHTML = n.innerHTML; }
+  function updateTaskResults() { updateOnly('#task-results', tasks()); }
+  function updateCollectionResults(k) { const map = { book: [['book'],'الكتب','📚'], movie: [['movie'],'الأفلام والمسلسلات','🎬'], 'cert+playlist': [['cert','playlist'],'التعلّم','🎓'], plan: [['plan'],'الخطط والإجازات','🗺️'] }; const v = map[k]; if (v) updateOnly('#collection-results', collection(v[0], v[1], v[2])); }
+  // ---------- router ----------
+  const NAV = [['#/', '🏠', 'الرئيسية'], ['#/tasks', '✅', 'المهام'], ['#/day', '🕒', 'جدول اليوم'], ['#/more', '☰', 'المزيد'], ['#/inbox', '📥', 'صندوق الوارد'], ['#/review', '📝', 'المراجعة الأسبوعية'], ['#/habits', '🔁', 'العادات'], ['#/books', '📚', 'الكتب'], ['#/movies', '🎬', 'الأفلام'], ['#/learning', '🎓', 'التعلّم'], ['#/plans', '🗺️', 'الخطط'], ['#/money', '💰', 'المصاريف'], ['#/calendar', '📅', 'التقويم'], ['#/report', '📈', 'التقرير الشهري'], ['#/week', '📊', 'الأسبوع'], ['#/goals', '🎯', 'أهداف السنة'], ['#/yearplan', '🧭', 'الخطة السنوية'], ['#/settings', '⚙️', 'الإعدادات']];
+  /*FEATURES*/
+  /*MONEY*/
+  const mx = { tab: 'sum', m: null, draft: null, fcat: '', pasteTxt: '', jsonTxt: '' };
+  const X = (a, e) => isEn() ? e : a;
+  const MCATS = [['food', '🛒', 'أكل وبقالة', 'Groceries & food'], ['med', '💊', 'علاج ودوا', 'Medicine & health'], ['tel', '📱', 'باقات وإنترنت وتليفون', 'Phone & internet plans'], ['bills', '💡', 'فواتير (كهرباء ومياه وغاز)', 'Utility bills'], ['home', '🏠', 'احتياجات البيت', 'Household'], ['trans', '🚗', 'مواصلات', 'Transport'], ['kids', '🧒', 'أسرة وأولاد', 'Family & kids'], ['cloth', '👕', 'ملابس', 'Clothing'], ['edu', '🎓', 'تعليم وكورسات', 'Education'], ['fun', '🎉', 'ترفيه وخروج', 'Leisure'], ['other', '📦', 'تاني', 'Other']];
+  const ex = () => { const e = state.exp = state.exp && typeof state.exp === 'object' ? state.exp : {}; ['inc', 'loans', 'tx', 'lists', 'fixed', 'cats'].forEach(k => { if (!Array.isArray(e[k])) e[k] = []; }); return e; };
+  const allCats = () => MCATS.map(c => c[0]).concat(ex().cats.map(c => 'c:' + c));
+  const catName = k => { const c = MCATS.find(x => x[0] === k); return c ? X(c[2], c[3]) : String(k || '').replace(/^c:/, '') || X('تاني', 'Other'); };
+  const catIcon = k => { const c = MCATS.find(x => x[0] === k); return c ? c[1] : '🏷'; };
+  const catOpts = sel => allCats().map(k => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${catIcon(k)} ${esc(catName(k))}</option>`).join('');
+  const cur = () => X('ج.م', 'EGP');
+  const mn = v => { const n = Number(String(v == null ? '' : v).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫]/g, '.').replace(/[٬\s]/g, '').replace(/^([^,]*),(\d{1,2})$/, '$1.$2').replace(/,/g, '')); return Number.isFinite(n) ? n : 0; };
+  const r2 = n => Math.round(n * 100) / 100;
+  const fm = n => r2(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  const money = n => `<bdi>${fm(n)}</bdi> ${cur()}`;
+  const mkey = d => C.ymd(d).slice(0, 7);
+  const curM = () => mx.m || (mx.m = mkey(now()));
+  const mlabel = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m - 1, 15, 12).toLocaleDateString(isEn() ? 'en-US' : 'ar-EG-u-nu-latn', { month: 'long', year: 'numeric' }); };
+  const mshift = (k, n) => { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 15, 12); return mkey(d); };
+  const today = () => C.ymd(now());
+  const dayIn = k => { const t = today(); return t.slice(0, 7) === k ? t : k + '-01'; };
+  const mdf = s => s ? C.parse(s).toLocaleDateString(isEn() ? 'en-US' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short' }) : '';
+  const lineTot = i => r2(mn(i.q == null || i.q === '' ? 1 : i.q) * mn(i.p));
+  const itemsSum = a => r2((a || []).reduce((s, i) => s + lineTot(i), 0));
+  function mxCalc(key) {
+    const ck = 'mxCalc|' + dataRevision + '|' + key; if (summaryCache.has(ck)) return summaryCache.get(ck);
+    const e = ex(); const inM = d => d && String(d).slice(0, 7) === key; let sal = 0, oth = 0, lin = 0, lout = 0, spent = 0; const byCat = {};
+    e.inc.forEach(i => { if (inM(i.d)) { if (i.kind === 'salary') sal += mn(i.amt); else oth += mn(i.amt); } });
+    e.loans.forEach(l => { if (inM(l.d)) { if (l.dir === 'taken') { if (l.inc) lin += mn(l.amt); } else lout += mn(l.amt); } (l.pays || []).forEach(p => { if (inM(p.d)) { if (l.dir === 'taken') lout += mn(p.amt); else lin += mn(p.amt); } }); });
+    e.tx.forEach(t => { if (inM(t.d)) { spent += mn(t.amt); byCat[t.cat] = (byCat[t.cat] || 0) + mn(t.amt); } });
+    const result = { sal: r2(sal), oth: r2(oth), lin: r2(lin), lout: r2(lout), spent: r2(spent), byCat, bal: r2(sal + oth + lin - lout - spent) }; summaryCache.set(ck, result); return result;
+  }
+  const loanLeft = l => r2(mn(l.amt) - (l.pays || []).reduce((s, p) => s + mn(p.amt), 0));
+  function mxTabs() {
+    const T2 = [['sum', '📊', 'ملخص', 'Summary'], ['buy', '🧾', 'مشتريات', 'Purchases'], ['lists', '🛒', 'قوائم', 'Lists'], ['loans', '🤝', 'سلف', 'Loans'], ['scan', '📷', 'فاتورة', 'Receipt'], ['items', '📈', 'أصناف', 'Items']];
+    return `<div class="fsel"><select data-fsel="mxtab" aria-label="${X('القسم', 'Section')}">${T2.map(t => `<option value="${t[0]}"${mx.tab === t[0] ? ' selected' : ''}>${t[1]} ${X(t[2], t[3])}</option>`).join('')}</select></div>`;
+  }
+  function mxMonthBar() {
+    const k = curM();
+    return `<div class="mxmon"><button class="ib2" data-mx="mon" data-a="-1" aria-label="${X('الشهر اللي قبله', 'Previous month')}">${isEn() ? '◀' : '▶'}</button><b>${esc(mlabel(k))}</b><button class="ib2" data-mx="mon" data-a="1" aria-label="${X('الشهر اللي بعده', 'Next month')}">${isEn() ? '▶' : '◀'}</button></div>`;
+  }
+  function money_() {
+    const e = ex(); autoLog(); genRecurring(); let body = '';
+    if (mx.tab === 'buy') body = mxBuy(); else if (mx.tab === 'lists') body = mxLists(); else if (mx.tab === 'loans') body = mxLoans(); else if (mx.tab === 'scan') body = mxScan(); else if (mx.tab === 'items') body = mxItems(); else body = mxSum();
+    const fab = (mx.tab === 'sum' || mx.tab === 'buy') ? `<button class="fab" data-mx="buyadd" aria-label="${X('إضافة مشتريات', 'Add purchase')}">＋</button>` : '';
+    return `<h1>💰 ${X('المصاريف', 'Expenses')}</h1>${mxTabs()}${(mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' && false) ? mxMonthBar() : ''}${body}${fab}`;
+  }
+  function monthCompareCard() {
+    const k = curM(), prev = mshift(k, -1), a = mxCalc(k), b = mxCalc(prev);
+    const delta = (x, y) => { const d = r2(x - y); const pct = y ? Math.round(d / Math.abs(y) * 100) : null; return { d, pct, up: d > 0 }; };
+    const sd = delta(a.spent, b.spent), id = delta(a.sal + a.oth, b.sal + b.oth);
+    const fmtDelta = z => `${z.d > 0 ? '+' : ''}${fm(z.d)} (${z.pct == null ? '—' : (z.pct > 0 ? '+' : '') + z.pct + '%'})`;
+    return `<h2>📊 ${X('مقارنة بالشهر السابق', 'Compared with last month')}</h2><div class="box"><div class="grid g2"><div><span class="muted">${X('المصروفات', 'Spending')}</span><b style="display:block">${money(a.spent)}</b><small class="muted">${X('السابق', 'Previous')}: ${fm(b.spent)} · ${fmtDelta(sd)}</small></div><div><span class="muted">${X('الدخل', 'Income')}</span><b style="display:block">${money(a.sal + a.oth)}</b><small class="muted">${X('السابق', 'Previous')}: ${fm(b.sal + b.oth)} · ${fmtDelta(id)}</small></div></div></div>`;
+  }
+  function savingsGoalsHtml() {
+    const goals = Array.isArray(ex().savingsGoals) ? ex().savingsGoals : [];
+    return `<h2>🎯 ${X('أهداف الادخار', 'Savings goals')} <button class="btn sm" data-mx="sgadd">＋ ${X('هدف', 'Goal')}</button></h2>${goals.length ? `<div class="box list">${goals.map(g => { const pct = g.target > 0 ? Math.min(100, Math.round((g.saved || 0) / g.target * 100)) : 0; return `<div class="row"><div class="t"><b>${esc(g.name)}</b><span class="muted">${money(g.saved || 0)} / ${money(g.target || 0)}</span><div class="bar"><i style="width:${pct}%"></i></div></div><button class="btn sm" data-mx="sgaddfund" data-a="${g.id}">＋</button><button class="ib2" data-mx="sgdel" data-a="${g.id}" aria-label="${X('حذف الهدف', 'Delete goal')}">🗑</button></div>`; }).join('')}</div>` : `<p class="muted">${X('أضف هدفًا وابدأ متابعة المبلغ الذي تدّخره.', 'Add a goal to track your savings.')}</p>`}`;
+  }
+  function mxSum() {
+    const e = ex(), k = curM(), c = mxCalc(k); const inc = c.sal + c.oth;
+    const pct = inc > 0 ? Math.min(100, Math.round((c.spent + c.lout - c.lin) / inc * 100)) : 0;
+    const bd = e.budgets || {}; const cm = Object.assign({}, c.byCat); Object.keys(bd).forEach(q => { if (!(q in cm)) cm[q] = 0; }); const cats = Object.entries(cm).sort((a, b) => b[1] - a[1]); const mxv = Math.max(1, ...cats.map(x => Math.max(x[1], bd[x[0]] || 0)));
+    const incRows = e.inc.filter(i => String(i.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1);
+    const recent = e.tx.filter(t => String(t.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 5);
+    const empty = !e.inc.length && !e.tx.length && !e.loans.length && !e.lists.length;
+    return `<div class="box mxhero ${c.bal < 0 ? 'neg' : ''}"><div class="muted">${X('الباقي من المرتب', 'Left from salary')}</div><div class="mxbig">${money(c.bal)}</div>
+      <div class="bar ${c.bal < 0 ? '' : 'ok'}" style="margin:8px 0"><i style="width:${pct}%;${c.bal < 0 ? 'background:var(--bad)' : ''}"></i></div>
+      <div class="mxgrid"><div><span class="muted">${X('المرتب', 'Salary')}</span><b>${money(c.sal)}</b></div><div><span class="muted">${X('دخل تاني', 'Other income')}</span><b>${money(c.oth)}</b></div><div><span class="muted">${X('مشتريات', 'Purchases')}</span><b>${money(c.spent)}</b></div><div><span class="muted">${X('سلف (داخل/خارج)', 'Loans (in/out)')}</span><b><bdi>${fm(c.lin)}</bdi> / <bdi>${fm(c.lout)}</bdi></b></div></div>
+      ${c.bal < 0 ? `<p class="muted" style="color:var(--bad)">⚠️ ${X('صرفت أكتر من الدخل المسجّل في الشهر ده', 'You spent more than the income recorded this month')}</p>` : ''}</div>
+      ${alertHtml(mxAlertItems(k))}
+      ${monthCompareCard()}
+      ${savingsGoalsHtml()}
+      <div class="big-btns"><button class="btn" data-mx="csv">⬇ ${X('تصدير CSV', 'Export CSV')}</button><button class="btn pri" data-mx="incadd" data-a="salary">＋ ${X('مرتب', 'Salary')}</button><button class="btn" data-mx="incadd" data-a="other">＋ ${X('دخل تاني', 'Other income')}</button><button class="btn" data-mx="buyadd">＋ ${X('مشتريات', 'Purchase')}</button></div>
+      ${incRows.length ? `<h2>${X('الدخل', 'Income')}</h2><div class="box">${incRows.map(i => `<div class="row"><div class="t"><b>${money(i.amt)}</b><span class="muted">${i.kind === 'salary' ? X('مرتب', 'Salary') : X('دخل تاني', 'Other')} · ${mdf(i.d)}${i.note ? ' · ' + esc(i.note) : ''}</span></div><span class="ra"><button class="ib2" data-mx="incedit" data-a="${i.id}" aria-label="${X('تعديل', 'Edit')}">✏️</button><button class="ib2" data-mx="incdel" data-a="${i.id}" aria-label="${X('حذف', 'Delete')}">🗑</button></span></div>`).join('')}</div>` : `<p class="muted">${X('لسه مسجلتش مرتب الشهر ده. اضغط "＋ مرتب".', 'No salary recorded this month. Tap "＋ Salary".')}</p>`}
+      <h2>${X('حسب التصنيف', 'By category')} <button class="btn sm" data-mx="budget" style="float:inline-end">🎯 ${X('ميزانيات', 'Budgets')}</button></h2>${cats.length ? `<div class="box">${cats.map(([ck, v]) => `<div class="mxcat"><span>${catIcon(ck)} ${esc(catName(ck))}</span><span><bdi>${fm(v)}</bdi>${bd[ck] ? ' / <bdi>' + fm(bd[ck]) + '</bdi>' : ''} <small class="muted">${bd[ck] ? Math.round(v / bd[ck] * 100) : (c.spent ? Math.round(v / c.spent * 100) : 0)}%</small></span><div class="bar"><i style="width:${Math.min(100, Math.round(v / (bd[ck] || mxv) * 100))}%;${bd[ck] && v >= bd[ck] ? 'background:var(--bad)' : bd[ck] && v >= bd[ck] * .8 ? 'background:var(--warn)' : ''}"></i></div></div>`).join('')}</div>` : `<p class="muted">${X('مفيش مشتريات في الشهر ده.', 'No purchases this month.')}</p>`}
+      ${recent.length ? `<h2>${X('آخر المشتريات', 'Latest purchases')}</h2><div class="box">${recent.map(txRow).join('')}</div>` : ''}
+      ${empty ? `<div class="box"><p class="muted">${X('ابدأ بتسجيل المرتب، أو جرّب بيانات تجريبية تشوف الشكل.', 'Start by recording your salary, or load demo data to see how it looks.')}</p><button class="btn" data-mx="demo">${X('بيانات مصاريف تجريبية', 'Load demo expenses')}</button></div>` : ''}
+      ${e.tx.length || e.inc.length ? `<p style="margin-top:14px"><button class="btn bad sm" data-mx="wipe">${X('مسح بيانات المصاريف فقط', 'Erase expenses data only')}</button></p>` : ''}`;
+  }
+  const normN = s => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+  const addMonths = (s, n) => { const d = C.parse(s); const t = new Date(d.getFullYear(), d.getMonth() + n, 1, 12); const dim = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); t.setDate(Math.min(d.getDate(), dim)); return C.ymd(t); };
+  const dimOf = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m, 0).getDate(); };
+  const ra2 = (a, id, l1, l2) => `<span class="ra"><button class="ib2" data-mx="${a}edit" data-a="${id}" aria-label="${X('تعديل', 'Edit')}">✏️</button><button class="ib2" data-mx="${a}del" data-a="${id}" aria-label="${X('حذف', 'Delete')}">🗑</button></span>`;
+  function txRow(t) {
+    const its = t.items && t.items.length ? t.items : null;
+    return `<div class="row" style="align-items:flex-start"><div class="t"><b>${money(t.amt)}</b> <span class="chip">${catIcon(t.cat)} ${esc(catName(t.cat))}</span>${t.fx ? ` <span class="chip ac">${X('ثابت', 'Fixed')}</span>` : ''}${its ? `<div class="itn"><b>${its.slice(0, 2).map(i => esc(i.n) + (its.length === 1 && (mn(i.q || 1) !== 1 || i.u) ? ' <span style="font-weight:400;opacity:.65;white-space:nowrap">· ' + fm(mn(i.q || 1)) + (i.u ? ' ' + esc(i.u) : '') + '</span>' : '')).join('، ')}${its.length > 2 ? ' +' + (its.length - 2) : ''}</b></div>` : ''}<span class="muted">${mdf(t.d)}${t.note ? ' · ' + esc(t.note) : ''}${its && its.length > 1 ? ' · ' + its.length + ' ' + X('صنف', 'items') : ''}</span>${its && its.length > 1 ? `<details><summary class="muted">${X('الأصناف', 'Items')}</summary>${its.map(i => `<div class="muted">${esc(i.n)} · ${fm(mn(i.q || 1))} × ${fm(mn(i.p))} = <bdi>${fm(lineTot(i))}</bdi></div>`).join('')}</details>` : ''}</div>${ra2('tx', t.id)}</div>`;
+  }
+  function mxBuyResults() {
+    const e = ex(), k = curM(); const cats = [...new Set(e.tx.filter(t => String(t.d).slice(0, 7) === k).map(t => t.cat))];
+    let l = e.tx.filter(t => String(t.d).slice(0, 7) === k && (!mx.fcat || t.cat === mx.fcat)).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
+    const query = normN(mx.buyq || '');
+    l = l.filter(t => !query || normN([t.note, catName(t.cat), ...(t.items || []).map(i => i.n)].join(' ')).includes(query));
+    const tot = r2(l.reduce((sum, t) => sum + mn(t.amt), 0));
+    return `${cats.length > 1 ? `<div class="chips"><button class="${!mx.fcat ? 'on' : ''}" data-mx="fcat" data-a="">${X('الكل', 'All')}</button>${cats.map(c => `<button class="${mx.fcat === c ? 'on' : ''}" data-mx="fcat" data-a="${esc(c)}">${catIcon(c)} ${esc(catName(c))}</button>`).join('')}</div>` : ''}<div class="box">${l.length ? l.map(txRow).join('') + `<div class="row"><div class="t"><b>${X('الإجمالي', 'Total')}: ${money(tot)}</b></div></div>` : `<p class="muted">${X('مفيش مشتريات في الشهر ده. اضغط ＋ أو سجّل فاتورة.', 'No purchases this month. Tap ＋ or record a receipt.')}</p>`}</div>`;
+  }
+  function mxBuy() {
+    return `<div class="tool"><input type="search" data-mxi="buyq" value="${esc(mx.buyq || '')}" placeholder="${X('ابحث في مشتريات الشهر…', 'Search this month’s purchases…')}" aria-label="${X('بحث في المشتريات', 'Search purchases')}"><button class="btn sm" data-mx="csv">⬇ CSV</button></div><div id="buy-results">${mxBuyResults()}</div>${mxCompare()}`;
+  }
+  // ---------- top items report ----------
+  const UNITS = ['كجم', 'جرام', 'لتر', 'علبة', 'كيس', 'عبوة', 'قطعة', 'زجاجة', 'كرتونة'];
+  function itemStats(days) {
+    const ck = 'itemStats|' + dataRevision + '|' + days; if (summaryCache.has(ck)) return summaryCache.get(ck).map(o => Object.assign({}, o, { by: Object.assign({}, o.by) }));
+    const t0 = today(), from = days > 0 ? C.ymd(new Date(C.parse(t0).getTime() - days * 864e5)) : '';
+    const m = {};
+    ex().tx.forEach(t => { if (!t.d || (from && t.d < from)) return; (t.items || []).forEach(i => { const nm = normN(i.n); const q = mn(i.q == null || i.q === '' ? 1 : i.q), p = mn(i.p); if (!nm || !(q > 0)) return; const u = String(i.u || '').trim(); const k = nm + '|' + normN(u); const o = m[k] = m[k] || { n: i.n, u, by: {}, spent: 0, qty: 0 }; o.by[t.d] = (o.by[t.d] || 0) + q; o.qty += q; o.spent += q * p; }); });
+    const result = Object.values(m).map(o => {
+      const ds = Object.keys(o.by).sort(); o.times = ds.length; o.last = ds[ds.length - 1];
+      if (ds.length >= 2) { const span = C.daysBetween(C.parse(ds[0]), C.parse(o.last)); const qBefore = ds.slice(0, -1).reduce((s, d) => s + o.by[d], 0); o.gap = span / (ds.length - 1); o.perDay = span > 0 ? qBefore / span : 0; o.next = C.ymd(new Date(C.parse(o.last).getTime() + Math.round(o.gap) * 864e5)); }
+      o.avgP = o.qty > 0 ? o.spent / o.qty : 0; return o;
+    }); summaryCache.set(ck, result); return result.map(o => Object.assign({}, o, { by: Object.assign({}, o.by) }));
+  }
+  function mxItems() {
+    const per = mx.ip == null ? 90 : mx.ip, srt = mx.is || 'times';
+    let h = itemStats(per).sort((a, b) => srt === 'spent' ? b.spent - a.spent : (b.times - a.times) || (b.spent - a.spent)).slice(0, 25);
+    const chip = (a, v, cur2, l) => `<button class="${cur2 === v ? 'on' : ''}" data-mx="${a}" data-a="${v}">${l}</button>`;
+    const rows = h.map(o => `<div class="row" style="align-items:flex-start"><div class="t"><b>${esc(o.n)}</b>${o.u ? ' <span class="chip">' + esc(o.u) + '</span>' : ''}<div class="muted">${X('اشتريته', 'Bought')} ${o.times} ${X('مرة', 'times')} · ${X('الكمية', 'Qty')} <bdi>${fm(o.qty)}</bdi>${o.u ? ' ' + esc(o.u) : ''} · ${X('صرفت', 'Spent')} ${money(o.spent)} · ${X('متوسط السعر', 'Avg price')} <bdi>${fm(o.avgP)}</bdi></div>
+      <div class="muted">${o.gap != null ? `⏱ ${X('بيكفّي حوالي', 'Lasts about')} <b><bdi>${fm(Math.round(o.gap * 10) / 10)}</bdi></b> ${X('يوم', 'days')}${o.perDay > 0 ? ` · ${X('بتستهلك', 'Use')} <bdi>${fm(Math.round(o.perDay * 100) / 100)}</bdi>${o.u ? ' ' + esc(o.u) : ''} ${X('في اليوم', 'per day')}` : ''} · ${X('آخر شراء', 'Last')} ${mdf(o.last)} · ${X('الشراء الجاي تقريباً', 'Next about')} ${mdf(o.next)}` : X('محتاج شراءتين على الأقل في أيام مختلفة عشان نحسب بيكفّي كام يوم', 'Needs at least two purchases on different days to estimate how long it lasts')}</div></div></div>`).join('');
+    const op = (v, cur2, l) => `<option value="${v}"${cur2 === v ? ' selected' : ''}>${l}</option>`;
+    return `<div class="fsel"><select data-fsel="iper" aria-label="${X('الفترة', 'Period')}">${op(30, per, X('٣٠ يوم', '30 days'))}${op(90, per, X('٣ شهور', '3 months'))}${op(365, per, X('سنة', 'Year'))}${op(0, per, X('الكل', 'All'))}</select><select data-fsel="isort" aria-label="${X('الترتيب', 'Sort')}">${op('times', srt, X('الأكتر مرات', 'Most often'))}${op('spent', srt, X('الأكتر فلوس', 'Most money'))}</select></div>
+    <div class="box">${rows || `<p class="muted">${X('لسه مفيش أصناف. سجّل مشتريات واكتب اسم الصنف والكمية والوحدة (أو سجّل فاتورة بالأصناف).', 'No items yet. Record a purchase with the item name, quantity and unit (or record a receipt with items).')}</p>`}</div>
+    <p class="muted">${X('الحساب بيقارن بس نفس الصنف بنفس الوحدة، ومبني على الفرق بين أيام الشراء. تقدير مش أكيد: لو خزّنت أو اشتريت من مكان تاني بيبان غلط.', 'Only the same item in the same unit is compared, based on the days between purchases. It is an estimate: stocking up or buying elsewhere makes it inaccurate.')}</p>`;
+  }
+  function priceHist() {
+    const m = {};
+    ex().tx.forEach(t => (t.items || []).forEach(i => { const p = mn(i.p); const nm = normN(i.n); if (!nm || !(p > 0)) return; (m[nm] = m[nm] || { n: i.n, e: [] }).e.push({ p, d: t.d, s: t.note || '', t: t.id }); }));
+    return Object.values(m).map(o => { o.e.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0); return o; });
+  }
+  function mxCompare() {
+    const q = normN(mx.cq || ''); let h = priceHist().filter(o => o.e.length >= 2 && (!q || normN(o.n).includes(q))).sort((a, b) => b.e.length - a.e.length).slice(0, 30);
+    const rows = h.map(o => {
+      const last = o.e[o.e.length - 1], prev = o.e[o.e.length - 2]; const lo = o.e.reduce((a, b) => b.p < a.p ? b : a), hi = o.e.reduce((a, b) => b.p > a.p ? b : a);
+      const ch = Math.round((last.p - prev.p) / prev.p * 100); const arrow = ch > 0 ? `<span style="color:var(--bad)">▲ ${ch}%</span>` : ch < 0 ? `<span style="color:var(--ok)">▼ ${-ch}%</span>` : '＝';
+      return `<details class="mxcmp"><summary><b>${esc(o.n)}</b> <span class="muted">· ${X('آخر سعر', 'last')} <bdi>${fm(last.p)}</bdi> ${arrow} · ${o.e.length} ${X('مرات', 'times')}</span></summary>
+      <div class="muted">${X('الأرخص', 'Cheapest')}: <b><bdi>${fm(lo.p)}</bdi></b> (${mdf(lo.d)}${lo.s ? ' · ' + esc(lo.s) : ''}) · ${X('الأغلى', 'Highest')}: <b><bdi>${fm(hi.p)}</bdi></b> (${mdf(hi.d)}${hi.s ? ' · ' + esc(hi.s) : ''})</div>
+      ${o.e.slice().reverse().map(x => `<div class="muted">${mdf(x.d)} · <bdi>${fm(x.p)}</bdi>${x.s ? ' · ' + esc(x.s) : ''}</div>`).join('')}</details>`;
+    }).join('');
+    return `<h2>💲 ${X('مقارنة أسعار نفس الصنف', 'Price comparison')}</h2><div class="box"><input type="search" data-mxi="cq" value="${esc(mx.cq || '')}" placeholder="${X('دوّر على صنف…', 'Search an item…')}" style="width:100%"><div id="mx-price-results">${rows || `<p class="muted">${X('بتظهر هنا الأصناف اللي اتسجلت في فاتورتين أو أكتر بأسعار (سجّل الأصناف من الفواتير أو القوائم).', 'Items bought at least twice with prices show up here (record items from receipts or lists).')}</p>`}</div></div>`;
+  }
+  // ---------- budgets ----------
+  function budgetSheet() {
+    const b = ex().budgets || {};
+    sheet(`<h3>🎯 ${X('ميزانية شهرية لكل تصنيف', 'Monthly budget per category')}</h3><p class="muted">${X('سيبها فاضية لو مش عايز حد. هتتنبّه لما توصل 80% وعند التجاوز.', 'Leave blank for none. You get alerts at 80% and when over.')}</p>${allCats().map(k => `<div class="fld"><label>${catIcon(k)} ${esc(catName(k))}</label><input inputmode="decimal" id="mxb-${esc(k)}" value="${b[k] ? b[k] : ''}"></div>`).join('')}
+    <div class="fld"><label>${X('تصنيف جديد', 'New category')}</label><input id="mxb-new" maxlength="40"></div>
+    <div class="big-btns"><button class="btn pri" data-mx="bsave">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+  }
+  function budgetSave() {
+    const e = ex(); const nw = ($('#mxb-new').value || '').trim(); if (nw && !e.cats.includes(nw)) e.cats.push(nw);
+    e.budgets = {}; allCats().forEach(k => { const el = document.getElementById('mxb-' + k); const v = el ? mn(el.value) : 0; if (v > 0) e.budgets[k] = v; });
+    save(); closeSheet(); toast(X('اتحفظت الميزانيات', 'Budgets saved')); render();
+  }
+  // ---------- fixed expenses ----------
+  function autoLog() {
+    const e = ex(); const t = today(), tk = t.slice(0, 7); let n = 0; e.fxskip = e.fxskip || [];
+    e.fixed.forEach(f => {
+      if (f.on === false || !(mn(f.amt) > 0)) return; let m = f.start || tk; let guard = 0;
+      while (m <= tk && guard++ < 36) {
+        const due = m + '-' + C.pad(Math.min(+f.day || 1, dimOf(m)));
+        if (due <= t && !e.tx.some(x => x.fx === f.id && x.fm === m) && !e.fxskip.includes(f.id + '|' + m)) { e.tx.push({ id: 'fx_' + f.id + '_' + m, d: due, amt: mn(f.amt), cat: f.cat || 'tel', note: f.n, fx: f.id, fm: m, src: 'fixed' }); n++; }
+        m = mshift(m, 1);
+      }
+    });
+    if (n) save(); return n;
+  }
+  function nextDue(f) { const t = today(), tk = t.slice(0, 7); let m = tk, due = m + '-' + C.pad(Math.min(+f.day || 1, dimOf(m))); if (due < t) { m = mshift(tk, 1); due = m + '-' + C.pad(Math.min(+f.day || 1, dimOf(m))); } return due; }
+  function fixedSheet(id) {
+    const f = id ? ex().fixed.find(x => x.id === id) : null; f && 0;
+    sheet(`<h3>🔁 ${f ? X('تعديل مصروف ثابت', 'Edit fixed expense') : X('مصروف ثابت شهري', 'Monthly fixed expense')}</h3>
+    <div class="fld"><label>${X('الاسم (مثلاً: إنترنت البيت)', 'Name (e.g. home internet)')}</label><input id="mxf-n" maxlength="80" value="${esc(f ? f.n : '')}"></div>
+    <div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxf-a" inputmode="decimal" value="${f ? f.amt : ''}"></div>
+    <div class="fld"><label>${X('التصنيف', 'Category')}</label><select id="mxf-c">${catOpts(f ? f.cat : 'tel')}</select></div>
+    <div class="fld"><label>${X('يوم التجديد في الشهر (1-31)', 'Renewal day of month (1-31)')}</label><input id="mxf-d" type="number" min="1" max="31" value="${f ? f.day : 1}"></div>
+    <div class="fld"><label>${X('يبدأ من شهر', 'Starts from month')}</label><input id="mxf-s" type="month" value="${f ? f.start : curM()}"></div>
+    <p class="muted">${X('بيتسجّل لوحده كمشتريات في يوم التجديد لما تفتح التطبيق (مش بيشتغل والتطبيق مقفول).', 'It is logged as a purchase on the renewal day when you open the app (it does not run while the app is closed).')}</p>
+    <div class="big-btns"><button class="btn pri" data-mx="fsave" data-a="${id || ''}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+  }
+  function fixedSave(id) {
+    const n = $('#mxf-n').value.trim(), a = mn($('#mxf-a').value); if (!n || !(a > 0)) { toast(X('اكتب الاسم والمبلغ', 'Enter a name and amount')); return; }
+    const e = ex(); const o = { n, amt: a, cat: $('#mxf-c').value, day: Math.min(31, Math.max(1, Math.round(mn($('#mxf-d').value) || 1))), start: $('#mxf-s').value || curM(), on: true };
+    if (id) Object.assign(e.fixed.find(x => x.id === id), o); else e.fixed.push(Object.assign({ id: uid() }, o));
+    save(); closeSheet(); render();
+  }
+  function fixedBox() {
+    const e = ex();
+    return `<h2>🔁 ${X('مصروفات ثابتة (باقات، إنترنت، خطوط)', 'Fixed monthly (plans, internet, lines)')}</h2><div class="box">${e.fixed.length ? e.fixed.map(f => { const nd = nextDue(f), dl = C.daysLeft(nd, now()); return `<div class="row"><div class="t"><b>${esc(f.n)}</b> <span class="chip">${catIcon(f.cat)} ${esc(catName(f.cat))}</span><span class="muted"><bdi>${fm(f.amt)}</bdi> ${cur()} · ${X('يوم', 'day')} ${f.day} · ${dl === 0 ? X('بيتجدد النهارده', 'renews today') : X('التجديد الجاي بعد', 'next in') + ' ' + dl + ' ' + X('يوم', 'days')}</span></div>${ra2('f', f.id)}</div>`; }).join('') : `<p class="muted">${X('مفيش مصروفات ثابتة. ضيف الإنترنت وباقات الخطوط وغيرهم.', 'None yet. Add internet, phone plans and so on.')}</p>`}<button class="btn" data-mx="fadd" style="margin-top:8px">＋ ${X('مصروف ثابت', 'Fixed expense')}</button></div>`;
+  }
+  // ---------- loans ----------
+  function loanSheet(id) {
+    const l = id ? ex().loans.find(x => x.id === id) : null;
+    sheet(`<h3>🤝 ${l ? X('تعديل سلفة', 'Edit loan') : X('سلفة جديدة', 'New loan')}</h3>
+    <div class="fld"><label>${X('النوع', 'Type')}</label><select id="mxl-dir"><option value="taken" ${l && l.dir === 'given' ? '' : 'selected'}>${X('استلفت (عليّا)', 'I borrowed (I owe)')}</option><option value="given" ${l && l.dir === 'given' ? 'selected' : ''}>${X('سلّفت حد (ليّا)', 'I lent (owed to me)')}</option></select></div>
+    <div class="fld"><label>${X('مع مين / الجهة', 'Person / party')}</label><input id="mxl-who" maxlength="80" value="${esc(l ? l.who : '')}"></div>
+    <div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxl-a" inputmode="decimal" value="${l ? l.amt : ''}"></div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label><input id="mxl-d" type="date" value="${l ? l.d : today()}"></div>
+    <div class="fld"><label>${X('قيمة القسط الشهري (اختياري)', 'Monthly installment (optional)')}</label><input id="mxl-i" inputmode="decimal" value="${l && l.inst ? l.inst : ''}"></div>
+    <div class="fld"><label>${X('تاريخ أول قسط', 'First installment date')}</label><input id="mxl-f" type="date" value="${l && l.due ? l.due : ''}"></div>
+    <div class="fld"><label>${X('ملاحظة', 'Note')}</label><input id="mxl-n" maxlength="120" value="${esc(l ? l.note || '' : '')}"></div>
+    <label class="muted" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mxl-inc" style="width:auto" ${l && l.inc ? 'checked' : ''}> ${X('احسبها دخل في شهر الاستلاف (اختياري، مقفول عادةً)', 'Count it as income in the month borrowed (optional, normally off)')}</label>
+    <p class="muted">${X('السلفة دين عليك لحد ما تتسدد. كل سداد (كامل أو جزء) بيتخصم من رصيد الشهر اللي اتسدد فيه، والباقي يفضل دين. لو سلّفت حد، المبلغ بيتخصم من شهره ولما يرجّعه بيتحسب دخل.', 'A loan stays a debt until repaid. Each repayment (full or partial) is deducted from the balance of the month it is paid, and the rest stays owed. If you lend money it is deducted in its month and counts as income when repaid.')}</p>
+    <div class="big-btns"><button class="btn pri" data-mx="lsave" data-a="${id || ''}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+  }
+  function loanSave(id) {
+    const a = mn($('#mxl-a').value), w = $('#mxl-who').value.trim(); if (!w || !(a > 0)) { toast(X('اكتب الاسم والمبلغ', 'Enter a name and amount')); return; }
+    const inst = mn($('#mxl-i').value), due = $('#mxl-f').value || ''; if (inst > 0 && !due) { toast(X('حدد تاريخ أول قسط', 'Set the first installment date')); return; }
+    const e = ex(); const o = { dir: $('#mxl-dir').value, who: w, amt: a, d: $('#mxl-d').value || today(), inst: inst > 0 ? inst : 0, due: inst > 0 ? due : '', note: $('#mxl-n').value.trim(), inc: $('#mxl-inc').checked };
+    if (id) Object.assign(e.loans.find(x => x.id === id), o); else e.loans.push(Object.assign({ id: uid(), pays: [] }, o));
+    save(); closeSheet(); render();
+  }
+  function paySheet(id) {
+    const l = ex().loans.find(x => x.id === id); if (!l) return; const left = loanLeft(l); const sug = l.inst > 0 ? Math.min(l.inst, left) : left;
+    sheet(`<h3>${l.dir === 'taken' ? X('تسجيل سداد', 'Record repayment') : X('تسجيل استلام', 'Record money received')} · ${esc(l.who)}</h3><p class="muted">${X('المتبقي', 'Remaining')}: ${money(left)}</p>
+    <div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxp-a" inputmode="decimal" value="${sug > 0 ? sug : ''}"></div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label><input id="mxp-d" type="date" value="${today()}"></div>
+    <div class="big-btns"><button class="btn pri" data-mx="psave" data-a="${id}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+  }
+  function loanSched(l) {
+    const left = loanLeft(l), paid = r2(mn(l.amt) - left); if (!(l.inst > 0) || !l.due) return '';
+    const n = Math.ceil(mn(l.amt) / l.inst - 1e-9); if (n > 600) return ''; const rows = []; let cum = 0, nextIdx = -1;
+    for (let i = 0; i < n; i++) { const amt = i === n - 1 ? r2(mn(l.amt) - l.inst * (n - 1)) : l.inst; cum = r2(cum + amt); const ok = paid >= cum - 0.005; if (!ok && nextIdx < 0) nextIdx = i; rows.push({ i, d: addMonths(l.due, i), amt, ok }); }
+    const nx = nextIdx >= 0 ? rows[nextIdx] : null; const dl = nx ? C.daysLeft(nx.d, now()) : null;
+    const end = rows.length ? rows[rows.length - 1].d : '';
+    return `<div class="muted">${X('القسط', 'Installment')}: <bdi>${fm(l.inst)}</bdi> · ${X('أقساط باقية', 'left')}: ${rows.filter(r => !r.ok).length}/${n}${nx ? ` · ${X('القسط الجاي', 'next')}: ${mdf(nx.d)} ${dl < 0 ? `<span class="chip warn">${X('متأخر', 'overdue')} ${-dl} ${X('يوم', 'days')}</span>` : dl <= 3 ? `<span class="chip warn">${dl === 0 ? X('النهارده', 'today') : X('بعد', 'in') + ' ' + dl + ' ' + X('يوم', 'days')}</span>` : ''}` : ''}</div>
+    <div class="muted">${X('متوقع تخلص في', 'Expected payoff')}: <b>${left <= 0.005 ? X('خلصت ✓', 'paid off ✓') : mdf(end) + ' ' + C.parse(end).getFullYear()}</b></div>
+    <details><summary class="muted">${X('جدول الأقساط', 'Schedule')}</summary>${rows.map(r => `<div class="muted">${r.ok ? '✅' : r.i === nextIdx ? '⏳' : '▫️'} ${mdf(r.d)} ${C.parse(r.d).getFullYear()} · <bdi>${fm(r.amt)}</bdi></div>`).join('')}</details>`;
+  }
+  function mxLoans() {
+    const e = ex(); const ow = r2(e.loans.filter(l => l.dir === 'taken').reduce((s, l) => s + Math.max(0, loanLeft(l)), 0)), tome = r2(e.loans.filter(l => l.dir === 'given').reduce((s, l) => s + Math.max(0, loanLeft(l)), 0));
+    return `<div class="box mxgrid"><div><span class="muted">${X('إجمالي الديون عليّا', 'Total I owe')}</span><b>${money(ow)}</b></div><div><span class="muted">${X('ليّا', 'Owed to me')}</span><b>${money(tome)}</b></div></div>
+    <div class="big-btns"><button class="btn pri" data-mx="ladd">＋ ${X('سلفة', 'Loan')}</button></div>
+    ${e.loans.map(l => { const left = loanLeft(l), pd = r2(mn(l.amt) - left), p = Math.round(Math.min(1, pd / mn(l.amt)) * 100);
+      return `<div class="box" style="margin-top:10px"><div class="row" style="border:0"><div class="t"><b>${esc(l.who)}</b> <span class="chip ${l.dir === 'taken' ? 'warn' : 'ac'}">${l.dir === 'taken' ? X('عليّا', 'I owe') : X('ليّا', 'Owed to me')}</span><span class="muted">${money(l.amt)} · ${mdf(l.d)}${l.note ? ' · ' + esc(l.note) : ''}</span></div>${ra2('l', l.id)}</div>
+      <div class="bar ${p >= 100 ? 'ok' : ''}" style="margin:6px 0"><i style="width:${p}%"></i></div><div class="muted">${X('اتسدد', 'Paid')} <bdi>${fm(pd)}</bdi> · ${X('باقي', 'Remaining')} <b><bdi>${fm(Math.max(0, left))}</bdi></b> ${cur()} · ${p}%</div>${loanSched(l)}
+      ${(l.pays || []).length ? `<details><summary class="muted">${X('الدفعات', 'Payments')} (${l.pays.length})</summary>${l.pays.slice().sort((a, b) => a.d < b.d ? 1 : -1).map(x => `<div class="muted">${mdf(x.d)} · <bdi>${fm(x.amt)}</bdi> <button class="ib2" data-mx="pdel" data-a="${l.id}|${x.id}" aria-label="${X('حذف', 'Delete')}">🗑</button></div>`).join('')}</details>` : ''}
+      ${left > 0.005 ? `<button class="btn sm" data-mx="pay" data-a="${l.id}" style="margin-top:6px">＋ ${l.dir === 'taken' ? X('تسجيل سداد', 'Record repayment') : X('تسجيل استلام', 'Record received')}</button>` : ''}</div>`; }).join('') || `<p class="muted">${X('مفيش سلف مسجلة.', 'No loans recorded.')}</p>`}`;
+  }
+  // ---------- shopping lists ----------
+  function mxLists() {
+    const e = ex();
+    return `<div class="box"><div class="muted" style="margin-bottom:6px">${X('قائمة جديدة', 'New list')}</div><div class="tl"><input id="mxl-title" maxlength="60" placeholder="${X('اسم القائمة (مثلاً: بقالة الأسبوع)', 'List name (e.g. weekly groceries)')}"><select id="mxl-cat">${catOpts('food')}</select><button class="btn pri" data-mx="lnew">${X('إنشاء', 'Create')}</button></div>
+    <div class="chips"><button data-mx="lpre" data-a="food">🛒 ${X('بقالة', 'Groceries')}</button><button data-mx="lpre" data-a="med">💊 ${X('علاج', 'Medicine')}</button><button data-mx="lpre" data-a="tel">📱 ${X('باقات وتجديدات', 'Plan renewals')}</button></div></div>
+    ${mxErrands()}<h2>🛒 ${X('قوائم الشراء', 'Shopping lists')}</h2>${e.lists.map(listBox).join('')}${fixedBox()}`;
+  }
+  function listBox(l) {
+    const all = itemsSum(l.items), ck = itemsSum(l.items.filter(i => i.ck)), nck = l.items.filter(i => i.ck).length;
+    return `<div class="box" style="margin-top:10px"><div class="row" style="border:0"><div class="t"><b>${esc(l.title)}</b> <span class="chip">${catIcon(l.cat)} ${esc(catName(l.cat))}</span></div><button class="ib2" data-mx="lstdel" data-a="${l.id}" aria-label="${X('حذف القائمة', 'Delete list')}">🗑</button></div>
+    ${l.items.map(i => `<div class="row mxit"><button class="ck ${i.ck ? 'on' : ''}" data-mx="lck" data-a="${l.id}|${i.id}" aria-label="${X('اشتريته', 'Bought')}">${i.ck ? '✓' : ''}</button><div class="t ${i.ck ? 'mxdone' : ''}">${esc(i.n)}</div><input class="mxin" inputmode="decimal" data-mxi="li|${l.id}|${i.id}|q" value="${i.q == null ? 1 : i.q}" aria-label="${X('الكمية', 'Qty')}"><input class="mxin" inputmode="decimal" data-mxi="li|${l.id}|${i.id}|p" value="${i.p || ''}" placeholder="${X('سعر', 'price')}" aria-label="${X('سعر الوحدة', 'Unit price')}"><button class="ib2" data-mx="lidel" data-a="${l.id}|${i.id}" aria-label="${X('حذف', 'Delete')}">✕</button></div>`).join('')}
+    <div class="tl" style="margin-top:8px"><input id="mxn-${l.id}" data-mxe="${l.id}" maxlength="80" placeholder="${X('صنف جديد', 'New item')}"><input class="mxin" id="mxq-${l.id}" inputmode="decimal" placeholder="${X('كمية', 'qty')}"><input class="mxin" id="mxpr-${l.id}" inputmode="decimal" placeholder="${X('سعر', 'price')}"><button class="btn" data-mx="liadd" data-a="${l.id}">＋</button></div>
+    <div class="muted" style="margin-top:6px">${X('التقدير', 'Estimate')}: <b><bdi>${fm(all)}</bdi></b> · ${X('المعلّم', 'Checked')}: <b><bdi>${fm(ck)}</bdi></b> ${cur()}</div>
+    ${nck ? `<button class="btn pri" data-mx="lbuy" data-a="${l.id}" style="margin-top:6px">✅ ${X('سجّل المعلّم كمشتريات', 'Record checked as purchase')} (${nck})</button>` : ''}</div>`;
+  }
+  const PRESET = { food: ['لبن', 'عيش', 'جبنة', 'بيض', 'رز', 'مكرونة', 'زيت', 'سكر', 'شاي', 'فراخ'], med: ['علاج الضغط', 'فيتامينات', 'مسكن'], tel: ['باقة موبايل', 'باقة الإنترنت المنزلي', 'كارت شحن'] };
+  const PRE_EN = { food: ['Milk', 'Bread', 'Cheese', 'Eggs', 'Rice', 'Pasta', 'Oil', 'Sugar', 'Tea', 'Chicken'], med: ['Blood pressure meds', 'Vitamins', 'Painkiller'], tel: ['Mobile plan', 'Home internet plan', 'Recharge card'] };
+  // ---------- receipt: parse / import ----------
+  const AD = s => String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/٫/g, '.').replace(/٬/g, '');
+  const TOTRE = /(اجمالي|إجمالي|الاجمالي|الإجمالي|المجموع|مجموع|total|صافي|net amount|amount due|grand)/i;
+  const SKIPRE = /(subtotal|sub total|vat|tax|ضريبة|ضريبه|خصم|discount|نقد|cash|change|الباقي|visa|فيزا|رقم الفاتورة|invoice|tel[: ]|هاتف|تليفون|شكرا|thank|الكاشير|cashier)/i;
+  const NUM = '(\\d+(?:\\.\\d+)?)', CURW = '(?:ج\\.?\\s?م\\.?|جنيه|egp|le|l\\.e\\.?)?';
+  function parseText(txt) {
+    const items = []; let total = null, date = '';
+    String(txt || '').split(/\r?\n/).forEach(raw => {
+      let s = AD(raw).replace(/[|_]/g, ' ').replace(/\s+/g, ' ').trim(); if (!s) return;
+      const dm = s.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/) || null; const dm2 = s.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+      if (dm) { date = dm[1] + '-' + C.pad(+dm[2]) + '-' + C.pad(+dm[3]); return; } if (dm2) { date = dm2[3] + '-' + C.pad(+dm2[2]) + '-' + C.pad(+dm2[1]); return; }
+      if (TOTRE.test(s) && !/sub/i.test(s)) { const m = s.match(new RegExp(NUM + '\\s*' + CURW + '\\s*$', 'i')); if (m) total = mn(m[1]); return; }
+      if (SKIPRE.test(s)) return;
+      let n = '', q = 1, p = 0, m;
+      const parts = s.split(/\t|;|،|,(?=\s*\d)/).map(x => x.trim()).filter(x => x !== '');
+      const isN = x => /^\d+(?:\.\d+)?$/.test(x);
+      if (parts.length >= 2 && isN(parts[parts.length - 1]) && /[A-Za-z\u0600-\u06FF]/.test(parts[0])) {
+        if (parts.length >= 3 && isN(parts[parts.length - 2])) { n = parts.slice(0, -2).join(' '); q = mn(parts[parts.length - 2]); p = mn(parts[parts.length - 1]); } else { n = parts.slice(0, -1).join(' '); p = mn(parts[parts.length - 1]); }
+      } else if ((m = s.match(new RegExp('^(.*?)[\\s:–-]+' + NUM + '\\s*[x×*]\\s*' + NUM + '\\s*(?:=\\s*\\d+(?:\\.\\d+)?)?\\s*' + CURW + '$', 'i')))) { n = m[1]; q = mn(m[2]); p = mn(m[3]); }
+      else if ((m = s.match(new RegExp('^(.*?)[\\s:–-]*' + NUM + '\\s*' + CURW + '$', 'i')))) { n = m[1]; p = mn(m[2]); }
+      else return;
+      n = n.replace(/[\s:–-]+$/, '').replace(/^[\s•*·-]+/, '').trim(); if (!/[A-Za-z\u0600-\u06FF]/.test(n) || !(p > 0)) return;
+      items.push({ n, q: q > 0 ? q : 1, p });
+    });
+    return { items, total, date };
+  }
+  function parseJsonImport(text) {
+    let t = String(text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim(); const a = t.indexOf('{'), b = t.lastIndexOf('}'), a2 = t.indexOf('['), b2 = t.lastIndexOf(']');
+    if (a < 0 && a2 >= 0) t = t.slice(a2, b2 + 1); else if (a >= 0 && (a2 < 0 || a < a2)) t = t.slice(a, b + 1);
+    const o = JSON.parse(t); const arr = Array.isArray(o) ? o : (o && Array.isArray(o.items) ? o.items : null); if (!arr) throw new Error('no items');
+    const items = arr.map(i => { if (!i || typeof i !== 'object') return null; const n = String(i.n || i.name || i.item || '').trim(); const q = i.q != null ? mn(i.q) : i.qty != null ? mn(i.qty) : 1; let p = i.p != null ? mn(i.p) : i.price != null ? mn(i.price) : 0; const tt = i.t != null ? mn(i.t) : i.total != null ? mn(i.total) : 0; if (!(p > 0) && tt > 0) p = r2(tt / (q > 0 ? q : 1)); return n && p > 0 ? { n, q: q > 0 ? q : 1, p } : null; }).filter(Boolean);
+    const meta = Array.isArray(o) ? {} : o; let cat = String(meta.cat || meta.category || ''); const ck = allCats().find(k => k === cat || catName(k) === cat || (MCATS.find(c => c[0] === k) || [])[3] === cat); 
+    return { items, total: meta.total != null ? mn(meta.total) : null, date: /^\d{4}-\d{2}-\d{2}$/.test(meta.date || '') ? meta.date : '', store: String(meta.store || meta.merchant || '').slice(0, 80), cat: ck || (cat ? 'c:' + cat : '') };
+  }
+  function newDraft(r, src, over) {
+    mx.draft = Object.assign({ d: r.date || today(), store: r.store || '', cat: r.cat || 'food', items: r.items.slice(), total: r.total, src }, over || {}); mx.tab = 'scan'; render();
+    setTimeout(() => { const el = $('#mxdraft'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }, 30);
+  }
+  function mxDraft() {
+    const d = mx.draft; if (!d) return '';
+    return `<div class="box" id="mxdraft" style="margin-top:12px;border-color:var(--ac)"><h3 style="margin-top:0">📝 ${X('راجع قبل الحفظ', 'Review before saving')}</h3><p class="muted">${d.src === 'ocr' ? X('القراءة الآلية ممكن تغلط، راجع كل اسم ورقم بعينك.', 'Automatic reading can be wrong. Check every name and number yourself.') : X('راجع الأصناف والأسعار وعدّلها لو لازم.', 'Check the items and prices and fix them if needed.')}</p>
+    <div class="mxg2"><div class="fld"><label>${X('التاريخ', 'Date')}</label><input type="date" data-mxi="dd" value="${esc(d.d)}"></div><div class="fld"><label>${X('المحل', 'Store')}</label><input data-mxi="ds" maxlength="80" value="${esc(d.store)}"></div></div>
+    <div class="fld"><label>${X('التصنيف', 'Category')}</label><select data-mxi="dc">${catOpts(d.cat)}</select></div>
+    <div class="mxh muted"><span>${X('الصنف', 'Item')}</span><span>${X('كمية', 'Qty')}</span><span>${X('سعر الوحدة', 'Unit')}</span><span>${X('المجموع', 'Line')}</span><span></span></div>
+    ${d.items.map((i, x) => `<div class="mxdr"><input data-mxi="dn|${x}" value="${esc(i.n)}" aria-label="${X('اسم الصنف', 'Item name')}"><input inputmode="decimal" data-mxi="dq|${x}" value="${i.q}" aria-label="${X('الكمية', 'Qty')}"><input inputmode="decimal" data-mxi="dp|${x}" value="${i.p}" aria-label="${X('سعر الوحدة', 'Unit price')}"><span id="mx-dl-${x}"><bdi>${fm(lineTot(i))}</bdi></span><button class="ib2" data-mx="drow" data-a="${x}" aria-label="${X('حذف', 'Delete')}">✕</button></div>`).join('')}
+    <button class="btn sm" data-mx="dadd">＋ ${X('صنف', 'Item')}</button>
+    <div style="margin-top:10px"><b>${X('الإجمالي', 'Total')}: <span id="mx-dsum"></span></b><div id="mx-dwarn"></div></div>
+    <div class="big-btns" style="margin-top:8px"><button class="btn pri" data-mx="dsave">${d.editId ? X('حفظ التعديل', 'Save changes') : X('حفظ كمشتريات (يتخصم من المرتب)', 'Save as purchase (deducted from salary)')}</button><button class="btn" data-mx="dcancel">${X('إلغاء', 'Cancel')}</button></div></div>`;
+  }
+  function updDraft() {
+    const d = mx.draft; if (!d) return; const s = itemsSum(d.items); const el = $('#mx-dsum'); if (el) el.innerHTML = money(s);
+    d.items.forEach((i, x) => { const e2 = $('#mx-dl-' + x); if (e2) e2.innerHTML = `<bdi>${fm(lineTot(i))}</bdi>`; });
+    const w = $('#mx-dwarn'); if (!w) return; const diff = d.total != null ? r2(d.total - s) : 0;
+    w.innerHTML = d.total != null && Math.abs(diff) > 0.5 ? `<p class="muted" style="color:var(--warn)">⚠️ ${X('إجمالي الفاتورة المقروء', 'Receipt total read')}: <bdi>${fm(d.total)}</bdi> · ${X('الفرق', 'difference')}: <bdi>${fm(diff)}</bdi> ${X('(ممكن صنف ناقص أو ضريبة)', '(maybe a missing item or tax)')} <button class="btn sm" data-mx="dfix">${X('ضيف الفرق كصنف', 'Add difference as an item')}</button></p>` : d.total != null ? `<p class="muted" style="color:var(--ok)">✓ ${X('بيطابق إجمالي الفاتورة', 'Matches the receipt total')}</p>` : '';
+  }
+  function draftSave() {
+    const d = mx.draft; const items = d.items.filter(i => String(i.n).trim() && mn(i.p) > 0).map(i => ({ n: String(i.n).trim(), q: mn(i.q) > 0 ? mn(i.q) : 1, p: mn(i.p) })); const amt = itemsSum(items);
+    if (!items.length || !(amt > 0)) { toast(X('مفيش أصناف بأسعار', 'No items with prices')); return; }
+    const e = ex(); const o = { d: d.d || today(), amt, cat: d.cat, note: d.store, items, src: d.src };
+    if (d.editId) { const t = e.tx.find(x => x.id === d.editId); if (t) Object.assign(t, o); } else e.tx.push(Object.assign({ id: uid() }, o));
+    mx.draft = null; mx.m = (o.d).slice(0, 7); mx.tab = 'buy'; save(); toast(X('اتسجلت المشتريات', 'Purchase saved')); render();
+  }
+  function mxScan() {
+    return `<div class="box"><h3 style="margin-top:0">📷 ${X('قراءة فاتورة بالكاميرا (تجريبي)', 'Read a receipt photo (experimental)')}</h3><p class="muted">${X('بتحتاج إنترنت (بتنزّل محرك قراءة النصوص أول مرة، حوالي ٤٠ ميجا مع العربي) ودقتها مع الفواتير العربي مش مضمونة. هتراجع النتيجة قبل الحفظ.', 'Needs internet (downloads a text-recognition engine the first time, roughly 40 MB with Arabic) and accuracy on Arabic receipts is not guaranteed. You review the result before saving.')}</p>
+    <label class="btn pri" style="cursor:pointer;display:inline-block">📷 ${X('صوّر أو اختار صورة', 'Take or choose a photo')}<input type="file" id="mx-file" accept="image/*" style="display:none"></label><div id="mx-st" class="muted" style="margin-top:6px">${esc(mx.st || '')}</div></div>
+    <div class="box" style="margin-top:10px"><h3 style="margin-top:0">📋 ${X('الصق الأصناف', 'Paste line items')}</h3><p class="muted">${X('سطر لكل صنف. أمثلة: "لبن 2 × 35" أو "رز - 48" أو "زيت, 2, 60" (الاسم، الكمية، سعر الوحدة). سطر فيه "الإجمالي" بيتقرأ كإجمالي الفاتورة.', 'One line per item. Examples: "Milk 2 x 35", "Rice - 48" or "Oil, 2, 60" (name, qty, unit price). A line with "Total" is read as the receipt total.')}</p>
+    <textarea id="mx-paste" data-mxi="pt" rows="6" style="width:100%" placeholder="${X('لبن 2 × 35&#10;رز - 48&#10;الإجمالي 118', 'Milk 2 x 35&#10;Rice - 48&#10;Total 118')}">${esc(mx.pasteTxt)}</textarea><button class="btn pri" data-mx="parse" style="margin-top:6px">${X('حلّل النص', 'Parse text')}</button></div>
+    <div class="box" style="margin-top:10px"><h3 style="margin-top:0">{ } ${X('استيراد JSON (من الفاتورة اللي أقرأها لك)', 'Import JSON')}</h3><p class="muted">${X('ابعت صورة الفاتورة لمساعدك في الواتساب، وهو يرجّعلك نص JSON. الصقه هنا.', 'Send the receipt photo to your assistant on WhatsApp and paste the JSON it returns here.')}</p>
+    <details><summary class="muted">${X('الشكل المطلوب', 'Expected format')}</summary><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">{"date":"2026-11-26","store":"Carrefour","cat":"food","total":118,
+ "items":[{"n":"لبن","q":2,"p":35},{"n":"رز","q":1,"p":48}]}</pre><p class="muted">n = ${X('الاسم', 'name')} · q = ${X('الكمية', 'qty')} · p = ${X('سعر الوحدة', 'unit price')} (${X('أو t = مجموع السطر', 'or t = line total')}) · cat: food, med, tel, bills, home, trans, kids, cloth, edu, fun, other</p></details>
+    <textarea id="mx-json" data-mxi="jt" rows="5" dir="ltr" style="width:100%">${esc(mx.jsonTxt)}</textarea><button class="btn pri" data-mx="jimp" style="margin-top:6px">${X('استيراد', 'Import')}</button></div>${mxDraft()}`;
+  }
+  // ---------- OCR ----------
+  const TESS_SRI = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
+  function loadScript(src) { return new Promise((res, rej) => { if (window.Tesseract) return res(); const s = document.createElement('script'); s.src = src; s.crossOrigin = 'anonymous'; if (TESS_SRI) s.integrity = TESS_SRI; s.onload = res; s.onerror = () => rej(new Error('load')); document.head.appendChild(s); }); }
+  async function prepImage(file) {
+    const bmp = await createImageBitmap(file); const sc = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)); const w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc);
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0, w, h);
+    const id = cx.getImageData(0, 0, w, h), a = id.data; for (let i = 0; i < a.length; i += 4) { let g = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11; g = Math.max(0, Math.min(255, (g - 128) * 1.4 + 128)); a[i] = a[i + 1] = a[i + 2] = g; } cx.putImageData(id, 0, 0);
+    return new Promise(r => cv.toBlob(r, 'image/png'));
+  }
+  async function runOcr(file) {
+    const st = $('#mx-st'); const t0 = Date.now(); const say = t => { mx.st = t; const s2 = $('#mx-st'); if (s2) s2.textContent = t; };
+    if (!navigator.onLine) { say(X('مفيش إنترنت: القراءة بالكاميرا مش هتشتغل. استخدم لصق الأصناف أو JSON.', 'No internet: camera reading cannot run. Use paste or JSON instead.')); return; }
+    try {
+      say(X('بنحمّل محرك القراءة…', 'Loading the reading engine…')); await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+      say(X('بنجهّز الصورة…', 'Preparing the image…')); const blob = await prepImage(file);
+      const res = await window.Tesseract.recognize(blob, 'ara+eng', { logger: m => { if (m.status) say((m.status === 'recognizing text' ? X('بنقرأ النص ', 'Reading text ') : X('تحميل: ', 'Loading: ') + m.status + ' ') + Math.round((m.progress || 0) * 100) + '%'); } });
+      const text = (res && res.data && res.data.text) || ''; mx.pasteTxt = text; const r = parseText(text);
+      say(X('خلصت القراءة في ', 'Done in ') + Math.round((Date.now() - t0) / 1000) + X(' ثانية. لقينا ', ' s. Found ') + r.items.length + X(' صنف، راجعهم تحت.', ' items, review them below.'));
+      if (!r.items.length) { toast(X('مقدرتش أطلّع أصناف واضحة، عدّل النص في الخانة وحلّله', 'No clear items found. Edit the text and parse it again.')); mx.tab = 'scan'; render(); return; }
+      newDraft(r, 'ocr');
+    } catch (err) { say(X('فشلت القراءة (غالباً النت أو تحميل المحرك). استخدم لصق الأصناف أو JSON.', 'Reading failed (probably the network or engine download). Use paste or JSON instead.')); }
+  }
+  // ---------- family errands ----------
+  const STORES = [['sm', '🏪', 'سوبر ماركت', 'Supermarket'], ['mall', '🏬', 'مول', 'Mall'], ['ph', '💊', 'صيدلية', 'Pharmacy'], ['ot', '📍', 'مكان تاني', 'Other']];
+  const stName = k => { const s = STORES.find(x => x[0] === k) || STORES[3]; return s[1] + ' ' + X(s[2], s[3]); };
+  const erq = () => { const e = ex(); if (!Array.isArray(e.errands)) e.errands = []; return e.errands; };
+  const lastBuy = n => { const h = priceHist().find(o => normN(o.n) === normN(n)); return h ? { last: h.e[h.e.length - 1], all: h.e } : null; };
+  const isUrg = x => x.prio === 'u';
+  const ePrioRank = x => (isUrg(x) ? 0 : x.cat === 'med' ? 1 : 2);
+  const PRIOS = (s) => `<option value="n" ${s !== 'u' ? 'selected' : ''}>${X('عادي', 'Normal')}</option><option value="u" ${s === 'u' ? 'selected' : ''}>${X('مستعجل', 'Urgent')}</option>`;
+  function genRecurring() {
+    const e = ex(); const tpl = e.errTpl || []; if (!tpl.length) return; e.tplDone = e.tplDone || []; const k = mkey(now()); let n = 0;
+    tpl.forEach(t => { if (t.on === false || e.tplDone.includes(t.id + '|' + k)) return; e.tplDone.push(t.id + '|' + k); n++; if (erq().some(z => z.tpl === t.id && !z.done)) return; erq().unshift({ id: 'er_' + t.id + '_' + k, n: t.n, q: t.q || 1, cat: t.cat, store: t.store, who: t.who || '', prio: t.prio || 'n', done: false, d: today(), tpl: t.id }); n++; });
+    if (n) save();
+  }
+  function hhSpent(k) { return r2(ex().tx.filter(t => (t.src === 'errand' || t.src === 'list') && String(t.d).slice(0, 7) === k).reduce((s, t) => s + mn(t.amt), 0)); }
+  function errRow(x) {
+    const lb = x.done ? null : lastBuy(x.n);
+    return `<div class="row mxit" style="align-items:flex-start"><button class="ck ${x.done ? 'on' : ''}" data-mx="eck" data-a="${x.id}" aria-label="${X('اتشترى', 'Bought')}">${x.done ? '✓' : ''}</button><div class="t"><b class="${x.done ? 'mxdone' : ''}">${esc(x.n)}</b>${x.q > 1 ? ' × ' + x.q : ''}${isUrg(x) && !x.done ? ` <span class="chip warn">🔥 ${X('مستعجل', 'Urgent')}</span>` : ''}${x.tpl ? ` <span class="chip">🔁</span>` : ''}<span class="muted"><span class="chip">${catIcon(x.cat)} ${esc(catName(x.cat))}</span>${x.who ? ' <span class="chip ac">👤 ' + esc(x.who) + '</span>' : ''}${x.done ? ' · <b><bdi>' + fm(lineTot(x)) + '</bdi></b> ' + cur() + ' · ' + mdf(x.bd) : ''}</span>${lb ? `<details><summary class="muted">🕘 ${X('آخر شراء', 'Last bought')}: <bdi>${fm(lb.last.p)}</bdi> ${cur()} · ${mdf(lb.last.d)}</summary>${lb.all.slice().reverse().slice(0, 6).map(y => `<div class="muted">${mdf(y.d)} · <bdi>${fm(y.p)}</bdi>${y.s ? ' · ' + esc(y.s) : ''}</div>`).join('')}</details>` : ''}</div>${ra2('e', x.id)}</div>`;
+  }
+  function mxErrands() {
+    const l = erq(); const f = mx.ef || {}; const whos = [...new Set(l.map(x => x.who).filter(Boolean))]; const e = ex();
+    const v = l.filter(x => (!f.s || (f.s === 'open' ? !x.done : x.done)) && (!f.w || x.who === f.w) && (!f.t || x.store === f.t)).sort((a, b) => (a.done - b.done) || (ePrioRank(a) - ePrioRank(b)) || (a.d < b.d ? 1 : -1));
+    const open = l.filter(x => !x.done).length; const k = mkey(now()), hs = hhSpent(k), hb = mn(e.hhBudget);
+    const perWho = whos.map(w => [w, r2(l.filter(x => x.who === w && x.done).reduce((s, x) => s + lineTot(x), 0))]);
+    const groups = STORES.map(s => [s, v.filter(x => (x.store || 'ot') === s[0])]).filter(g => g[1].length);
+    const tpl = e.errTpl || [];
+    return `<h2>🧺 ${X('طلبات الأسرة', 'Family errands')}</h2>
+    <div class="box"><div class="muted">${X('ميزانية مشتريات البيت الشهرية', 'Monthly household shopping budget')} <button class="btn sm" data-mx="hhb">${hb > 0 ? '✏️' : X('حددها', 'Set')}</button></div>${hb > 0 ? `<div class="bar" style="margin:6px 0"><i style="width:${Math.min(100, Math.round(hs / hb * 100))}%;${hs >= hb ? 'background:var(--bad)' : hs >= hb * .8 ? 'background:var(--warn)' : ''}"></i></div><div class="muted">${X('اتصرف الشهر ده', 'Spent this month')} <b><bdi>${fm(hs)}</bdi></b> / <bdi>${fm(hb)}</bdi> ${cur()} (${Math.round(hs / hb * 100)}%)</div>` : `<div class="muted">${X('بتتحسب من مشتريات القوائم والطلبات.', 'Counts purchases from lists and errands.')}</div>`}</div>
+    <div class="box" style="margin-top:8px"><div class="tl"><input id="mxe-n" data-mxe="errand" maxlength="80" placeholder="${X('الصنف (مثلاً: دوا للبابا)', 'Item (e.g. medicine for dad)')}"><input class="mxin" id="mxe-q" inputmode="decimal" placeholder="${X('كمية', 'qty')}"></div>
+    <div class="mxg2" style="margin-top:6px"><select id="mxe-c" aria-label="${X('التصنيف', 'Category')}">${catOpts('food')}</select><select id="mxe-s" aria-label="${X('نوع المكان', 'Store type')}">${STORES.map(s => `<option value="${s[0]}">${s[1]} ${X(s[2], s[3])}</option>`).join('')}</select></div>
+    <div class="mxg2" style="margin-top:6px"><select id="mxe-p" aria-label="${X('الأولوية', 'Priority')}">${PRIOS('n')}</select><label class="muted" style="display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:13px"><input type="checkbox" id="mxe-r" style="width:auto"> 🔁 ${X('كل شهر', 'Every month')}</label></div>
+    <div class="tl" style="margin-top:6px"><input id="mxe-w" list="mxwho" maxlength="40" placeholder="${X('مين طلبه؟ (ماما، مراتي…)', 'Who asked? (mom, wife…)')}"><datalist id="mxwho">${whos.map(w => `<option value="${esc(w)}">`).join('')}</datalist><button class="btn pri" data-mx="eadd">＋ ${X('سجّل الطلب', 'Add request')}</button></div></div>
+    ${l.length ? `<div class="chips" style="margin-top:8px"><button class="${!f.s ? 'on' : ''}" data-mx="ef" data-a="s|">${X('الكل', 'All')} (${l.length})</button><button class="${f.s === 'open' ? 'on' : ''}" data-mx="ef" data-a="s|open">${X('لسه متشتراش', 'Not bought')} (${open})</button><button class="${f.s === 'done' ? 'on' : ''}" data-mx="ef" data-a="s|done">${X('اتشترى', 'Bought')} (${l.length - open})</button>${STORES.map(s => `<button class="${f.t === s[0] ? 'on' : ''}" data-mx="ef" data-a="t|${f.t === s[0] ? '' : s[0]}">${s[1]} ${X(s[2], s[3])}</button>`).join('')}${whos.map(w => `<button class="${f.w === w ? 'on' : ''}" data-mx="ef" data-a="w|${f.w === w ? '' : esc(w)}">👤 ${esc(w)}</button>`).join('')}</div>` : ''}
+    ${groups.length ? groups.map(([s, g]) => `<div class="muted" style="margin:10px 0 2px"><b>${s[1]} ${X(s[2], s[3])}</b> (${g.filter(x => !x.done).length}/${g.length})</div><div class="box">${g.map(errRow).join('')}</div>`).join('') : `<div class="box"><p class="muted">${l.length ? X('مفيش نتايج للفلتر ده.', 'Nothing matches this filter.') : X('مفيش طلبات. سجّل اللي الأسرة طلبته منك وعلّم عليه لما تشتريه، والسعر بيتخصم من المرتب.', 'No requests yet. Log what family asked you to buy, tick it when bought, and the price is deducted from your salary.')}</p></div>`}
+    ${perWho.some(p => p[1] > 0) ? `<p class="muted">${X('اشتريت لـ', 'Bought for')}: ${perWho.filter(p => p[1] > 0).map(p => `${esc(p[0])} <b><bdi>${fm(p[1])}</bdi></b>`).join(' · ')}</p>` : ''}
+    ${tpl.length ? `<details style="margin-top:8px"><summary class="muted">🔁 ${X('طلبات متكررة كل شهر', 'Monthly recurring requests')} (${tpl.length})</summary><div class="box">${tpl.map(t => `<div class="row"><div class="t"><b>${esc(t.n)}</b><span class="muted">${catIcon(t.cat)} ${esc(catName(t.cat))} · ${stName(t.store)}${t.who ? ' · 👤 ' + esc(t.who) : ''}${t.prio === 'u' ? ' · 🔥' : ''}</span></div><button class="ib2" data-mx="tpldel" data-a="${t.id}" aria-label="${X('إلغاء التكرار', 'Stop repeating')}">🗑</button></div>`).join('')}<p class="muted">${X('بتتضاف لوحدها أول ما تفتح التطبيق في كل شهر جديد.', 'Added automatically the first time you open the app in each new month.')}</p></div></details>` : ''}`;
+  }
+  function errandPaySheet(id) {
+    const x = erq().find(z => z.id === id); if (!x) return;
+    sheet(`<h3>✅ ${X('اتشترى', 'Bought')}: ${esc(x.n)}</h3><div class="fld"><label>${X('الكمية', 'Quantity')}</label><input id="mxep-q" inputmode="decimal" value="${x.q || 1}"></div>
+    <div class="fld"><label>${X('السعر (للوحدة)', 'Price (per unit)')}</label><input id="mxep-p" inputmode="decimal" value="${x.p || (lastBuy(x.n) ? lastBuy(x.n).last.p : '')}">${lastBuy(x.n) ? `<div class="muted">${X('آخر مرة اشتريته بـ', 'Last time you paid')} <bdi>${fm(lastBuy(x.n).last.p)}</bdi> (${mdf(lastBuy(x.n).last.d)})</div>` : ''}</div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label><input id="mxep-d" type="date" value="${today()}"></div>
+    <p class="muted">${X('هيتسجّل كمشتريات ويتخصم من مرتب الشهر.', 'It is recorded as a purchase and deducted from the month\'s salary.')}</p>
+    <div class="big-btns"><button class="btn pri" data-mx="epsave" data-a="${id}">${X('تأكيد', 'Confirm')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+    setTimeout(() => { const e = $('#mxep-p'); if (e) e.focus(); }, 50);
+  }
+  function errandUndo(x) { const e = ex(); e.tx.filter(t => t.er === x.id).forEach(t => addTombstone('tx', t.id)); e.tx = e.tx.filter(t => t.er !== x.id); x.done = false; delete x.bd; }
+  function errandSheet(id) {
+    const x = erq().find(z => z.id === id); if (!x) return;
+    sheet(`<h3>✏️ ${X('تعديل الطلب', 'Edit request')}</h3><div class="fld"><label>${X('الصنف', 'Item')}</label><input id="mxee-n" value="${esc(x.n)}" maxlength="80"></div><div class="fld"><label>${X('الكمية', 'Qty')}</label><input id="mxee-q" inputmode="decimal" value="${x.q || 1}"></div>
+    <div class="fld"><label>${X('التصنيف', 'Category')}</label><select id="mxee-c">${catOpts(x.cat)}</select></div><div class="fld"><label>${X('نوع المكان', 'Store type')}</label><select id="mxee-s">${STORES.map(s => `<option value="${s[0]}" ${x.store === s[0] ? 'selected' : ''}>${s[1]} ${X(s[2], s[3])}</option>`).join('')}</select></div>
+    <div class="fld"><label>${X('مين طلبه', 'Who asked')}</label><input id="mxee-w" value="${esc(x.who || '')}" maxlength="40"></div><div class="fld"><label>${X('الأولوية', 'Priority')}</label><select id="mxee-p">${PRIOS(x.prio)}</select></div>${x.done ? `<div class="fld"><label>${X('السعر (للوحدة)', 'Price (per unit)')}</label><input id="mxee-p" inputmode="decimal" value="${x.p || ''}"></div>` : ''}
+    <div class="big-btns"><button class="btn pri" data-mx="eesave" data-a="${id}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+  }
+  // ---------- sheets: income, purchase ----------
+  function incSheet(kind, id) {
+    const e = ex(); const i = id ? e.inc.find(x => x.id === id) : null; kind = i ? i.kind : kind; const last = e.inc.filter(x => x.kind === 'salary').sort((a, b) => a.d < b.d ? 1 : -1)[0];
+    sheet(`<h3>${kind === 'salary' ? '💵 ' + X('المرتب', 'Salary') : '➕ ' + X('دخل تاني', 'Other income')}</h3><div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxi-a" inputmode="decimal" value="${i ? i.amt : kind === 'salary' && last ? last.amt : ''}"></div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label><input id="mxi-d" type="date" value="${i ? i.d : dayIn(curM())}"></div><div class="fld"><label>${X('ملاحظة', 'Note')}</label><input id="mxi-n" maxlength="80" value="${esc(i ? i.note || '' : '')}"></div>
+    <div class="big-btns"><button class="btn pri" data-mx="isave" data-a="${id || ''}|${kind}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+  }
+  function buySheet(id) {
+    const t = id ? ex().tx.find(x => x.id === id) : null;
+    sheet(`<h3>🧾 ${t ? X('تعديل مشتريات', 'Edit purchase') : X('مشتريات جديدة', 'New purchase')}</h3><div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxb2-a" inputmode="decimal" value="${t ? t.amt : ''}"></div>
+    <div class="fld"><label>${X('التصنيف', 'Category')}</label><select id="mxb2-c">${catOpts(t ? t.cat : 'food')}</select></div><div class="fld"><label>${X('بيان / المحل', 'Description / store')}</label><input id="mxb2-n" maxlength="100" value="${esc(t ? t.note || '' : '')}"></div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label><input id="mxb2-d" type="date" value="${t ? t.d : dayIn(curM())}"></div>
+    ${(!t || !t.items || t.items.length <= 1) ? `<div class="box" style="margin:8px 0"><div class="muted">${X('اختياري: اسم الصنف والكمية عشان تعرف بتشتري إيه أكتر وبيكفّي كام يوم', 'Optional: item name and quantity, to see what you buy most and how long it lasts')}</div>
+    <div class="fld"><label>${X('اسم الصنف', 'Item name')}</label><input id="mxb2-i" list="mxitems" maxlength="60" value="${esc(t && t.items && t.items[0] ? t.items[0].n : '')}"><datalist id="mxitems">${[...new Set(ex().tx.flatMap(x => (x.items || []).map(i => i.n)))].slice(0, 80).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+    <div class="mxg2"><div class="fld"><label>${X('الكمية', 'Quantity')}</label><input id="mxb2-q" inputmode="decimal" value="${t && t.items && t.items[0] ? t.items[0].q : ''}"></div><div class="fld"><label>${X('الوحدة', 'Unit')}</label><input id="mxb2-u" list="mxunits" maxlength="20" value="${esc(t && t.items && t.items[0] ? t.items[0].u || '' : '')}"><datalist id="mxunits">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist></div></div></div>` : ''}
+    <div class="big-btns"><button class="btn pri" data-mx="bsave2" data-a="${id || ''}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+    setTimeout(() => { const e = $('#mxb2-a'); if (e) e.focus(); }, 50);
+  }
+  // ---------- alerts + dashboard card ----------
+  function loanRows(l) {
+    if (!(l.inst > 0) || !l.due) return []; const left = loanLeft(l), paid = r2(mn(l.amt) - left), n = Math.ceil(mn(l.amt) / l.inst - 1e-9), rows = []; let cum = 0; if (n > 600) return [];
+    for (let i = 0; i < n; i++) { const amt = i === n - 1 ? r2(mn(l.amt) - l.inst * (n - 1)) : l.inst; cum = r2(cum + amt); rows.push({ d: addMonths(l.due, i), amt, ok: paid >= cum - 0.005 }); } return rows;
+  }
+  function mxAlertItems(k) {
+    const e = ex(), out = [], c = mxCalc(k), b = e.budgets || {};
+    Object.keys(b).forEach(ck => { const sp = c.byCat[ck] || 0, p = sp / b[ck]; const nm = catName(ck); if (p >= 1) out.push({ l: 'bad', t: X(`تجاوزت ميزانية ${nm}: ${fm(sp)} من ${fm(b[ck])}`, `Over the ${nm} budget: ${fm(sp)} of ${fm(b[ck])}`) }); else if (p >= .8) out.push({ l: 'warn', t: X(`قربت من حد ${nm}: ${Math.round(p * 100)}% (${fm(sp)} من ${fm(b[ck])})`, `Close to the ${nm} limit: ${Math.round(p * 100)}% (${fm(sp)} of ${fm(b[ck])})`) }); });
+    if (k === mkey(now()) && mn(e.hhBudget) > 0) { const hs = hhSpent(k), hb = mn(e.hhBudget); if (hs >= hb) out.push({ l: 'bad', t: X(`تجاوزت ميزانية مشتريات البيت: ${fm(hs)} من ${fm(hb)}`, `Over the household shopping budget: ${fm(hs)} of ${fm(hb)}`) }); else if (hs >= hb * .8) out.push({ l: 'warn', t: X(`قربت من ميزانية مشتريات البيت: ${Math.round(hs / hb * 100)}%`, `Close to the household shopping budget: ${Math.round(hs / hb * 100)}%`) }); }
+    if (k === mkey(now())) {
+      e.fixed.forEach(f => { if (f.on === false) return; const dl = C.daysLeft(nextDue(f), now()); if (dl <= 3) out.push({ l: 'warn', t: dl === 0 ? X(`${f.n} بيتجدد النهارده (${fm(f.amt)})`, `${f.n} renews today (${fm(f.amt)})`) : X(`${f.n} بيتجدد بعد ${dl} يوم (${fm(f.amt)})، جهّز المبلغ`, `${f.n} renews in ${dl} days (${fm(f.amt)}), get the money ready`) }); });
+      e.loans.forEach(l => { const nx = loanRows(l).find(r => !r.ok); if (!nx) return; const dl = C.daysLeft(nx.d, now()); if (dl < 0) out.push({ l: 'bad', t: X(`قسط ${l.who} متأخر ${-dl} يوم (${fm(nx.amt)})`, `Installment for ${l.who} is ${-dl} days overdue (${fm(nx.amt)})`) }); else if (dl <= 3) out.push({ l: 'warn', t: X(`قسط ${l.who} ${dl === 0 ? 'النهارده' : 'بعد ' + dl + ' يوم'} (${fm(nx.amt)})`, `Installment for ${l.who} ${dl === 0 ? 'is due today' : 'in ' + dl + ' days'} (${fm(nx.amt)})`) }); });
+    }
+    return out;
+  }
+  const alertHtml = a => a.length ? `<div class="box" style="margin-top:10px">${a.map(x => `<div class="mxal ${x.l}">${x.l === 'bad' ? '🔴' : '🟠'} ${esc(x.t)}</div>`).join('')}</div>` : '';
+  function mxMini() {
+    const e = state.exp; if (!e || !(e.inc || []).length && !(e.tx || []).length && !(e.loans || []).length) return '';
+    const k = mkey(now()), c = mxCalc(k), al = mxAlertItems(k);
+    return `<a class="box mxhero ${c.bal < 0 ? 'neg' : ''}" href="#/money" style="display:block;margin-top:14px"><div class="muted">💰 ${X('الباقي من مرتب الشهر', 'Left from this month\'s salary')}</div><div class="mxbig" style="font-size:24px">${money(c.bal)}</div>${al.slice(0, 2).map(x => `<div class="mxal ${x.l}">${x.l === 'bad' ? '🔴' : '🟠'} ${esc(x.t)}</div>`).join('')}</a>`;
+  }
+  // ---------- demo ----------
+  function mxDemo() {
+    const e = ex(), t = now(), k = mkey(t), pk = mshift(k, -1), D = (m, d) => m + '-' + C.pad(d);
+    e.inc.push({ id: uid(), d: D(k, 1), amt: 12000, kind: 'salary', note: '' }, { id: uid(), d: D(pk, 1), amt: 12000, kind: 'salary', note: '' });
+    e.budgets = { food: 4000, med: 800, tel: 600 };
+    e.tx.push({ id: uid(), d: D(pk, 12), amt: 214, cat: 'food', note: 'Carrefour', items: [{ n: 'لبن', q: 2, p: 32 }, { n: 'رز', q: 2, p: 45 }, { n: 'زيت', q: 1, p: 60 }], src: 'receipt' },
+      { id: uid(), d: D(k, 2), amt: 236, cat: 'food', note: 'Spinneys', items: [{ n: 'لبن', q: 2, p: 36 }, { n: 'رز', q: 2, p: 48 }, { n: 'زيت', q: 1, p: 68 }], src: 'receipt' },
+      { id: uid(), d: D(k, 3), amt: 350, cat: 'med', note: 'صيدلية', src: 'manual' }, { id: uid(), d: D(k, 4), amt: 3300, cat: 'food', note: 'بقالة', src: 'manual' });
+    e.loans.push({ id: uid(), dir: 'taken', who: 'أحمد', amt: 6000, d: D(pk, 5), inst: 1000, due: D(pk, 20), note: 'سلفة', pays: [{ id: uid(), d: D(pk, 20), amt: 1000 }, { id: uid(), d: D(k, 2), amt: 1000 }] });
+    e.fixed.push({ id: uid(), n: 'إنترنت البيت', amt: 350, cat: 'tel', day: Math.min(28, t.getDate() + 2), start: k, on: true });
+    e.lists.push({ id: uid(), title: 'بقالة الأسبوع', cat: 'food', items: [{ id: uid(), n: 'بيض', q: 1, p: 90, ck: false }, { id: uid(), n: 'جبنة', q: 2, p: 55, ck: true }] });
+    e.errands = [{ id: uid(), n: 'دوا الضغط', q: 1, cat: 'med', store: 'ph', who: 'بابا', done: false, d: D(k, 3) }, { id: uid(), n: 'فستان', q: 1, cat: 'cloth', store: 'mall', who: 'مراتي', done: false, d: D(k, 3) }];
+    save(); toast(X('اتضافت بيانات تجريبية', 'Demo data added')); render();
+  }
+  // ---------- events ----------
+  function mxClick(b) {
+    if (extrasClick(b)) return;
+    const a = b.dataset.mx, v = b.dataset.a, e = ex();
+    const cf = m => window.confirm(m);
+    switch (a) {
+      case 'tab': mx.tab = v; render(); break;
+      case 'csv': exportExpensesCSV(); break;
+      case 'sgadd': { const name = window.prompt(X('اسم هدف الادخار', 'Savings goal name')); if (!name || !name.trim()) break; const target = mn(window.prompt(X('المبلغ المستهدف بالجنيه', 'Target amount in EGP'), '1000')); if (!(target > 0)) { toast('اكتب مبلغًا صحيحًا'); break; } e.savingsGoals = Array.isArray(e.savingsGoals) ? e.savingsGoals : []; e.savingsGoals.push({ id: uid(), name: name.trim().slice(0,80), target, saved: 0, created: today() }); save(); render(); break; }
+      case 'sgaddfund': { const g = (e.savingsGoals || []).find(x => x.id === v); if (!g) break; const amt = mn(window.prompt(X('المبلغ المضاف للادخار', 'Amount added to savings'), '')); if (!(amt > 0)) break; g.saved = r2(mn(g.saved) + amt); save(); render(); break; }
+      case 'sgdel': if (cf(X('تحذف هدف الادخار؟', 'Delete savings goal?'))) { addTombstone('savingsGoals', v); e.savingsGoals = (e.savingsGoals || []).filter(x => x.id !== v); save(); render(); } break;
+      case 'iper': mx.ip = +v; render(); break;
+      case 'isort': mx.is = v; render(); break;
+      case 'mon': mx.m = mshift(curM(), +v); render(); break;
+      case 'fcat': mx.fcat = v; render(); break;
+      case 'demo': mxDemo(); break;
+      case 'wipe': if (cf(X('تمسح كل بيانات المصاريف؟ (باقي التطبيق مش هيتأثر)', 'Erase all expenses data? (the rest of the app is untouched)'))) { if (state.exp) ['inc','loans','tx','lists','fixed','errands','errTpl'].forEach(k => (state.exp[k] || []).forEach(x => addTombstone(k, x.id))); delete state.exp; mx.draft = null; save(); render(); } break;
+      case 'incadd': incSheet(v); break;
+      case 'incedit': incSheet('', v); break;
+      case 'incdel': if (cf(X('تحذف؟', 'Delete?'))) { e.inc = e.inc.filter(x => x.id !== v); addTombstone('inc', v); save(); render(); } break;
+      case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, d: $('#mxi-d').value || today(), note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
+      case 'buyadd': buySheet(); break;
+      case 'txedit': { const t = e.tx.find(x => x.id === v); if (!t) break; if (t.items && t.items.length) newDraft({ items: t.items.map(i => Object.assign({}, i)), date: t.d, store: t.note, cat: t.cat }, t.src || 'manual', { editId: t.id }); else buySheet(v); break; }
+      case 'txdel': { const t = e.tx.find(x => x.id === v); if (t && cf(X('تحذف المشتريات دي؟', 'Delete this purchase?'))) { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); save(); render(); } break; }
+      case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: $('#mxb2-d').value || today() }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
+      case 'bsave': budgetSave(); break;
+      case 'budget': budgetSheet(); break;
+      case 'fadd': fixedSheet(); break;
+      case 'fedit': fixedSheet(v); break;
+      case 'fdel': if (cf(X('تحذف المصروف الثابت؟ (المشتريات اللي اتسجلت قبل كده فاضلة)', 'Delete this fixed expense? (past purchases stay)'))) { e.fixed = e.fixed.filter(x => x.id !== v); addTombstone('fixed', v); save(); render(); } break;
+      case 'fsave': fixedSave(v); break;
+      case 'ladd': loanSheet(); break;
+      case 'ledit': loanSheet(v); break;
+      case 'ldel': if (cf(X('تحذف السلفة وكل دفعاتها؟', 'Delete this loan and its payments?'))) { e.loans = e.loans.filter(x => x.id !== v); addTombstone('loans', v); save(); render(); } break;
+      case 'lsave': loanSave(v); break;
+      case 'pay': paySheet(v); break;
+      case 'psave': { const l = e.loans.find(x => x.id === v), amt = mn($('#mxp-a').value); if (!l || !(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } if (amt > loanLeft(l) + 0.005 && !cf(X('المبلغ أكبر من المتبقي. تكمل؟', 'More than the remaining amount. Continue?'))) return; l.pays = l.pays || []; l.pays.push({ id: uid(), d: $('#mxp-d').value || today(), amt }); save(); closeSheet(); render(); break; }
+      case 'pdel': { const [li, pi] = v.split('|'); const l = e.loans.find(x => x.id === li); if (l && cf(X('تحذف الدفعة؟', 'Delete this payment?'))) { l.pays = l.pays.filter(x => x.id !== pi); addTombstone('pays', pi); save(); render(); } break; }
+      case 'lnew': { const t = $('#mxl-title').value.trim(); if (!t) { toast(X('اكتب اسم القائمة', 'Enter a list name')); return; } e.lists.push({ id: uid(), title: t, cat: $('#mxl-cat').value, items: [] }); save(); render(); break; }
+      case 'lpre': { const names = (isEn() ? PRE_EN : PRESET)[v]; e.lists.push({ id: uid(), title: X(v === 'food' ? 'بقالة' : v === 'med' ? 'علاج' : 'باقات وتجديدات', v === 'food' ? 'Groceries' : v === 'med' ? 'Medicine' : 'Plan renewals'), cat: v, items: names.map(n => ({ id: uid(), n, q: 1, p: 0, ck: false })) }); save(); render(); break; }
+      case 'lstdel': if (cf(X('تحذف القائمة؟', 'Delete the list?'))) { e.lists = e.lists.filter(x => x.id !== v); addTombstone('lists', v); save(); render(); } break;
+      case 'liadd': addListItem(v); break;
+      case 'lck': { const [li, ii] = v.split('|'); const it = (e.lists.find(x => x.id === li) || { items: [] }).items.find(x => x.id === ii); if (it) { it.ck = !it.ck; save(); render(); } break; }
+      case 'lidel': { const [li, ii] = v.split('|'); const l = e.lists.find(x => x.id === li); if (l) { l.items = l.items.filter(x => x.id !== ii); addTombstone('listitems', ii); save(); render(); } break; }
+      case 'lbuy': { const l = e.lists.find(x => x.id === v); if (!l) break; const ck = l.items.filter(i => i.ck); const noP = ck.filter(i => !(mn(i.p) > 0)).length; const items = ck.filter(i => mn(i.p) > 0).map(i => ({ n: i.n, q: mn(i.q) > 0 ? mn(i.q) : 1, p: mn(i.p) })); if (!items.length) { toast(X('اكتب سعر الأصناف المعلّمة الأول', 'Enter prices for the checked items first')); return; } e.tx.push({ id: uid(), d: today(), amt: itemsSum(items), cat: l.cat, note: l.title, items, src: 'list' }); l.items = l.items.filter(i => !i.ck || !(mn(i.p) > 0)); mx.m = today().slice(0, 7); save(); toast(X('اتسجلت المشتريات', 'Purchase recorded') + (noP ? X(` (${noP} من غير سعر فضلوا في القائمة)`, ` (${noP} without price stayed on the list)`) : '')); render(); break; }
+      case 'eadd': { const n = $('#mxe-n').value.trim(); if (!n) { toast(X('اكتب الصنف', 'Enter the item')); return; } const o = { n, q: mn($('#mxe-q').value) > 0 ? mn($('#mxe-q').value) : 1, cat: $('#mxe-c').value, store: $('#mxe-s').value, who: $('#mxe-w').value.trim(), prio: $('#mxe-p').value }; const rec = $('#mxe-r').checked; const x = Object.assign({ id: uid(), done: false, d: today() }, o); if (rec) { e.errTpl = e.errTpl || []; const tid = uid(); e.errTpl.push(Object.assign({ id: tid, on: true }, o)); e.tplDone = e.tplDone || []; e.tplDone.push(tid + '|' + mkey(now())); x.tpl = tid; } erq().unshift(x); save(); render(); break; }
+      case 'tpldel': e.errTpl = (e.errTpl || []).filter(t => t.id !== v); addTombstone('errTpl', v); save(); render(); break;
+      case 'hhb': { const cur0 = mn(e.hhBudget) || ''; const r = window.prompt(X('ميزانية مشتريات البيت الشهرية (اكتب 0 للإلغاء)', 'Monthly household shopping budget (0 to remove)'), cur0); if (r !== null) { e.hhBudget = Math.max(0, mn(r)); save(); render(); } break; }
+      case 'ef': { const [k, val] = v.split('|'); mx.ef = Object.assign({}, mx.ef || {}, { [k]: val }); render(); break; }
+      case 'eck': { const x = erq().find(z => z.id === v); if (!x) break; if (x.done) { if (cf(X('تلغي علامة "اتشترى" وتشيل المشتريات المرتبطة؟', 'Un-mark as bought and remove its purchase?'))) { errandUndo(x); save(); render(); } } else errandPaySheet(v); break; }
+      case 'epsave': { const x = erq().find(z => z.id === v); const p = mn($('#mxep-p').value), q = mn($('#mxep-q').value) > 0 ? mn($('#mxep-q').value) : 1; if (!x || !(p > 0)) { toast(X('اكتب السعر', 'Enter the price')); return; } const d = $('#mxep-d').value || today(); x.q = q; x.p = p; x.done = true; x.bd = d; e.tx.filter(t => t.er === x.id).forEach(t => addTombstone('tx', t.id)); e.tx = e.tx.filter(t => t.er !== x.id); e.tx.push({ id: uid(), d, amt: lineTot(x), cat: x.cat, note: stName(x.store) + (x.who ? ' · ' + x.who : ''), items: [{ n: x.n, q, p }], src: 'errand', er: x.id }); mx.m = d.slice(0, 7); save(); closeSheet(); toast(X('اتسجل وخُصم من المرتب', 'Recorded and deducted')); render(); break; }
+      case 'eedit': errandSheet(v); break;
+      case 'edel': { const x = erq().find(z => z.id === v); if (x && cf(X('تحذف الطلب؟ (لو اتشترى، مشترياته هتتشال كمان)', 'Delete the request? (if bought, its purchase is removed too)'))) { if (x.done) errandUndo(x); e.errands = e.errands.filter(z => z.id !== v); addTombstone('errands', v); save(); render(); } break; }
+      case 'eesave': { const x = erq().find(z => z.id === v); const n = $('#mxee-n').value.trim(); if (!x || !n) return; Object.assign(x, { n, q: mn($('#mxee-q').value) > 0 ? mn($('#mxee-q').value) : 1, cat: $('#mxee-c').value, store: $('#mxee-s').value, who: $('#mxee-w').value.trim(), prio: $('#mxee-p').value }); const pe = $('#mxee-p'); if (pe && x.done && mn(pe.value) > 0) x.p = mn(pe.value); if (x.done) { const t = e.tx.find(z => z.er === x.id); if (t) { t.amt = lineTot(x); t.cat = x.cat; t.note = stName(x.store) + (x.who ? ' · ' + x.who : ''); t.items = [{ n: x.n, q: x.q, p: x.p }]; } } save(); closeSheet(); render(); break; }
+      case 'parse': { const r = parseText($('#mx-paste').value); if (!r.items.length) { toast(X('مقدرتش ألاقي أصناف. اكتب سطر لكل صنف: الاسم ثم السعر', 'No items found. One line per item: name then price')); return; } newDraft(r, 'paste'); break; }
+      case 'jimp': { try { const r = parseJsonImport($('#mx-json').value); if (!r.items.length) throw 0; newDraft(r, 'json'); } catch (x) { toast(X('الـ JSON مش مظبوط أو مفيش أصناف بأسعار', 'JSON is invalid or has no priced items')); } break; }
+      case 'dadd': mx.draft.items.push({ n: '', q: 1, p: 0 }); render(); break;
+      case 'drow': mx.draft.items.splice(+v, 1); render(); break;
+      case 'dfix': { const d = mx.draft, diff = r2(d.total - itemsSum(d.items)); d.items.push({ n: X('ضريبة / فروق', 'Tax / difference'), q: 1, p: diff }); render(); break; }
+      case 'dsave': draftSave(); break;
+      case 'dcancel': mx.draft = null; render(); break;
+    }
+  }
+  function addListItem(id) {
+    const l = ex().lists.find(x => x.id === id), n = $('#mxn-' + id).value.trim(); if (!l || !n) return;
+    const q = mn($('#mxq-' + id).value); l.items.push({ id: uid(), n, q: q > 0 ? q : 1, p: mn($('#mxpr-' + id).value), ck: false }); save(); render(); setTimeout(() => { const el = $('#mxn-' + id); if (el) el.focus(); }, 30);
+  }
+  document.addEventListener('click', e => { const b = e.target.closest('[data-mx]'); if (b) { e.preventDefault(); mxClick(b); } });
+  document.addEventListener('input', e => {
+    const el = e.target, k = el.dataset && el.dataset.mxi; if (!k) return; const p = k.split('|');
+    if (k === 'pt') mx.pasteTxt = el.value; else if (k === 'jt') mx.jsonTxt = el.value;
+    else if (k === 'cq') { mx.cq = el.value; debounceSearch('mx-price', () => updateOnly('#mx-price-results', mxCompare())); }
+    else if (k === 'buyq') { mx.buyq = el.value; debounceSearch('mx-buy', () => updateOnly('#buy-results', `<div id="buy-results">${mxBuyResults()}</div>`)); }
+    else if (mx.draft) { const d = mx.draft; if (k === 'dd') d.d = el.value; else if (k === 'ds') d.store = el.value; else if (k === 'dc') d.cat = el.value; else if (p[0] === 'dn') d.items[+p[1]].n = el.value; else if (p[0] === 'dq') d.items[+p[1]].q = el.value; else if (p[0] === 'dp') d.items[+p[1]].p = el.value; updDraft(); }
+  });
+  document.addEventListener('change', e => {
+    const el = e.target; if (el.id === 'mx-file') { const f = el.files[0]; if (f) runOcr(f); return; }
+    const k = el.dataset && el.dataset.mxi; if (k && k.startsWith('li|')) { const [, li, ii, f] = k.split('|'); const it = (ex().lists.find(x => x.id === li) || { items: [] }).items.find(x => x.id === ii); if (it) { it[f] = mn(el.value); save(); render(); } }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return; const el = e.target;
+    if (el.dataset && el.dataset.mxe) { e.preventDefault(); if (el.dataset.mxe === 'errand') mxClick({ dataset: { mx: 'eadd' } }); else addListItem(el.dataset.mxe); }
+    if (el.id === 'mxl-title') mxClick({ dataset: { mx: 'lnew' } });
+  });
+  /*ENDMONEY*/
+  /*EXTRAS*/
+  // ---------- monthly report ----------
+  const rp = { m: null };
+  const rpK = () => rp.m || (rp.m = mkey(now()));
+  function reportData(k) {
+    const inM = d => d && String(d).slice(0, 7) === k; const e = state.exp ? ex() : null;
+    const fin = state.items.filter(i => ['book', 'movie', 'cert', 'playlist'].includes(i.type) && isFin(i) && inM(i.doneDate));
+    const started = state.items.filter(i => ['book', 'cert', 'playlist'].includes(i.type) && inM(i.sdate) && !isFin(i));
+    const going = state.items.filter(i => ['book', 'cert', 'playlist'].includes(i.type) && !isFin(i) && C.progress(i) > 0 && C.progress(i) < 1);
+    const lg = state.log.filter(l => inM(l.d)); const ticks = lg.filter(l => l.k !== 'p' && l.k !== 'b'); const focus = lg.filter(l => l.k === 'p' && l.kind !== 'break').reduce((s, l) => s + (+l.m || 0), 0);
+    const days = new Set(lg.map(l => l.d)).size;
+    const c = mxCalc(k); const tx = (e ? e.tx : []).filter(t => inM(t.d)).sort((a, b) => mn(b.amt) - mn(a.amt));
+    const cats = Object.entries(c.byCat).sort((a, b) => b[1] - a[1]);
+    return { k, fin, started, going, ticks: ticks.length, focus, days, c, cats, top: tx.slice(0, 3), ntx: tx.length, bd: (e && e.budgets) || {}, errBought: e ? erq().filter(x => x.done && inM(x.bd)).length : 0, errOpen: e ? erq().filter(x => !x.done).length : 0, loansLeft: e ? r2(e.loans.filter(l => l.dir === 'taken').reduce((s, l) => s + Math.max(0, loanLeft(l)), 0)) : 0 };
+  }
+  const tn = it => T[it.type].icon + ' ' + it.title;
+  function reportText(k) {
+    const r = reportData(k), L2 = [];
+    L2.push(X('تقرير شهر ', 'Report for ') + mlabel(k)); L2.push('');
+    L2.push(X('📚 التعلّم', '📚 Learning'));
+    L2.push(X('خلصت: ', 'Finished: ') + (r.fin.length ? r.fin.map(tn).join('، ') : X('لا شيء', 'none')));
+    if (r.started.length) L2.push(X('بدأت: ', 'Started: ') + r.started.map(tn).join('، '));
+    L2.push(X(`قيد التقدم: ${r.going.length}`, `In progress: ${r.going.length}`));
+    L2.push(X(`مهام وعادات اتعملت: ${r.ticks} · أيام نشاط: ${r.days}${r.focus ? ' · تركيز ' + r.focus + ' دقيقة' : ''}`, `Tasks and habits done: ${r.ticks} · active days: ${r.days}${r.focus ? ' · focus ' + r.focus + ' min' : ''}`)); L2.push('');
+    L2.push(X('💰 المصاريف', '💰 Spending'));
+    L2.push(X(`الدخل: ${fm(r.c.sal + r.c.oth)} · اتصرف: ${fm(r.c.spent)} · الباقي: ${fm(r.c.bal)} ${cur()}`, `Income: ${fm(r.c.sal + r.c.oth)} · Spent: ${fm(r.c.spent)} · Left: ${fm(r.c.bal)} ${cur()}`));
+    r.cats.forEach(([ck, v]) => L2.push(`- ${catName(ck)}: ${fm(v)}${r.bd[ck] ? ' / ' + fm(r.bd[ck]) : ''}`));
+    if (r.top.length) L2.push(X('أكبر مشتريات: ', 'Biggest purchases: ') + r.top.map(t => `${fm(t.amt)} (${t.note || catName(t.cat)})`).join('، '));
+    L2.push(X(`طلبات الأسرة: اتشترى ${r.errBought} · لسه ${r.errOpen}`, `Family errands: bought ${r.errBought} · open ${r.errOpen}`));
+    if (r.loansLeft) L2.push(X('سلف عليّا متبقية: ', 'Loans I still owe: ') + fm(r.loansLeft));
+    return L2.join('\n');
+  }
+  function reportPage() {
+    const k = rpK(), r = reportData(k); const inc = r.c.sal + r.c.oth;
+    const li = a => a.length ? a.map(i => `<a class="row" href="#/item/${i.id}"><div class="t"><b>${esc(tn(i))}</b></div></a>`).join('') : `<p class="muted">${X('لا شيء', 'None')}</p>`;
+    return `<h1>📈 ${X('التقرير الشهري', 'Monthly report')}</h1><div class="mxmon"><button class="ib2" data-mx="rmon" data-a="-1" aria-label="${X('الشهر اللي قبله', 'Previous month')}">${isEn() ? '◀' : '▶'}</button><b>${esc(mlabel(k))}</b><button class="ib2" data-mx="rmon" data-a="1" aria-label="${X('الشهر اللي بعده', 'Next month')}">${isEn() ? '▶' : '◀'}</button></div>
+    <h2>📚 ${X('التعلّم والإنجاز', 'Learning and progress')}</h2><div class="box mxgrid"><div><span class="muted">${X('خلّصت', 'Finished')}</span><b>${r.fin.length}</b></div><div><span class="muted">${X('بدأت', 'Started')}</span><b>${r.started.length}</b></div><div><span class="muted">${X('مهام وعادات اتعملت', 'Tasks/habits done')}</span><b>${r.ticks}</b></div><div><span class="muted">${X('أيام نشاط', 'Active days')}</span><b>${r.days}</b></div>${r.focus ? `<div><span class="muted">${X('دقايق تركيز', 'Focus minutes')}</span><b>${r.focus}</b></div>` : ''}<div><span class="muted">${X('قيد التقدم الآن', 'In progress now')}</span><b>${r.going.length}</b></div></div>
+    <h3>${X('اللي خلصته الشهر ده', 'Finished this month')}</h3><div class="box">${li(r.fin)}</div>${r.started.length ? `<h3>${X('اللي بدأته', 'Started')}</h3><div class="box">${li(r.started)}</div>` : ''}
+    <h2>💰 ${X('المصاريف', 'Spending')}</h2><div class="box mxgrid"><div><span class="muted">${X('الدخل', 'Income')}</span><b>${money(inc)}</b></div><div><span class="muted">${X('اتصرف', 'Spent')}</span><b>${money(r.c.spent)}</b></div><div><span class="muted">${X('الباقي', 'Left')}</span><b>${money(r.c.bal)}</b></div><div><span class="muted">${X('سلف عليّا', 'Loans I owe')}</span><b>${money(r.loansLeft)}</b></div></div>
+    ${r.cats.length ? `<div class="box" style="margin-top:8px">${r.cats.map(([ck, v]) => `<div class="mxcat"><span>${catIcon(ck)} ${esc(catName(ck))}</span><span><bdi>${fm(v)}</bdi>${r.bd[ck] ? ' / <bdi>' + fm(r.bd[ck]) + '</bdi>' : ''}</span><div class="bar"><i style="width:${Math.min(100, Math.round(v / (r.bd[ck] || r.cats[0][1]) * 100))}%"></i></div></div>`).join('')}</div>` : `<p class="muted">${X('مفيش مشتريات الشهر ده.', 'No purchases this month.')}</p>`}
+    ${r.top.length ? `<h3>${X('أكبر المشتريات', 'Biggest purchases')}</h3><div class="box">${r.top.map(txRow).join('')}</div>` : ''}
+    <p class="muted">${X(`طلبات الأسرة: اتشترى ${r.errBought} · لسه ${r.errOpen}`, `Family errands: bought ${r.errBought} · open ${r.errOpen}`)}</p>
+    <div class="big-btns noprint"><button class="btn pri" data-mx="rcopy">📋 ${X('نسخ التقرير كنص', 'Copy report as text')}</button><button class="btn" data-mx="rprint">🖨 ${X('طباعة / PDF', 'Print / PDF')}</button></div>`;
+  }
+  // ---------- global search extension ----------
+  function mxSearch(q) {
+    if (!state.exp) return ''; const e = ex(), n = normN(q), out = [];
+    e.tx.forEach(t => { if (normN((t.note || '') + ' ' + catName(t.cat) + ' ' + (t.items || []).map(i => i.n).join(' ')).includes(n)) out.push(['buy', t.d.slice(0, 7), `🧾 ${fm(t.amt)} ${cur()} · ${esc(t.note || catName(t.cat))}`, mdf(t.d) + (t.items ? ' · ' + t.items.map(i => esc(i.n)).join('، ') : '')]); });
+    erq().forEach(x => { if (normN(x.n + ' ' + (x.who || '')).includes(n)) out.push(['lists', '', `🧺 ${esc(x.n)}${x.who ? ' · 👤 ' + esc(x.who) : ''}`, x.done ? X('اتشترى', 'Bought') : X('لسه', 'Open')]); });
+    e.lists.forEach(l => l.items.forEach(i => { if (normN(i.n).includes(n)) out.push(['lists', '', `🛒 ${esc(i.n)}`, esc(l.title)]); }));
+    e.loans.forEach(l => { if (normN(l.who + ' ' + (l.note || '')).includes(n)) out.push(['loans', '', `🤝 ${esc(l.who)}`, money(loanLeft(l))]); });
+    return out.slice(0, 8).map(o => `<a class="row" href="#/money" data-mx="goto" data-a="${o[0]}|${o[1]}"><div class="t"><b>${o[2]}</b><span class="muted">${o[3]}</span></div></a>`).join('');
+  }
+  // ---------- lock ----------
+  const PINK = 'mutabeti_pin';
+  // Legacy verifier only: existing f-prefixed PINs are upgraded after a successful unlock.
+  const legacyHash0 = s => { let h = 2166136261 >>> 0; for (let i = 0; i < 4000; i++) for (let j = 0; j < s.length; j++) { h ^= s.charCodeAt(j) + i; h = Math.imul(h, 16777619) >>> 0; } return 'f' + h.toString(16); };
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+  async function hashPin(pin, salt) {
+    if (!window.crypto || !crypto.subtle || !window.TextEncoder) throw new Error('secure-crypto-unavailable');
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: new TextEncoder().encode(String(salt)), iterations: 310000, hash: 'SHA-256' }, key, 256);
+    return 'p' + hex(bits);
+  }
+  async function verifyPin(pin, rec) {
+    if (rec && typeof rec.h === 'string' && rec.h.startsWith('p')) return { ok: (await hashPin(pin, rec.salt)) === rec.h, legacy: false };
+    const legacy = rec && typeof rec.h === 'string' ? (rec.h.startsWith('s') ? 's' + hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rec.salt + ':' + pin))) : legacyHash0(rec.salt + ':' + pin)) : '';
+    return { ok: legacy === rec.h, legacy: true };
+  }
+  async function migratePin(rec, pin) { const salt = hex(crypto.getRandomValues(new Uint8Array(16))); const h = await hashPin(pin, salt); localStorage.setItem(PINK, JSON.stringify({ salt, h })); }
+  const pinRec = () => { try { return JSON.parse(localStorage.getItem(PINK) || 'null'); } catch (e) { return null; } };
+  let lockedAt = 0, fails = (() => { try { return Math.min(4, Math.max(0, parseInt(localStorage.getItem(PINK + '_f'), 10) || 0)); } catch (e) { return 0; } })(); let blockUntil = (() => { try { return +localStorage.getItem(PINK + '_bu') || 0; } catch (e) { return 0; } })();
+  function showLock() {
+    if (document.getElementById('lock')) return; document.body.classList.add('locked');
+    const d = document.createElement('div'); d.id = 'lock'; d.innerHTML = `<div class="lockbox"><div style="font-size:42px">🔒</div><h2>${X('التطبيق مقفول', 'App locked')}</h2><input id="lockin" type="password" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="${X('اكتب الرقم السري', 'Enter your PIN')}"><div id="lockmsg" class="muted" style="min-height:20px"></div><button class="btn pri" id="lockgo">${X('فتح', 'Unlock')}</button><p><button class="btn sm" id="lockforgot">${X('نسيت الرقم؟', 'Forgot PIN?')}</button></p></div>`;
+    document.body.appendChild(d); const inp = d.querySelector('#lockin'); setTimeout(() => inp.focus(), 50);
+    const go = async () => { const m = d.querySelector('#lockmsg'); if (Date.now() < blockUntil) { m.textContent = X('استنى شوية وحاول تاني', 'Wait a moment and retry'); return; } const r = pinRec(); if (!r) { d.remove(); document.body.classList.remove('locked'); return; } let verified = false; try { const v = await verifyPin(inp.value, r); verified = v.ok; if (verified && v.legacy) await migratePin(r, inp.value); } catch (err) { m.textContent = X('القفل الآمن غير متاح في هذا المتصفح. افتح التطبيق عبر HTTPS أو متصفح حديث.', 'Secure PIN support is unavailable. Open the app over HTTPS in a modern browser.'); return; } if (verified) { fails = 0; try { localStorage.removeItem(PINK + '_f'); } catch (e) { } d.remove(); document.body.classList.remove('locked'); pinTouch(); pinScheduleLock(); } else { fails++; try { localStorage.setItem(PINK + '_f', String(fails)); } catch (e) { } inp.value = ''; m.textContent = X('الرقم غلط', 'Wrong PIN'); if (fails >= 5) { blockUntil = Date.now() + 30000; try { localStorage.setItem(PINK + '_bu', String(blockUntil)); localStorage.removeItem(PINK + '_f'); } catch (e) { } fails = 0; m.textContent = X('محاولات كتير، استنى ٣٠ ثانية', 'Too many tries, wait 30 seconds'); } } };
+    d.querySelector('#lockgo').onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+    d.querySelector('#lockforgot').onclick = () => { if (window.confirm(X('لو نسيت الرقم الحل الوحيد إنك تمسح كل بيانات التطبيق من الجهاز ده (وتستورد نسخة احتياطية بعدها). تمسح؟', 'If you forgot the PIN the only way in is to erase all app data on this device (then import a backup). Erase?'))) { try { localStorage.removeItem(PINK); localStorage.removeItem(KEY); localStorage.removeItem(KEY + '_sbmeta'); } catch (e) { } location.reload(); } };
+  }
+  function lockSettingsBox() {
+    const has = !!pinRec();
+    return `<h2>🔒 ${X('قفل التطبيق', 'App lock')}</h2><div class="box"><p class="muted">${X('رقم سري بيتطلب عند فتح التطبيق وبعد ما تغيب عنه ٥ دقايق أو أكتر. ده قفل شاشة بس: البيانات نفسها مش متشفّرة، ومحدش يقدر يفتح التطبيق من غير الرقم، لكن اللي معاه جهازك ومعاه خبرة ممكن يوصلها من المتصفح. لو نسيت الرقم لازم تمسح البيانات.', 'A PIN is required when the app opens and after you have been away for 5 minutes or more. This is a screen lock only: the data is not encrypted. If you forget the PIN you must erase the data.')}</p>
+    <div class="fld"><label>${has ? X('رقم جديد (٤ إلى ١٢ رقم)', 'New PIN (4 to 12 digits)') : X('الرقم السري (٤ إلى ١٢ رقم)', 'PIN (4 to 12 digits)')}</label><input id="pin1" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>
+    <div class="fld"><label>${X('أكّد الرقم', 'Confirm PIN')}</label><input id="pin2" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>
+    ${has ? `<div class="fld"><label>${X('الرقم الحالي', 'Current PIN')}</label><input id="pin0" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></div>` : ''}
+    <div class="big-btns"><button class="btn pri" data-mx="pinset">${has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock')}</button>${has ? `<button class="btn bad" data-mx="pinoff">${X('إلغاء القفل', 'Turn off lock')}</button>` : ''}</div></div>`;
+  }
+  async function pinSet() {
+    const r = pinRec(), p1 = $('#pin1').value, p2 = $('#pin2').value;
+    if (r) { let v; try { v = await verifyPin(($('#pin0') || {}).value || '', r); } catch (e) { toast(X('التشفير الآمن غير متاح في هذا المتصفح', 'Secure crypto is unavailable in this browser')); return; } if (!v.ok) { toast(X('الرقم الحالي غلط', 'Current PIN is wrong')); return; } }
+    if (!/^\d{4,12}$/.test(p1)) { toast(X('الرقم لازم يكون ٤ لـ ١٢ رقم', 'PIN must be 4 to 12 digits')); return; } if (p1 !== p2) { toast(X('الرقمين مش متطابقين', 'PINs do not match')); return; }
+    let salt, h; try { salt = hex(crypto.getRandomValues(new Uint8Array(16))); h = await hashPin(p1, salt); } catch (e) { toast(X('القفل الآمن يحتاج متصفح حديث واتصال HTTPS', 'Secure PIN requires a modern browser and HTTPS')); return; } localStorage.setItem(PINK, JSON.stringify({ salt, h })); toast(X('اتفعّل القفل', 'Lock is on')); pinTouch(); render(); pinScheduleLock();
+  }
+  async function pinOff() { const r = pinRec(); if (!r) return; let v; try { v = await verifyPin(($('#pin0') || {}).value || '', r); } catch (e) { toast(X('التشفير الآمن غير متاح في هذا المتصفح', 'Secure crypto is unavailable in this browser')); return; } if (!v.ok) { toast(X('اكتب الرقم الحالي صح', 'Enter the current PIN')); return; } localStorage.removeItem(PINK); toast(X('اتلغى القفل', 'Lock is off')); render(); }
+  const PTS = PINK + '_ts', AWAY = 300000;
+  const pinTouch = () => { if (document.getElementById('lock')) return; try { localStorage.setItem(PTS, String(Date.now())); } catch (e) { } };
+  const pinAway = () => { try { const t = +localStorage.getItem(PTS) || 0; return !t || Date.now() - t >= AWAY; } catch (e) { return true; } };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { lockedAt = Date.now(); pinTouch(); clearTimeout(pinIdleTimer); } else if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); } });
+  window.addEventListener('pagehide', () => { pinTouch(); clearTimeout(pinIdleTimer); });
+  let pinIdleTimer = null;
+  function pinScheduleLock() { clearTimeout(pinIdleTimer); if (!pinRec() || document.hidden || document.getElementById('lock')) return; pinIdleTimer = setTimeout(() => { if (pinRec() && !document.hidden) showLock(); }, AWAY); }
+  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { if (pinRec()) { pinTouch(); pinScheduleLock(); } }, { passive: true }));
+  // ---------- install / offline ----------
+  const SWSRC = `const C='mutabeti-v8';self.addEventListener('install',e=>{self.skipWaiting();});self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).then(r=>{if(r&&r.ok&&new URL(e.request.url).origin===location.origin){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c));}return r;}).catch(()=>caches.match(e.request,{ignoreSearch:true}).then(m=>m||caches.match(self.registration.scope,{ignoreSearch:true}))));});`;
+  const pw = { prompt: null, sw: 'none' };
+  function iconUrl(f) { return new URL(f, location.href).href; }
+  const ACCENTS = ['green', 'blue', 'purple', 'orange', 'rose', 'teal'];
+  function applyAccent(v, save) { if (!ACCENTS.includes(v)) v = 'green'; if (v === 'green') document.documentElement.removeAttribute('data-accent'); else document.documentElement.setAttribute('data-accent', v); if (save) { try { localStorage.setItem(KEY + '_accent', v); } catch (e) { } } syncThemeColor(); }
+  function syncThemeColor() { try { const r = document.documentElement; let c = getComputedStyle(r).getPropertyValue('--bg').trim(); if (!c) { const t = r.getAttribute('data-theme'); c = (t === 'dark' || (t !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) ? '#111b18' : '#fbfcfa'; } document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove()); const m = document.createElement('meta'); m.name = 'theme-color'; m.content = c; document.head.appendChild(m); } catch (e) { } }
+  function pwaInit() {
+    const web = /^https?:$/.test(location.protocol);
+    
+    
+    if (!web) return;
+    try { const u = location.href.split('#')[0]; const man = { name: 'سبيلي', short_name: 'سبيلي', start_url: u, scope: u.replace(/[^/]*$/, ''), display: 'standalone', dir: 'rtl', lang: 'ar', background_color: '#111b18', theme_color: '#000000', icons: [{ src: iconUrl('icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: iconUrl('icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: iconUrl('icon-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }; const addMan = href => { const l = document.createElement('link'); l.rel = 'manifest'; l.href = href; document.head.appendChild(l); }; fetch('manifest.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(() => addMan('manifest.json')).catch(() => { try { addMan(URL.createObjectURL(new Blob([JSON.stringify(man)], { type: 'application/manifest+json' }))); } catch (e) { } }); } catch (e) { }
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pw.prompt = e; if (location.hash === '#/settings') render(); });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { pw.sw = 'reg'; return navigator.serviceWorker.ready; }).then(() => { pw.sw = 'ready'; ['', 'styles.css', 'js/core.js', 'js/i18n-en.js', 'js/app.js'].forEach(f => fetch(f ? new URL(f, location.href.split('#')[0]).href : location.href.split('#')[0], { cache: 'reload' }).catch(() => { })); if (location.hash === '#/settings') render(); }).catch(() => { pw.sw = 'fail'; });
+  }
+  function installBox() {
+    const web = /^https?:$/.test(location.protocol);
+    const st = !web ? X('مفتوح كملف على الجهاز (file://): التثبيت وخدمة العمل بدون نت مش متاحين بالشكل ده.', 'Opened as a local file (file://): install and the offline service are not available this way.') : pw.sw === 'ready' ? X('✓ جاهز للعمل بدون نت وللتثبيت.', '✓ Ready for offline use and install.') : pw.sw === 'fail' ? X('ملف sw.js مش موجود جنب الصفحة على السيرفر، فالتخزين للعمل بدون نت مش شغال. ارفعه جنبها.', 'sw.js was not found next to this page on the server, so offline caching is off. Upload it next to the page.') : X('بيتجهّز…', 'Setting up…');
+    return `<h2>📲 ${X('التثبيت والعمل بدون نت', 'Install and offline')}</h2><div class="box"><p class="muted">${X('الملف نفسه شغال بدون نت لأنه ملف واحد والبيانات على جهازك. الاستثناءات: قراءة الفاتورة بالكاميرا وأغلفة الكتب من النت بتحتاج اتصال. التثبيت كأيقونة على الشاشة الرئيسية بيحتاج إن الصفحة تكون مرفوعة على رابط https مع ملف sw.js جنبها، ومينفعش من ملف محلي.', 'The file itself works offline because it is one file and the data lives on your device. Exceptions: camera receipt reading and book covers need internet. Installing as a home-screen icon needs the page to be hosted at an https link with sw.js next to it, it cannot work from a local file.')}</p><p class="muted">${st}</p>
+    <div class="big-btns">${pw.prompt ? `<button class="btn pri" data-mx="pwainstall">📲 ${X('ثبّت التطبيق', 'Install app')}</button>` : ''}<button class="btn" data-mx="swdl">⬇️ ${X('نزّل ملف sw.js', 'Download sw.js')}</button></div></div>`;
+  }
+  function dlText(name, txt, type) { const a = document.createElement('a'), url = URL.createObjectURL(new Blob([txt], { type: type || 'text/plain' })); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); }
+  function extrasClick(b) {
+    const a = b.dataset.mx, v = b.dataset.a;
+    switch (a) {
+      case 'goto': { const [t, m] = v.split('|'); mx.tab = t; if (m) mx.m = m; if (location.hash === '#/money') render(); else location.hash = '#/money'; return true; }
+      case 'rmon': rp.m = mshift(rpK(), +v); render(); return true;
+      case 'rcopy': { const t = reportText(rpK()); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => toast(X('اتنسخ التقرير', 'Report copied')), () => fb(t)); else fb(t); return true; }
+      case 'rprint': window.print(); return true;
+      case 'pinset': pinSet(); return true;
+      case 'pinoff': pinOff(); return true;
+      case 'swdl': dlText('sw.js', SWSRC, 'text/javascript'); return true;
+      case 'pwainstall': if (pw.prompt) { pw.prompt.prompt(); pw.prompt = null; } return true;
+    }
+    return false;
+    function fb(t) { sheet(`<h3>${X('انسخ التقرير', 'Copy the report')}</h3><textarea id="rptxt" rows="12" style="width:100%">${esc(t)}</textarea><div class="big-btns"><button class="btn" data-act="closesheet">${X('تم', 'Done')}</button></div>`); const el = $('#rptxt'); if (el) { el.focus(); el.select(); } }
+  }
+  /*ENDEXTRAS*/
+
+  const RUNRE = /[\u0600-\u06FF]+(?:[ ،]+[\u0600-\u06FF]+)*/g;
+  const HASAR = /[\u0600-\u06FF]/;
+  let USET = new Set();
+  const PAT = [[/متأخر عن الخطة (\d+) يوم/g, 'Behind plan by $1 days'], [/الشهادة بتنتهي بعد (\d+) يوم، جدّدها/g, 'Certificate expires in $1 days, renew it'], [/الربع (\d)/g, 'Quarter $1'], [/اللغة \/ Language/g, 'Language'], [/خطة \/ حدث جديد/g, 'New plan / event'], [/خطة \/ حدث/g, 'Plan / Event'], [/باقي (\d+) يوم/g, '$1 days left'], [/باقي (\d+) فيديو/g, '$1 videos left'], [/باقي (\d+) صفحة/g, '$1 pages left'], [/محتاج ([\d.]+) موضوع في اليوم/g, 'Need $1 topics per day']];
+  const trs = str => { let r = str; PAT.forEach(([a, b]) => { r = r.replace(a, b); }); return r.replace(RUNRE, m => (USET.has(m) ? m : (EN[m] || m))); };
+  const isEn = () => state.settings.lang === 'en';
+  function buildUSET() {
+    const set = new Set(); const add = v => { if (typeof v === 'string' && HASAR.test(v)) (v.match(RUNRE) || []).forEach(m => set.add(m)); };
+    const each = (a, f) => { if (Array.isArray(a)) a.forEach(x => f(x)); };
+    state.items.forEach(it => { ['title', 'author', 'channel', 'instr', 'place', 'code', 'provider', 'center'].forEach(k => add(it[k])); each(it.quotes, x => add(x && x.t)); });
+        state.items.forEach(it => { add(it.notes); each(it.todos, x => add(x && x.t)); each(it.subtasks, x => add(x && x.t)); each(it.linkedNotes, x => add(x && x.text)); });
+    each(state.settings.inbox, x => add(x && (x.text || x.t))); const wr = state.settings.weeklyReviews; if (wr && typeof wr === 'object') Object.keys(wr).forEach(k => { const r = wr[k]; if (r && typeof r === 'object') { add(r.good); add(r.hard); add(r.next); } });
+    add(state.settings.name); each(state.settings.goals, g => add(g && g.title));
+    const e = state.exp;
+    if (e && typeof e === 'object') {
+      each(e.inc, i => add(i && i.note)); each(e.tx, t => { if (!t) return; add(t.note); each(t.items, i => add(i && i.n)); });
+      each(e.loans, l => { if (!l) return; add(l.who); add(l.note); }); each(e.lists, l => { if (!l) return; add(l.title); each(l.items, i => add(i && i.n)); });
+      each(e.fixed, f => add(f && f.n)); each(e.errands, x => { if (!x) return; add(x.n); add(x.who); }); each(e.errTpl, x => { if (!x) return; add(x.n); add(x.who); }); each(e.cats, add);
+    }
+    return set;
+  }
+  const L = str => isEn() ? trs(str) : str;
+  const TRATTR = ['placeholder', 'aria-label', 'title', 'alt'];
+  function trNode(n) {
+    if (n.nodeType === 3) { if (HASAR.test(n.data)) { if (n.__o === undefined || !HASAR.test(n.__o)) n.__o = n.data; else if (trs(n.__o) !== n.data) n.__o = n.data; const v = trs(n.__o); if (v !== n.data) n.data = v; } return; }
+    if (n.nodeType !== 1) return;
+    if (/^(SCRIPT|STYLE|TEXTAREA)$/.test(n.tagName)) { TRATTR.forEach(a => { const v = n.getAttribute && n.getAttribute(a); if (v && HASAR.test(v)) { n.__oa = n.__oa || {}; n.__oa[a] = v; n.setAttribute(a, trs(v)); } }); return; }
+    TRATTR.forEach(a => { const v = n.getAttribute(a); if (v && HASAR.test(v)) { n.__oa = n.__oa || {}; n.__oa[a] = v; n.setAttribute(a, trs(v)); } });
+    n.childNodes.forEach(trNode);
+  }
+  function revertNode(n) {
+    if (n.nodeType === 3) { if (n.__o !== undefined) { n.data = n.__o; n.__o = undefined; } return; }
+    if (n.nodeType !== 1) return;
+    if (n.__oa) { for (const a in n.__oa) n.setAttribute(a, n.__oa[a]); n.__oa = null; }
+    n.childNodes.forEach(revertNode);
+  }
+  let obs = null;
+  function startObs() {
+    if (obs) return;
+    obs = new MutationObserver(ms => { ms.forEach(m => { if (m.type === 'characterData') trNode(m.target); else m.addedNodes.forEach(trNode); }); });
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+  function setLang(l, init) {
+    state.settings.lang = l === 'en' ? 'en' : 'ar'; if (!init) save();
+    document.documentElement.lang = state.settings.lang; document.documentElement.dir = l === 'en' ? 'ltr' : 'rtl';
+    if (l === 'en') { USET = buildUSET(); trNode(document.body); startObs(); document.title = 'My Tracker'; }
+    else { if (obs) { obs.disconnect(); obs = null; } revertNode(document.body); document.title = 'سبيلي'; }
+    if (!init) render();
+  }
+  function markBackup() { state.settings.lastBackup = Date.now(); save(); setTimeout(render, 50); }
+  function backupSheet() {
+    sheet(`<h3>💾 النسخة الاحتياطية</h3><p class="muted">البيانات محفوظة على جهازك فقط. اعمل نسخة احتياطية من وقت للتاني.</p><div class="big-btns"><button class="btn pri" data-act="export">تصدير ملف</button><label class="btn" style="cursor:pointer">استيراد ملف<input type="file" id="bkifile" accept=".json,.txt,application/json,text/plain" hidden></label></div>`);
+    const bi = $('#bkifile'); if (bi) bi.onchange = (e) => { onImportFile(e); closeSheet(); };
+  }
+  function confirmDel(title, onYes) {
+    sheet(`<h3>🗑 حذف</h3><p>متأكد إنك عايز تحذف العنصر ده؟</p>${title ? `<p><b>${esc(title)}</b></p>` : ''}<div class="big-btns"><button class="btn bad" id="cdel-y">حذف</button><button class="btn" id="cdel-n">إلغاء</button></div>`);
+    $('#cdel-y').onclick = () => { closeSheet(); onYes(); };
+    $('#cdel-n').onclick = () => closeSheet();
+  }
+  function bkBanner() {
+    const st = state.settings; if (!state.items.length || (st.bkSnooze && st.bkSnooze > Date.now())) return '';
+    const age = st.lastBackup ? (Date.now() - st.lastBackup) / 864e5 : null;
+    if (age != null && age < 7) return '';
+    return `<div class="bk" id="bkbar"><span style="font-size:22px">💾</span><b>${age == null ? 'لسه معملتش نسخة احتياطية، اعملها دلوقتي عشان بياناتك ما تضيعش' : 'عدّى أكتر من أسبوع على آخر نسخة احتياطية'}</b><button class="btn pri sm" data-act="export">تصدير نسخة احتياطية</button><button class="btn sm" data-act="snooze">فكّرني بكرة</button></div>`;
+  }
+  function editSheet(id) {
+    const it = find(id); if (!it) return;
+    const fq = it.type === 'habit' ? HFREQ : FREQ;
+    sheet(`<h3>✏️ تعديل</h3><div class="fld"><label>العنوان</label><input id="e-title" value="${esc(it.title)}" maxlength="200"></div>
+    <div class="fld"><label>التكرار</label><select id="e-freq">${fq.map(([f, l]) => `<option value="${f}" ${it.freq === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="fld"><label>التصنيف</label><input id="e-cat" value="${esc(it.cat || '')}" maxlength="60"></div>
+    ${it.type === 'task' ? `<div class="fld"><label>الأهمية</label><select id="e-prio">${PRIO.map(([f, l]) => `<option value="${f}" ${prioOf(it) === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div class="fld"><label>الموعد</label><input type="date" id="e-due" value="${esc(it.due || '')}"></div><div class="fld"><label>وقت البداية</label><input type="time" id="e-start" value="${esc(it.startTime || '')}"></div><div class="fld"><label>المدة بالدقائق</label><input type="number" min="1" max="1440" id="e-duration" value="${esc(it.durationMin || '')}"></div>` : ''}
+    ${['book','playlist','cert'].includes(it.type) ? `<div class="fld"><label>${X('وقت متوقع أسبوعيًا بالدقائق (اختياري)','Weekly estimated time in minutes (optional)')}</label><input type="number" min="1" max="1000000" id="e-weekestimate" value="${esc(it.weeklyEstimateMin || '')}"></div>` : ''}
+    <div class="big-btns"><button class="btn pri" data-act="rsave" data-id="${id}">حفظ</button><button class="btn" data-act="closesheet">إلغاء</button><a class="btn" href="#/item/${id}" data-act="closesheet">تفاصيل</a></div>`);
+    setTimeout(() => { const e = $('#e-title'); if (e) e.focus(); }, 50);
+  }
+  function saveEdit(id) {
+    const it = find(id); if (!it) return; const t = $('#e-title').value.trim();
+    if (!t) { toast('العنوان مينفعش يبقى فاضي'); return; }
+    it.title = t; it.freq = $('#e-freq').value; it.cat = $('#e-cat').value.trim();
+    if (it.type === 'task') { it.prio = $('#e-prio').value; const dv = $('#e-due').value; if (it.freq === 'once') { if (dv) it.due = dv; else delete it.due; } else delete it.due; const st = $('#e-start').value, du = C.num($('#e-duration').value); if (st && /^([01]\d|2[0-3]):[0-5]\d$/.test(st)) { it.startTime = st; removeTombstone('taskField_startTime', id); } else { delete it.startTime; addTombstone('taskField_startTime', id); } if (du >= 1 && du <= 1440) { it.durationMin = du; removeTombstone('taskField_durationMin', id); } else { delete it.durationMin; addTombstone('taskField_durationMin', id); } }
+    if (['book','playlist','cert'].includes(it.type)) { const we = C.num($('#e-weekestimate').value), had = it.weeklyEstimateMin != null; if (we >= 1 && we <= 1000000) { it.weeklyEstimateMin = we; removeTombstone('itemField_weeklyEstimateMin', id); } else { delete it.weeklyEstimateMin; if (had) addTombstone('itemField_weeklyEstimateMin', id); } }
+    save(); closeSheet(); toast('تم التعديل'); render();
+  }
+  const TPLS = [
+    { ic: '🎓', n: 'تحضير شهادة', d: 'شهادة بمواضيع ومهمة مذاكرة أسبوعية بمهام فرعية', name: true },
+    { ic: '🚀', n: 'مشروع بمهام فرعية', d: 'مهمة بتخطيط وتنفيذ ومراجعة وتسليم', name: true },
+    { ic: '🌅', n: 'روتين يومي', d: 'ثلاث عادات يومية جاهزة' },
+    { ic: '🗓️', n: 'مراجعة الأسبوع', d: 'مهمة أسبوعية بمهام فرعية' }
+  ];
+  function tplSheet() {
+    sheet(`<h3>📋 قوالب جاهزة</h3><div class="fld"><label>الاسم (اختياري)</label><input id="tpl-name" maxlength="120"></div>${TPLS.map((t, i) => `<button class="tpl" data-act="tpl" data-i="${i}"><b>${t.ic} ${t.n}</b><br><span class="muted">${t.d}</span></button>`).join('')}<div class="big-btns"><button class="btn" data-act="closesheet">إلغاء</button></div>`);
+  }
+  function useTpl(i) {
+    const nm = ($('#tpl-name') && $('#tpl-name').value.trim()) || ''; const today = C.ymd(now());
+    const base = (type, title, o) => Object.assign({ id: uid(), type, title: L(title), created: today, todos: [], notes: '' }, DEFAULTS[type], o);
+    const subs = a => a.map(x => ({ t: L(x), d: false }));
+    const add = [];
+    if (i === 0) {
+      add.push(base('cert', nm || 'شهادة جديدة', { status: 'planned', todos: subs(['المفاهيم الأساسية', 'الإعداد والتثبيت', 'الأمان', 'الشبكات', 'التخزين والنسخ الاحتياطي', 'حل المشاكل']) }));
+      add.push(base('task', 'مذاكرة الشهادة', { freq: 'weekly', done: {}, prio: 'h', todos: subs(['قراءة الدليل الرسمي', 'مشاهدة كورس الفيديو', 'لاب عملي', 'اختبارات تجريبية', 'مراجعة المواضيع الضعيفة', 'حجز الامتحان']) }));
+    } else if (i === 1) {
+      add.push(base('task', nm || 'مشروع جديد', { freq: 'once', done: {}, prio: 'h', todos: subs(['تخطيط', 'تنفيذ', 'مراجعة', 'تسليم']) }));
+    } else if (i === 2) {
+      ['شرب ٢ لتر ميه', 'مشي أو تمرين', 'قراءة قبل النوم'].forEach(x => add.push(base('habit', x, { done: {} })));
+    } else {
+      add.push(base('task', 'مراجعة الأسبوع', { freq: 'weekly', done: {}, todos: subs(['مراجعة نوتة الأسبوع', 'تخطيط الأسبوع الجاي', 'عمل نسخة احتياطية']) }));
+    }
+    state.items.push(...add); save(); closeSheet(); toast('تمت الإضافة');
+    if (add.length === 1 || i === 0) go('#/item/' + add[add.length - 1].id); else go('#/habits');
+  }
+
+  // ---------- yearly goals ----------
+  const GTYPES = [['link', '🔗 مرتبط بعناصر معينة'], ['books', '📚 عدد كتب أخلصها'], ['movies', '🎬 عدد أفلام أشوفها'], ['courses', '🎓 عدد كورسات وشهادات أخلصها']];
+  const isFin = it => it.type === 'book' ? it.status === 'done' : it.type === 'movie' ? it.status === 'watched' : it.type === 'cert' ? it.status === 'passed' : it.type === 'playlist' ? C.statusOf(it) === 'done' : false;
+  function stampDone() {
+    const first = !state.settings.goalsInit; const today = C.ymd(now());
+    state.items.forEach(it => { if (isFin(it)) { if (!it.doneDate) it.doneDate = first ? '0000-00-00' : today; } else if (it.doneDate && ['book', 'movie', 'cert', 'playlist'].includes(it.type)) delete it.doneDate; });
+    if (first) { state.settings.goalsInit = true; }
+  }
+  const gItemProg = it => {
+    if (['book', 'playlist', 'cert'].includes(it.type)) return C.progress(it);
+    if (it.type === 'movie') return it.status === 'watched' ? 1 : 0;
+    if (it.type === 'task') { const p = subPct(it); if (p != null && !C.isDone(it, now())) return p / 100; return (it.freq === 'once' ? !!(it.done && it.done.once) : C.isDone(it, now())) ? 1 : 0; }
+    return 0;
+  };
+  function gProg(g) {
+    const goalType = g.type || 'link';
+    if (goalType === 'link') {
+      const its = (g.links || []).map(find).filter(Boolean); if (!its.length) return { p: 0, txt: '' };
+      const p = its.reduce((a, x) => a + gItemProg(x), 0) / its.length; const dn = its.filter(x => gItemProg(x) >= 1).length;
+      return { p, txt: `${dn}/${its.length}` };
+    }
+    const kinds = goalType === 'books' ? ['book'] : goalType === 'movies' ? ['movie'] : ['cert', 'playlist'];
+    const n = C.num(g.off) + state.items.filter(i => kinds.includes(i.type) && isFin(i) && i.doneDate && i.doneDate >= ((g.start && g.start.slice(0, 4) === String(g.year)) ? g.start : String(g.year) + '-01-01') && i.doneDate <= String(g.year) + '-12-31' && i.doneDate !== '0000-00-00').length;
+    const tg = Math.max(1, C.num(g.target));
+    return { p: Math.min(1, n / tg), txt: `${n}/${tg}` };
+  }
+  const gRow = g => { const r = gProg(g); const pc = Math.round(r.p * 100); return `<div class="box" style="margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">🎯 ${esc(g.title)} <small class="muted">${esc(g.year || '')}</small></b><span class="chip ${pc >= 100 ? 'ok' : 'ac'}">${r.txt ? r.txt + ' · ' : ''}${pc}%</span><span class="ra"><button class="ib2" data-act="gedit" data-id="${g.id}" aria-label="تعديل">✏️</button><button class="ib2" data-act="gdel" data-id="${g.id}" aria-label="حذف">🗑</button></span></div><div class="bar ${pc >= 100 ? 'ok' : ''}"><i style="width:${pc}%"></i></div></div>`; };
+  const goalsList = () => (state.settings.goals || []);
+  function goalsBox() {
+    const gs = goalsList().filter(g => String(g.year) === String(now().getFullYear())); if (!gs.length) return `<h2>🎯 أهداف السنة <small><a href="#/goals">＋ هدف جديد</a></small></h2>`;
+    return `<h2>🎯 أهداف السنة <small><a href="#/goals">الكل</a></small></h2><div>${gs.slice(0, 4).map(gRow).join('')}</div>`;
+  }
+  function goalsPage() {
+    const gs = goalsList().slice().sort((a, b) => String(b.year).localeCompare(String(a.year)));
+    return `<div class="hrow"><h1>🎯 أهداف السنة</h1><button class="btn pri" data-act="gedit" data-id="">＋ هدف جديد</button></div>
+    <p class="muted">التقدم بيتحسب تلقائي من الكتب والكورسات والمهام المرتبطة. لأهداف العدد، بيتحسب اللي تخلصه بعد إنشاء الهدف مع رقم تبدأ بيه.</p>
+    ${gs.length ? gs.map(gRow).join('') : '<div class="empty"><b>🎯</b>مفيش أهداف لسه. اضغط هدف جديد</div>'}`;
+  }
+  function goalSheet(id) {
+    const g = goalsList().find(x => x.id === id) || { type: 'link', year: String(now().getFullYear()), links: [], target: 20, off: 0 };
+    const cand = state.items.filter(i => ['book', 'cert', 'playlist', 'task', 'movie'].includes(i.type));
+    sheet(`<h3>🎯 ${id ? 'تعديل هدف' : 'هدف جديد'}</h3><div class="fld"><label>اسم الهدف</label><input id="g-title" value="${esc(g.title || '')}" maxlength="120"></div>
+    <div class="fld"><label>السنة</label><input id="g-year" type="number" value="${esc(g.year)}"></div>
+    <div class="fld"><label>نوع الهدف</label><select id="g-type">${GTYPES.map(([v, l]) => `<option value="${v}" ${(g.type || 'link') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div id="g-count" style="display:none"><div class="fld"><label>المستهدف (عدد)</label><input id="g-target" type="number" min="1" value="${esc(g.target || 20)}"></div><div class="fld"><label>خلصت قبل كده (رقم تبدأ بيه)</label><input id="g-off" type="number" min="0" value="${esc(g.off || 0)}"></div></div>
+    <div id="g-link"><label class="muted">اختر العناصر المرتبطة</label><div style="max-height:220px;overflow:auto">${cand.length ? cand.map(i => `<label style="display:flex;gap:8px;align-items:center;padding:6px 2px"><input type="checkbox" class="gl" style="flex:none;width:18px;height:18px;margin:0" value="${i.id}" ${(g.links || []).includes(i.id) ? 'checked' : ''}><span style="flex:1;min-width:0">${T[i.type].icon} ${esc(i.title)}</span></label>`).join('') : '<span class="muted">مفيش عناصر لسه</span>'}</div></div>
+    <div class="big-btns"><button class="btn pri" data-act="gsave" data-id="${id}">حفظ</button><button class="btn" data-act="closesheet">إلغاء</button></div>`);
+    const ty = $('#g-type'); const sync = () => { $('#g-count').style.display = ty.value === 'link' ? 'none' : ''; $('#g-link').style.display = ty.value === 'link' ? '' : 'none'; };
+    ty.onchange = sync; sync();
+  }
+  function goalSave(id) {
+    const title = $('#g-title').value.trim(); if (!title) { toast('اكتب اسم الهدف الأول'); return; }
+    const ty = $('#g-type').value; const gs = state.settings.goals = state.settings.goals || [];
+    let g = gs.find(x => x.id === id); if (!g) { g = { id: uid(), start: C.ymd(now()) }; gs.push(g); }
+    g.title = title; g.year = String($('#g-year').value || now().getFullYear()); g.type = ty;
+    g.links = [...document.querySelectorAll('#sheet .gl:checked')].map(x => x.value);
+    g.target = Math.max(1, C.num($('#g-target').value)); g.off = Math.max(0, C.num($('#g-off').value));
+    save(); closeSheet(); toast('تمت الإضافة'); render();
+  }
+
+  // ---------- alerts ----------
+  const isCourse = it => it.type === 'playlist' || it.type === 'cert';
+  function behindDays(it, d) {
+    if (!isCourse(it) || isFin(it) || !it.edate) return 0;
+    const today = C.ymd(d); if (it.edate < today) return C.daysBetween(C.parse(it.edate), d);
+    const fd = it.type === 'playlist' ? C.finishDate(it, d) : null;
+    return fd && fd > it.edate ? C.daysBetween(C.parse(it.edate), C.parse(fd)) : 0;
+  }
+  function alertsList(d) {
+    const out = [];
+    state.items.forEach(it => {
+      if (!isCourse(it)) return;
+      const bd = behindDays(it, d);
+      if (bd > 0) out.push(`<a class="row" href="#/item/${it.id}"><span>⏰</span><div class="t"><b>${esc(it.title)}</b><span class="muted">متأخر عن الخطة ${bd} يوم</span></div></a>`);
+      if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) out.push(`<a class="row" href="#/item/${it.id}"><span>🔔</span><div class="t"><b>${esc(it.code || it.title)}</b><span class="muted">${dl < 0 ? 'الشهادة انتهت، جدّدها' : dl === 0 ? 'الشهادة بتنتهي النهارده' : 'الشهادة بتنتهي بعد ' + dl + ' يوم، جدّدها'}</span></div></a>`); }
+    });
+    return out;
+  }
+  function detAlert(it, d) {
+    if (!isCourse(it)) return ''; const o = []; const bd = behindDays(it, d);
+    if (bd > 0) o.push(`⏰ متأخر عن الخطة ${bd} يوم${it.type === 'playlist' && C.finishDate(it, d) ? ' · التوقع تخلص ' + dfmt(C.finishDate(it, d), { day: 'numeric', month: 'long', year: 'numeric' }) : ''}`);
+    if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) o.push(dl < 0 ? '🔔 الشهادة انتهت، جدّدها' : dl === 0 ? '🔔 الشهادة بتنتهي النهارده' : `🔔 الشهادة بتنتهي بعد ${dl} يوم، جدّدها`); }
+    return o.length ? `<div class="box warn-b" id="detalert" style="margin-top:12px">${o.map(x => `<div>${x}</div>`).join('')}</div>` : '';
+  }
+  const alertsBox = d => { const a = alertsList(d); return a.length ? `<h2>🔔 تنبيهات</h2><div class="box list warn-b" id="alerts">${a.join('')}</div>` : ''; };
+
+  // ---------- period views ----------
+  const RNG = [['day', 'اليوم'], ['week', 'أسبوع'], ['month', 'شهر'], ['quarter', 'ربع سنة'], ['year', 'سنة']];
+  function rangeOf(r, off, d) {
+    let from, to, label, bk = [];
+    const mk = (a, b) => { const o = []; for (let x = a; C.ymd(x) <= C.ymd(b); x = C.addDays(x, 1)) o.push(C.ymd(x)); return o; };
+    const base = C.noon ? C.noon(d) : d;
+    if (r === 'day') { const x = C.addDays(d, off); from = to = C.ymd(x); label = dfmt(from, { weekday: 'long', day: 'numeric', month: 'long' }); bk = [[from, dfmt(from, { day: 'numeric' }), [from]]]; }
+    else if (r === 'week') { const a = C.addDays(C.weekStart(d), off * 7), b = C.addDays(a, 6); from = C.ymd(a); to = C.ymd(b); label = dfmt(from) + ' - ' + dfmt(to); bk = mk(a, b).map(x => [x, dfmt(x, { weekday: 'short' }), [x]]); }
+    else if (r === 'month') { const a = new Date(d.getFullYear(), d.getMonth() + off, 1, 12), b = new Date(a.getFullYear(), a.getMonth() + 1, 0, 12); from = C.ymd(a); to = C.ymd(b); label = dfmt(from, { month: 'long', year: 'numeric' }); bk = mk(a, b).map(x => [x, String(+x.slice(8)), [x]]); }
+    else if (r === 'quarter') { const q = Math.floor(d.getMonth() / 3) + off; const y = d.getFullYear() + Math.floor(q / 4), qq = ((q % 4) + 4) % 4; const a = new Date(y, qq * 3, 1, 12), b = new Date(y, qq * 3 + 3, 0, 12); from = C.ymd(a); to = C.ymd(b); label = 'الربع ' + (qq + 1) + ' · ' + y; for (let m = 0; m < 3; m++) { const ma = new Date(y, qq * 3 + m, 1, 12), mb = new Date(y, qq * 3 + m + 1, 0, 12); bk.push([C.ymd(ma), dfmt(C.ymd(ma), { month: 'short' }), mk(ma, mb)]); } }
+    else { const y = d.getFullYear() + off; from = y + '-01-01'; to = y + '-12-31'; label = String(y); for (let m = 0; m < 12; m++) { const ma = new Date(y, m, 1, 12), mb = new Date(y, m + 1, 0, 12); bk.push([C.ymd(ma), dfmt(C.ymd(ma), { month: 'short' }), mk(ma, mb)]); } }
+    return { from, to, label, bk };
+  }
+  const inR = (s, R) => !!s && s !== '0000-00-00' && s >= R.from && s <= R.to;
+  function periodBox(d) {
+    const r = state.settings.rng || 'day', off = state.settings.roff || 0; const R = rangeOf(r, off, d);
+    const logs = state.log.filter(l => inR(l.d, R));
+    const typeOf = id => { const x = find(id); return x ? x.type : ''; };
+    const tk = logs.filter(l => l.k !== 'p' && l.k !== 'b' && typeOf(l.id) === 'task').length;
+    const hb = logs.filter(l => l.k !== 'p' && l.k !== 'b' && typeOf(l.id) === 'habit').length;
+    const focus = logs.filter(l => l.k === 'p' && l.kind !== 'break').reduce((a, l) => a + C.num(l.m), 0);
+    const fin = t => state.items.filter(i => t.includes(i.type) && isFin(i) && inR(i.doneDate, R)).length;
+    const bks = fin(['book']), crs = fin(['cert', 'playlist']), mv = fin(['movie']);
+    const due = ofType('task').filter(t => t.freq === 'once' && inR(t.due, R));
+    const dueDone = due.filter(t => t.done && t.done.once).length;
+    const exams = ofType('cert').filter(c => inR(c.date, R));
+    const dayIdx = {}; state.log.forEach(l => { if (l.k !== 'p' && l.k !== 'b') dayIdx[l.d] = (dayIdx[l.d] || 0) + 1; });
+    const max = Math.max(1, ...R.bk.map(b => b[2].reduce((a, x) => a + (dayIdx[x] || 0), 0)));
+    const bars = R.bk.map(b => { const n = b[2].reduce((a, x) => a + (dayIdx[x] || 0), 0); return `<div class="c"><small>${n || ''}</small><div class="b" style="height:${Math.round(n / max * 100)}%"></div><div class="lb">${esc(b[1])}</div></div>`; }).join('');
+    const nav = `<div class="rngbar"><div class="seg">${RNG.map(([v, l]) => `<button class="${r === v ? 'on' : ''}" data-act="rng" data-v="${v}">${l}</button>`).join('')}</div><div class="calh"><button class="btn sm" data-act="roff" data-v="-1" aria-label="السابق">${isEn() ? '←' : '→'}</button><b id="rlabel">${esc(R.label)}</b><button class="btn sm" data-act="roff" data-v="1" aria-label="التالي">${isEn() ? '→' : '←'}</button>${off ? `<button class="btn sm" data-act="roff" data-v="0">الحالي</button>` : ''}</div></div>`;
+    const cell = (n, l, id) => `<div class="box stat"><div><div class="n" ${id ? `id="${id}"` : ''}>${n}</div><div class="muted">${l}</div></div></div>`;
+    const lst = (arr, f) => arr.length ? `<div class="box list">${arr.map(f).join('')}</div>` : '';
+    const finItems = state.items.filter(i => ['book', 'movie', 'cert', 'playlist'].includes(i.type) && isFin(i) && inR(i.doneDate, R));
+    return `<h2>🗓 ملخص الفترة</h2>${nav}
+    <div class="grid g4" id="pstats">${cell(tk, 'مهام اتنفذت', 'ps-tasks')}${cell(hb, 'عادات اتعملت', 'ps-habits')}${cell(dueDone + '/' + due.length, 'مهام ميعادها في الفترة', 'ps-due')}${cell(Math.round(focus / 6) / 10 + ' س', 'وقت مذاكرة', 'ps-focus')}${cell(bks, 'كتب خلصتها', 'ps-books')}${cell(crs, 'كورسات وشهادات خلصتها', 'ps-courses')}${cell(mv, 'أفلام شفتها', 'ps-movies')}${cell(exams.length, 'امتحانات في الفترة', 'ps-exams')}</div>
+    <div class="box"><div class="wbars" id="pbars">${bars}</div></div>
+    ${due.length ? `<h3>مهام الفترة</h3>${lst(due, t => taskRow(t, d))}` : ''}
+    ${exams.length ? `<h3>امتحانات الفترة</h3>${lst(exams, rowItem)}` : ''}
+    ${finItems.length ? `<h3>اللي خلصته في الفترة</h3>${lst(finItems, rowItem)}` : ''}`;
+  }
+
+  // ---------- annual plan ----------
+  const yp = { y: null };
+  const qOf = s => s ? 'Q' + (Math.floor((+s.slice(5, 7) - 1) / 3) + 1) : '';
+  const inPlan = (it, y) => it.py === String(y) || (it.type === 'playlist' && (it.edate || '').slice(0, 4) === String(y)) || (it.type === 'cert' && (it.date || '').slice(0, 4) === String(y)) ;
+  function planRow(it, y) {
+    const dt = it.type === 'cert' ? it.date : it.edate; const dl = it.type === 'cert' ? it.date : it.edate;
+    return `<div class="row" style="flex-wrap:wrap"><a href="#/item/${it.id}" style="display:flex;gap:8px;align-items:center;flex:1 1 100%;min-width:0"><div style="width:36px;flex:none">${coverEl(it)}</div><div class="t"><b>${esc(it.title)}</b><span class="muted">${sub(it)}</span><div style="margin-top:4px">${bar(it)}</div></div></a>${dt ? `<span class="chip">${qOf(dt)} · ${dfmt(dt)}</span>` : ''}<span class="chip ${isFin(it) ? 'ok' : ''}">${esc(statusLabel(it))}</span>${it.py === String(y) ? `<button class="ib2" data-act="ypdel" data-id="${it.id}" aria-label="شيل من الخطة">✕</button>` : ''}</div>`;
+  }
+  function yearPlan() {
+    const y = yp.y || String(now().getFullYear()); yp.y = y;
+    const cs = ofType('playlist').filter(i => inPlan(i, y)).sort((a, b) => (a.edate || '9') < (b.edate || '9') ? -1 : 1);
+    const bk = ofType('book').filter(i => i.py === String(y));
+    const ex = ofType('cert').filter(i => inPlan(i, y)).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1);
+    const all = cs.concat(bk, ex); const tot = all.length ? Math.round(all.reduce((a, x) => a + C.progress(x), 0) / all.length * 100) : 0;
+    const dn = all.filter(isFin).length;
+    const sec = (t, arr, empty) => `<h2>${t} <small class="muted">${arr.filter(isFin).length}/${arr.length}</small></h2>${arr.length ? `<div class="box list">${arr.map(i => planRow(i, y)).join('')}</div>` : `<div class="box muted">${empty}</div>`}`;
+    return `<div class="hrow"><h1>🧭 الخطة السنوية</h1><button class="btn pri" data-act="yplan">＋ ضيف للخطة</button></div>
+    <div class="calh"><button class="btn sm" data-act="ypn" data-v="-1" aria-label="السابق">${isEn() ? '←' : '→'}</button><b id="ylabel">${esc(y)}</b><button class="btn sm" data-act="ypn" data-v="1" aria-label="التالي">${isEn() ? '→' : '←'}</button></div>
+    <div class="box"><b id="ypall">${dn}/${all.length}</b> <span class="muted">خلصت من الخطة · ${tot}%</span><div class="bar ${tot >= 100 ? 'ok' : ''}"><i style="width:${tot}%"></i></div></div>
+    ${sec('🎓 كورسات للإنجاز', cs, 'مفيش كورسات في خطة السنة دي. اضغط ضيف للخطة')}
+    ${sec('📚 كتب للقراءة', bk, 'مفيش كتب في خطة السنة دي')}
+    ${sec('🏅 امتحانات شهادات', ex, 'مفيش امتحانات في خطة السنة دي')}
+    <p class="muted"><a href="#/goals" style="color:var(--ac)">🎯 أهداف السنة</a></p>`;
+  }
+  function planSheet() {
+    const y = yp.y || String(now().getFullYear());
+    const cand = state.items.filter(i => ['book', 'playlist', 'cert'].includes(i.type) && !inPlan(i, y) && !isFin(i));
+    sheet(`<h3>🧭 ضيف للخطة السنوية ${esc(y)}</h3><div style="max-height:300px;overflow:auto">${cand.length ? cand.map(i => `<label style="display:flex;gap:8px;align-items:center;padding:6px 2px"><input type="checkbox" class="ypc" style="flex:none;width:18px;height:18px;margin:0" value="${i.id}"><span style="flex:1;min-width:0">${T[i.type].icon} ${esc(i.title)}</span></label>`).join('') : '<span class="muted">مفيش عناصر متاحة. أضف كتاب أو كورس أو شهادة الأول</span>'}</div>
+    <div class="big-btns"><button class="btn pri" data-act="ypsave">حفظ</button><button class="btn" data-act="closesheet">إلغاء</button></div>`);
+  }
+  function courseSync() {
+    const today = C.ymd(now());
+    state.items.forEach(it => {
+      if (it.type !== 'playlist' && it.type !== 'cert') return;
+      if (it.type === 'playlist') { const t = C.num(it.total), w = C.num(it.watched); const st = C.statusOf(it); it.cs = st; if (st === 'done' && t > 0 && w < t) it.cs = 'going'; }
+      const st2 = C.statusOf(it); const started = st2 === 'going' || st2 === 'studying' || st2 === 'done' || st2 === 'passed';
+      if (isFin(it) && !it.edate && it.doneDate && it.doneDate !== '0000-00-00') it.edate = it.doneDate;
+    });
+  }
+  let lastRoute = null;
+  function render() {
+    const y = window.scrollY, route = location.hash || '#/';
+    try { renderInner(); } catch (err) { console.error(err); showCrash(err); }
+    try { window.scrollTo(0, route === lastRoute ? y : 0); } catch (e) { }
+    lastRoute = route;
+  }
+  function showCrash(err) {
+    const v = $('#view'); if (!v) return;
+    v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
+  }
+  function renderInner() {
+    if (isEn()) USET = buildUSET();
+    syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
+    const h = location.hash || '#/'; const m = h.match(/^#\/item\/(.+)$/);
+    let html, cur = h;
+    if (m) html = detail(m[1]);
+    else if (h === '#/tasks') html = tasks();
+    else if (h === '#/habits') html = habits();
+    else if (h === '#/week') html = week();
+    else if (h === '#/more') html = morePage();
+    else if (h === '#/inbox') html = inboxPage();
+    else if (h === '#/review') html = reviewPage();
+    else if (h === '#/books') html = collection(['book'], 'الكتب', '📚');
+    else if (h === '#/movies') html = collection(['movie'], 'الأفلام والمسلسلات', '🎬');
+    else if (h === '#/learning') html = englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓');
+    else if (h === '#/plans') html = collection(['plan'], 'الخطط والإجازات', '🗺️');
+    else if (h === '#/calendar') html = calendar();
+    else if (h === '#/day') html = dayView();
+    else if (h === '#/goals') html = goalsPage();
+    else if (h === '#/yearplan') html = yearPlan();
+    else if (h === '#/money') html = money_();
+    else if (h === '#/report') html = reportPage();
+    else if (h === '#/settings') html = settings();
+    else { html = dashboard() + mxMini(); cur = '#/'; }
+    $('#view').innerHTML = html;
+    if (h === '#/money') updDraft();
+    if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
+    document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
+    ensureButtonLabels();
+    document.body.classList.remove('menu');
+    if (m) { const el = $('#cfile'); if (el) el.onchange = onCoverFile; }
+    const ii = $('#ifile'); if (ii) ii.onchange = onImportFile;
+    $('#top-title').textContent = (NAV.find(n => n[0] === cur) || [0, 0, m ? 'تفاصيل' : 'سبيلي'])[2];
+  }
+  let sheetBack = 0, pendingGo = null, backTimer = null;
+  // while a closing sheet's history.back() is still on its way, a navigation would be undone by it: wait for it first
+  function flushGo() { clearTimeout(backTimer); if (pendingGo != null) { const h = pendingGo; pendingGo = null; go(h); } }
+  function go(h) { if (sheetBack > 0) { pendingGo = h; return; } if (location.hash === h) render(); else location.hash = h; }
+
+  // ---------- add form ----------
+  function dropSheet() { const s = $('#sheet'); if (s) { const pv = s.__prev; s.remove(); try { if (pv && pv.focus && document.contains(pv)) pv.focus(); } catch (e) { } } return s; }
+  function sheet(html) {
+    const old = dropSheet(); const had = !!(old && old.__hist);
+    const s = document.createElement('div'); s.className = 'sheet'; s.id = 'sheet'; s.setAttribute('role', 'dialog'); s.setAttribute('aria-modal', 'true'); s.__prev = old ? old.__prev : document.activeElement; s.innerHTML = `<div>${html}</div>`;
+    s.addEventListener('click', e => { if (e.target === s) closeSheet(); });
+    const box = s.firstElementChild; let y0 = null, dy = 0;
+    box.addEventListener('touchstart', e => { const r = box.getBoundingClientRect(), t = e.touches[0]; y0 = (box.scrollTop <= 0 && t.clientY - r.top < 56) ? t.clientY : null; dy = 0; }, { passive: true });
+    box.addEventListener('touchmove', e => { if (y0 === null) return; dy = e.touches[0].clientY - y0; if (dy > 0) box.style.transform = 'translateY(' + dy + 'px)'; }, { passive: true });
+    box.addEventListener('touchend', () => { if (y0 === null) return; if (dy > 90) closeSheet(); else box.style.transform = ''; y0 = null; dy = 0; }, { passive: true });
+    document.body.appendChild(s); document.documentElement.classList.add('noscroll');
+    try { if (had) s.__hist = true; else { history.pushState({ sabeeliSheet: 1 }, ''); s.__hist = true; } } catch (e) { }
+    ensureButtonLabels(); return s;
+  }
+  function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); clearTimeout(backTimer); backTimer = setTimeout(() => { sheetBack = 0; flushGo(); }, 800); } } catch (e) { } } if (pomo) { pomo.run = false; } }
+  function addChooser() { sheet(`<h3>إضافة جديد</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-act="add" data-t="${k}">${v.icon}<br>${v.label}</button>`).join('')}<button data-act="tpls">📋<br>قوالب جاهزة</button></div>`); }
+  function addForm(type, preset) {
+    const t = T[type]; preset = preset || {};
+    sheet(`<h3>${t.icon} ${t.label} جديد</h3><div class="fld"><label>العنوان</label><input id="f-title" autofocus placeholder="${type === 'task' ? 'مثلاً: مذاكرة AZ-104 ساعة' : type === 'book' ? 'اسم الكتاب' : type === 'movie' ? 'اسم الفيلم' : type === 'playlist' ? 'اسم البلاي ليست' : ''}"></div>
+    ${t.fields.map(f => `<div class="fld" ${f[0] === 'due' ? 'id="fld-due" style="display:none"' : f[0] === 'wd' ? 'id="fld-wd" style="display:none"' : ''}><label>${f[1]}</label>${fieldInput(f, preset[f[0]] != null ? preset[f[0]] : DEFAULTS[type][f[0]], 'data-new="1"')}</div>`).join('')}
+    <div class="big-btns"><button class="btn pri" data-act="create" data-t="${type}">حفظ</button><button class="btn" data-act="closesheet">إلغاء</button></div>`);
+    const fr = $('#sheet [data-f=freq]');
+    const syncFreq = () => { const dd = $('#fld-due'), ww = $('#fld-wd'); if (dd) dd.style.display = fr.value === 'once' ? '' : 'none'; if (ww) ww.style.display = fr.value === 'weekly' ? '' : 'none'; };
+    if (fr) { fr.onchange = syncFreq; syncFreq(); }
+    setTimeout(() => { const e = $('#f-title'); if (e) e.focus(); }, 50);
+  }
+  function create(type) {
+    const title = $('#f-title').value.trim();
+    if (!title) { toast('اكتب العنوان الأول'); $('#f-title').focus(); return; }
+    const it = Object.assign({ id: uid(), type, title, created: C.ymd(now()), todos: [], notes: '' }, DEFAULTS[type]);
+    document.querySelectorAll('#sheet [data-new]').forEach(el => { const k = el.dataset.f; const f = T[type].fields.find(x => x[0] === k); let v = el.value; if (f[2] === 'num' || k === 'rating') v = C.num(v); if ((k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) return; if (k === 'weeklyEstimateMin' && (el.value === '' || !(v >= 1) || v > 1000000)) return; it[k] = v; });
+    if (it.type === 'task' || it.type === 'habit') it.done = {};
+    if (it.type === 'task' && it.freq !== 'once') delete it.due;
+    if (it.type === 'task' && it.freq !== 'weekly') delete it.wd;
+    state.items.push(it); save(); closeSheet(); toast('تمت الإضافة'); render();
+  }
+
+  // ---------- cover handling ----------
+  function onCoverFile(e) {
+    const f = e.target.files[0]; const id = location.hash.split('/')[2]; const it = find(id); if (!f || !it) return;
+    const img = new Image(); const url = URL.createObjectURL(f);
+    img.onload = () => {
+      try {
+        const max = 640; const s = Math.min(1, max / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas'); cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+        const ctx = cv.getContext('2d'); if (!ctx) throw new Error('canvas');
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        it.cover = cv.toDataURL('image/jpeg', 0.8); save(); render(); toast('تم تغيير الصورة');
+      } catch (err) { toast('تعذّر معالجة الصورة'); }
+      finally { URL.revokeObjectURL(url); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); toast('الملف ده مش صورة صالحة'); };
+    img.src = url;
+  }
+  function coverUrlForm(id) {
+    sheet(`<h3>رابط الصورة</h3><div class="fld"><input id="curl" dir="ltr" placeholder="https://..."></div><div class="muted">الصورة بتتحمّل من النت كل مرة. للتخزين الدائم ارفعها من الجهاز.</div><div class="big-btns" style="margin-top:10px"><button class="btn pri" data-act="coversave" data-id="${id}">حفظ</button><button class="btn" data-act="closesheet">إلغاء</button></div>`);
+  }
+
+  // ---------- demo / backup ----------
+  function demo() {
+    const d = now(), day = n => C.ymd(C.addDays(d, n));
+    const mk = (type, title, o) => Object.assign({ id: uid(), type, title, created: day(0), todos: [], notes: '' }, DEFAULTS[type], o);
+    const tk = (title, freq, cat, o) => mk('task', title, Object.assign({ freq, cat, done: {} }, o));
+    state.items.push(
+      tk('مذاكرة ساعة (AZ-104)', 'daily', 'شهادة'), tk('قراءة 20 صفحة', 'daily', 'قراءة'), tk('متابعة أخبار AI و Infrastructure', 'daily', 'AI'),
+      tk('مراجعة أسبوعية للمواضيع', 'weekly', 'مذاكرة'), tk('لاب عملي على Azure', 'weekly', 'SysAdmin'), tk('خروجة مع الأسرة', 'weekly', 'أسرة'),
+      tk('تجديد اشتراكات الدراسة', 'monthly', 'شخصي'), tk('تحديث السيرة الذاتية', 'yearly', 'شخصي'), tk('حجز امتحان الشهادة', 'once', 'شهادة', { due: day(2) }),
+      tk('مراجعة نوتة الأسبوع', 'weekly', 'شخصي', { wd: 6 }),
+      mk('habit', 'شرب ٢ لتر ميه', { freq: 'daily', cat: 'صحة', done: {} }),
+      mk('habit', 'قراءة قبل النوم', { freq: 'daily', cat: 'قراءة', done: {} }),
+      mk('habit', 'مشي أو تمرين', { freq: 'weekly', cat: 'صحة', done: {} }),
+      mk('book', 'Clean Code', { author: 'Robert C. Martin', pages: 464, read: 120, status: 'reading', pace: 20, genre: 'برمجة' }),
+      mk('book', 'The Phoenix Project', { author: 'Gene Kim', pages: 432, read: 0, status: 'want', genre: 'DevOps' }),
+      mk('book', 'Atomic Habits', { author: 'James Clear', pages: 320, read: 320, status: 'done', rating: 5, genre: 'تطوير ذات', isbn: '0735211299' }),
+      mk('movie', 'Interstellar', { year: '2014', status: 'want', genre: 'خيال علمي', who: 'family' }),
+      mk('movie', 'The Social Network', { year: '2010', status: 'watched', rating: 4, genre: 'دراما' }),
+      mk('playlist', 'AZ-104 Full Course', { channel: 'John Savill', total: 48, watched: 17, pace: 3, url: '', instr: 'John Savill', platform: 'YouTube', sdate: day(-14), edate: day(30), cs: 'going', py: String(d.getFullYear()) }),
+      mk('playlist', 'Linux Essentials', { channel: 'Tech Course', total: 40, watched: 5, url: '', instr: 'Ahmed', platform: 'Udemy', sdate: day(-20), edate: day(20), cs: 'going', genre: 'شبكات' }),
+      mk('cert', 'Azure Administrator', { code: 'AZ-104', provider: 'Microsoft', status: 'studying', date: day(45), price: 165, center: 'Pearson VUE - Cairo', expiry: day(60), instr: 'Microsoft Learn', platform: 'Coursera', sdate: day(-10), py: String(d.getFullYear()), todos: [{ t: 'Identity & Governance', d: true }, { t: 'Storage', d: true }, { t: 'Compute', d: false }, { t: 'Networking', d: false }, { t: 'Monitoring & Backup', d: false }] }),
+      mk('plan', 'مؤتمر Cloud Summit', { kind: 'event', date: day(10), place: 'القاهرة' }),
+      mk('plan', 'خروجة الويك إند', { kind: 'outing', date: day(3), place: 'الأسرة' })
+    );
+    state.fresh = false; save(); toast('تمت إضافة بيانات تجريبية'); go('#/');
+  }
+  function exportJson() {
+    const blob = new Blob([JSON.stringify(state)], { type: 'application/json' }); const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'mutabeti-backup-' + C.ymd(now()) + '.json'; document.body.appendChild(a); a.click(); a.remove(); toast('تم التصدير');
+  }
+  let pendingImport = null;
+  function doImport(text) {
+    pendingImport = null;
+    let raw = null, v = null, total = 0;
+    try { raw = JSON.parse(text); total = Array.isArray(raw && raw.items) ? raw.items.length : 0; v = C.validate(raw); } catch (e) { }
+    if (!v) { toast(X('الملف مش نسخة احتياطية صالحة','This is not a valid backup file')); return false; }
+    const lost = Math.max(0, total - v.items.length);
+    const types = [['task','المهام','Tasks'],['habit','العادات','Habits'],['book','الكتب','Books'],['movie','الأفلام','Movies'],['playlist','الكورسات','Courses'],['cert','الشهادات','Certificates'],['plan','الخطط','Plans']];
+    const counts = types.map(([k,a,e]) => ({ label: X(a,e), n: v.items.filter(i => i.type === k).length })).filter(x => x.n);
+    const expCounts = v.exp ? ['tx','inc','loans','lists','fixed','errands','savingsGoals'].reduce((n,k)=>n+(Array.isArray(v.exp[k])?v.exp[k].length:0),0) : 0;
+    pendingImport = v;
+    sheet(`<h3>📦 ${X('معاينة النسخة الاحتياطية','Backup preview')}</h3><p class="muted">${X('راجع محتويات الملف قبل استبدال بيانات التطبيق.','Review the backup contents before replacing app data.')}</p><div class="import-preview-grid"><div class="box"><b>${v.items.length}</b><div class="muted">${X('عنصر','Items')}</div></div><div class="box"><b>${(v.log||[]).filter(l=>l.k==='p'&&l.kind!=='break').length}</b><div class="muted">${X('جلسة تركيز','Focus sessions')}</div></div><div class="box"><b>${expCounts}</b><div class="muted">${X('سجل مالي','Finance records')}</div></div><div class="box"><b>${lost}</b><div class="muted">${X('عناصر غير صالحة تم استبعادها','Invalid items excluded')}</div></div></div><div class="box list">${counts.length ? counts.map(x=>`<div class="row"><span>${x.label}</span><b>${x.n}</b></div>`).join('') : `<div class="empty">${X('لا توجد عناصر','No items')}</div>`}</div><div class="muted">${X('البيانات الحالية على هذا الجهاز','Current items on this device')}: ${state.items.length}. ${X('سيتم حفظ نسخة منها قبل الاستبدال.','A copy will be saved before replacement.')}</div>${lost ? `<p class="muted" style="color:var(--warn)">⚠️ ${X('بعض السجلات غير الصالحة سيتم استبعادها.','Some invalid records will be excluded.')}</p>` : ''}<div class="big-btns"><button class="btn pri" data-act="importConfirm">${X('تأكيد الاستعادة','Confirm restore')}</button><button class="btn" data-act="importCancel">${X('إلغاء','Cancel')}</button></div>`);
+    return true;
+  }
+  function confirmImport() {
+    const v = pendingImport; if (!v) return;
+    pendingImport = null;
+    try { localStorage.setItem(KEY + '_prev', JSON.stringify(state)); } catch (e) { }
+    v.items.forEach(it => { if (['book', 'movie', 'cert', 'playlist'].includes(it.type) && isFin(it) && !it.doneDate) it.doneDate = '0000-00-00'; });
+    state = v; save(); closeSheet(); toast(X('تم الاستيراد: ','Imported: ') + v.items.length + X(' عنصر',' items')); go('#/');
+  }
+  function onImportFile(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => doImport(String(r.result)); r.readAsText(f); e.target.value = ''; }
+
+  function quickAdd() {
+    const i = $('#qat'); const v = i.value.trim(); if (!v) { toast('اكتب المهمة الأول'); i.focus(); return; }
+    qaFreq = $('#qaf').value;
+    const it = Object.assign({ id: uid(), type: 'task', title: v, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: qaFreq });
+    if (tf.cat !== 'all') it.cat = tf.cat;
+    state.items.push(it); state.fresh = false; save(); toast('تمت إضافة المهمة'); render(); const n = $('#qat'); if (n) n.focus();
+  }
+  function quickAddHabit() {
+    const i = $('#qah'); const v = i.value.trim(); if (!v) { toast('اكتب العادة الأول'); i.focus(); return; }
+    qhFreq = $('#qahf').value;
+    state.items.push(Object.assign({ id: uid(), type: 'habit', title: v, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.habit, { freq: qhFreq }));
+    state.fresh = false; save(); toast('تمت إضافة العادة'); render(); const n = $('#qah'); if (n) n.focus();
+  }
+  async function autoCover(it, btn) {
+    const old = btn.textContent; btn.textContent = '...'; btn.disabled = true;
+    try {
+      let url = '';
+      if (it.type === 'book') {
+        for (const au of (it.author ? [it.author, ''] : [''])) {
+          const r = await fetch('https://openlibrary.org/search.json?limit=5&fields=cover_i,title&title=' + encodeURIComponent(it.title) + (au ? '&author=' + encodeURIComponent(au) : ''));
+          const j = await r.json(); const h = (j.docs || []).find(x => x.cover_i); if (h) { url = 'https://covers.openlibrary.org/b/id/' + h.cover_i + '-L.jpg'; break; }
+        }
+      } else {
+        const q = it.title + ' film' + (it.year ? ' ' + it.year : '');
+        const r = await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=1&srsearch=' + encodeURIComponent(q));
+        const j = await r.json(); const t = j.query && j.query.search && j.query.search[0] && j.query.search[0].title;
+        if (t) { const r2 = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(t.replace(/ /g, '_'))); const j2 = await r2.json(); if (j2.thumbnail) url = j2.thumbnail.source.replace(/\?.*$/, ''); }
+      }
+      if (url) { it.cover = url; save(); render(); toast('تم جلب الصورة'); } else { toast('ملقيتش صورة مناسبة، ارفعها بنفسك'); btn.textContent = old; btn.disabled = false; }
+    } catch (e) { toast('محتاج إنترنت عشان الصورة التلقائية'); btn.textContent = old; btn.disabled = false; }
+  }
+  // ---------- pomodoro ----------
+  let pomo = null;
+  const pfmt = s => Math.floor(s / 60) + ':' + String(Math.max(0, s) % 60).padStart(2, '0');
+  function pomoSheet(id) {
+    const it = find(id); if (!it) return;
+    pomo = { id, left: 25 * 60, mins: 25, run: false, mode: 'focus' };
+    sheet(`<h3>⏱ مؤقت مذاكرة</h3><div class="muted" style="margin-bottom:2px">${esc(it.title)}</div><div class="pomo" id="ptime">25:00</div>
+    <div class="big-btns" style="justify-content:center"><button class="btn pri" data-act="pstart" id="pstartbtn">ابدأ</button><button class="btn" data-act="preset" data-m="25">25 د</button><button class="btn" data-act="preset" data-m="5" data-mode="break">5 استراحة</button><button class="btn" data-act="preset" data-m="50">50 د</button></div>
+    <div class="muted" style="text-align:center;margin-top:8px">لما الوقت يخلص، المدة بتتسجل تلقائياً في مجموع ساعات مذاكرة العنصر ده وبتظهر في مراجعة الأسبوع.</div>
+    <div style="text-align:center;margin-top:10px"><button class="btn" data-act="closesheet">قفل</button></div>`);
+  }
+  function pomoDone() {
+    const it = pomo && find(pomo.id); if (!it || !pomo) return;
+    if (pomo.mode !== 'break') it.focus = (it.focus || 0) + pomo.mins;
+    state.log.push({ sid: uid(), d: C.ymd(now()), id: it.id, k: 'p', m: pomo.mins, kind: pomo.mode === 'break' ? 'break' : 'focus' });
+    save(); toast('🎉 خلصت الجلسة، اتسجلت ' + pomo.mins + ' دقيقة');
+    pomo.left = pomo.mins * 60; pomo.run = false;
+    const el = $('#ptime'); if (el) el.textContent = pfmt(pomo.left);
+    const bb = $('#pstartbtn'); if (bb) bb.textContent = 'ابدأ';
+    render();
+  }
+  setInterval(() => {
+    if (!pomo || !pomo.run) return;
+    pomo.left = Math.max(0, Math.ceil((pomo.end - Date.now()) / 1000));
+    const el = $('#ptime'); if (el) el.textContent = pfmt(pomo.left);
+    if (pomo.left <= 0) pomoDone();
+  }, 1000);
+
+  // ---------- events ----------
+  let pendingDel = null;
+  document.addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-href]'); if (tr) { location.hash = tr.dataset.href; return; }
+    const wd = e.target.closest('[data-weekday]'); if (wd) { dayViewDate = wd.dataset.weekday; go('#/day'); return; }
+    const b = e.target.closest('[data-act]'); if (!b) { if (e.target.id === 'scrim') document.body.classList.remove('menu'); return; }
+    const a = b.dataset.act, id = b.dataset.id, d = now();
+    const it = id && find(id);
+    switch (a) {
+      case 'tick': C.toggleTask(state, it, location.hash === '#/day' ? C.parse(dayViewDate || C.ymd(now())) : d); save(); if ((location.hash || '#/') === '#/tasks') updateTaskResults(); else render(); break;
+      case 'bump': {
+        const dl = +b.dataset.d;
+        if (it.type === 'playlist') C.bump(it, 'watched', 'total', dl); else C.bump(it, 'read', 'pages', dl);
+        if (dl > 0) state.log.push({ d: C.ymd(d), id: it.id, k: 'b' });
+        if (it.type === 'playlist' && dl > 0 && !it.sdate) it.sdate = C.ymd(d);
+        if (it.type === 'book' && it.status === 'want' && C.num(it.read) > 0) it.status = 'reading';
+        if (it.type === 'book' && C.num(it.pages) > 0 && C.num(it.read) >= C.num(it.pages)) it.status = 'done';
+        if (it.type === 'book' && dl < 0 && it.status === 'done' && C.num(it.pages) > 0 && C.num(it.read) < C.num(it.pages)) it.status = 'reading';
+        save(); render(); break;
+      }
+      case 'todo': it.todos[+b.dataset.i].d = !it.todos[+b.dataset.i].d; save(); render(); break;
+      case 'deltodo': it.todos.splice(+b.dataset.i, 1); save(); render(); break;
+      case 'addtodo': { const i = $('#newtodo'); if (i.value.trim()) { it.todos = it.todos || []; it.todos.push({ t: i.value.trim(), d: false }); save(); render(); $('#newtodo').focus(); } break; }
+      case 'subtaskAdd': { const el = $('#new-subtask'), v = el && el.value.trim(); if (!it || !v) break; it.subtasks = Array.isArray(it.subtasks) ? it.subtasks : []; it.subtasks.push({ id: uid(), t: v.slice(0,500), done: false, updated: Date.now() }); save(); render(); break; }
+      case 'subtaskTick': { if (!it || !Array.isArray(it.subtasks)) break; const st = it.subtasks.find(x => x.id === b.dataset.subid); if (!st) break; st.done = !st.done; st.updated = Date.now(); save(); render(); break; }
+      case 'subtaskDel': { if (!it || !Array.isArray(it.subtasks)) break; const sid = b.dataset.subid; addTombstone('subtask', sid); it.subtasks = it.subtasks.filter(x => x.id !== sid); save(); render(); break; }
+      case 'linkedNoteAdd': { if (!it || !['book','playlist','cert'].includes(it.type)) break; const el = $('#new-linked-note'), v = el && el.value.trim(); if (!v) break; it.linkedNotes = Array.isArray(it.linkedNotes) ? it.linkedNotes : []; it.linkedNotes.push({ id: uid(), text: v.slice(0,10000), created: C.ymd(now()), updated: Date.now() }); save(); render(); break; }
+      case 'linkedNoteSave': { if (!it || !Array.isArray(it.linkedNotes)) break; const n = it.linkedNotes.find(x => x.id === b.dataset.noteid), el = document.querySelector('[data-linked-note-edit="' + b.dataset.noteid + '"]'); if (!n || !el) break; const v = el.value.trim(); if (!v) { toast('الملاحظة لا يمكن أن تكون فارغة'); break; } n.text = v.slice(0,10000); n.updated = Date.now(); save(); toast('تم حفظ الملاحظة'); render(); break; }
+      case 'linkedNoteDel': { if (!it || !Array.isArray(it.linkedNotes)) break; const nid = b.dataset.noteid; addTombstone('linkedNote', nid); it.linkedNotes = it.linkedNotes.filter(x => x.id !== nid); save(); render(); break; }
+      case 'dayToday': dayViewDate = C.ymd(now()); render(); break;
+      case 'dayAddTask': addForm('task', { freq: 'once', due: dayViewDate || C.ymd(now()) }); break;
+      case 'fav': it.fav = !it.fav; save(); render(); break;
+      case 'back': if (history.length > 1) history.back(); else go('#/'); break;
+      case 'qadd': quickAdd(); break;
+      case 'inboxAdd': case 'inboxAddQuick': { const el = a === 'inboxAddQuick' ? $('#inbox-quick') : $('#inbox-input'); const text = el && el.value.trim(); if (!text) { if (el) el.focus(); break; } inboxItems().push({ id: uid(), text, created: C.ymd(now()) }); save(); toast('اتضافت لصندوق الوارد'); render(); break; }
+      case 'inboxDel': { addTombstone('inbox', id); state.settings.inbox = inboxItems().filter(x => x.id !== id); save(); render(); break; }
+      case 'inboxTask': { const x = inboxItems().find(z => z.id === id); if (!x) break; addTombstone('inbox', id); state.items.push(Object.assign({ id: uid(), type: 'task', title: x.text, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: 'once', due: C.ymd(now()) })); state.settings.inbox = inboxItems().filter(z => z.id !== id); save(); toast('اتحولت لمهمة'); go('#/tasks'); break; }
+      case 'reviewSave': saveWeeklyReview(); break;
+      case 'enStartPlan': { const p = enPlanState(); if (!p.start) { p.start = C.ymd(now()); save(); render(); } break; }
+      case 'enWeekTick': { const p = enPlanState(), w = String(Math.max(1, Math.min(12, Number(b.dataset.w) || 1))), old = p.weeks[w] || {}; if (!p.start) p.start = C.ymd(now()); p.weeks[w] = { done: old.done ? 0 : 1, _u: Date.now() }; save(); render(); break; }
+      case 'weekShift': weekOffset = Math.max(-260, Math.min(260, weekOffset + Number(b.dataset.v || 0))); render(); break;
+      case 'weekNow': weekOffset = 0; render(); break;
+      case 'icsExport': exportCalendarICS(); break;
+      case 'qhadd': quickAddHabit(); break;
+      case 'cpl': qs[b.dataset.k] = Object.assign(qs[b.dataset.k] || {}, { pl: b.dataset.v }); render(); break;
+      case 'cgn': qs[b.dataset.k] = Object.assign(qs[b.dataset.k] || {}, { g: b.dataset.v }); render(); break;
+      case 'caladd': { const t2 = b.dataset.t, dy = b.dataset.d; if (t2 === 'task') addForm('task', { freq: 'once', due: dy }); else addForm(t2, { date: dy }); break; }
+      case 'habtick': C.toggleTask(state, it, C.parse(b.dataset.d)); save(); render(); break;
+      case 'pomo': pomoSheet(id); break;
+      case 'pstart': if (pomo) { if (!pomo.run) { pomo.end = Date.now() + pomo.left * 1000; pomo.run = true; } else { pomo.left = Math.max(0, Math.ceil((pomo.end - Date.now()) / 1000)); pomo.run = false; } b.textContent = pomo.run ? 'وقفة' : 'كمل'; } break;
+      case 'preset': if (pomo) { pomo.mins = +b.dataset.m; pomo.mode = b.dataset.mode === 'break' ? 'break' : 'focus'; pomo.left = pomo.mins * 60; pomo.run = false; const el2 = $('#ptime'); if (el2) el2.textContent = pfmt(pomo.left); const bb2 = $('#pstartbtn'); if (bb2) bb2.textContent = 'ابدأ'; } break;
+      case 'addquote': { const iq = $('#newquote'); if (iq && iq.value.trim()) { it.quotes = it.quotes || []; it.quotes.push({ t: iq.value.trim() }); save(); render(); } break; }
+      case 'delquote': it.quotes.splice(+b.dataset.i, 1); save(); render(); break;
+      case 'calsel': cal.sel = b.dataset.v; render(); break;
+      case 'calnav': { const n = new Date(cal.y, cal.m + (+b.dataset.v), 1); cal.y = n.getFullYear(); cal.m = n.getMonth(); render(); break; }
+      case 'calplan': addForm('plan', { date: cal.sel || C.ymd(d) }); break;
+      case 'autocover': autoCover(it, b); break;
+      case 'rdel': { const rid = b.dataset.id; const it0 = state.items.find(x => x.id === rid); if (!it0) break; confirmDel(it0.title, () => { const ix = state.items.findIndex(x => x.id === rid); if (ix < 0) return; const snap = state.items[ix]; const logs = state.log.filter(l => l.id === rid); state.items.splice(ix, 1); state.log = state.log.filter(l => l.id !== rid); addTombstone('item', rid); save(); render(); toastUndo('تم الحذف', () => { state.items.splice(Math.min(ix, state.items.length), 0, snap); state.log.push(...logs); state.settings._tombstones = tombstones().filter(x => !(x.kind === 'item' && x.id === rid)); save(); render(); }); }); break; }
+      case 'redit': editSheet(b.dataset.id); break;
+      case 'rsave': saveEdit(b.dataset.id); break;
+      case 'lang': setLang(b.dataset.v); break;
+      case 'tpl': useTpl(+b.dataset.i); break;
+      case 'tpls': tplSheet(); break;
+      case 'dlraw': { try { const raw = localStorage.getItem(KEY + '_corrupt') || localStorage.getItem(KEY + '_dropped'); if (raw) dlText('mutabeti-recovered-' + C.ymd(now()) + '.json', raw, 'application/json'); else toast('مفيش نسخة محفوظة'); } catch (e) { toast('تعذّر قراءة النسخة'); } break; }
+      case 'dismissraw': loadInfo.corrupt = false; loadInfo.dropped = 0; render(); break;
+      case 'restoreprev': { try { const raw = localStorage.getItem(KEY + '_prev'); if (raw) doImport(raw); } catch (e) { } break; }
+      case 'importConfirm': confirmImport(); break;
+      case 'importCancel': pendingImport = null; closeSheet(); break;
+      case 'reloadapp': location.reload(); break;
+      case 'snooze': state.settings.bkSnooze = Date.now() + 864e5; save(); render(); break;
+      case 'gedit': goalSheet(b.dataset.id); break;
+      case 'gsave': goalSave(b.dataset.id); break;
+      case 'gdel': { const id = b.dataset.id; const g0 = goalsList().find(x => x.id === id); confirmDel(g0 ? g0.title : '', () => { state.settings.goals = goalsList().filter(x => x.id !== id); pendingDel = null; save(); toast('تم الحذف'); render(); }); break; }
+      case 'rng': state.settings.rng = b.dataset.v; state.settings.roff = 0; save(); render(); break;
+      case 'roff': state.settings.roff = +b.dataset.v === 0 ? 0 : (state.settings.roff || 0) + (+b.dataset.v); save(); render(); break;
+      case 'ypn': yp.y = String(+(yp.y || now().getFullYear()) + (+b.dataset.v)); render(); break;
+      case 'yplan': planSheet(); break;
+      case 'ypsave': { const y = yp.y || String(now().getFullYear()); document.querySelectorAll('#sheet .ypc:checked').forEach(x => { const t = find(x.value); if (t) t.py = y; }); save(); closeSheet(); toast('تمت الإضافة'); render(); break; }
+      case 'ypdel': if (it) { delete it.py; save(); render(); } break;
+      case 'tsort': tf.sort = b.dataset.v; render(); break;
+      case 'tfreq': tf.freq = b.dataset.v; render(); break;
+      case 'tcat': tf.cat = b.dataset.v; render(); break;
+      case 'ctype': qs[b.dataset.k] = Object.assign(qs[b.dataset.k] || {}, { t: b.dataset.v, st: 'all' }); render(); break;
+      case 'cst': qs[b.dataset.k] = Object.assign(qs[b.dataset.k] || {}, { st: b.dataset.v }); render(); break;
+      case 'view': state.settings.views = state.settings.views || {}; state.settings.views[b.dataset.t] = b.dataset.v; save(); render(); break;
+      case 'add': b.dataset.t ? addForm(b.dataset.t) : addChooser(); break;
+      case 'create': create(b.dataset.t); break;
+      case 'closesheet': { const hr = b.tagName === 'A' && b.getAttribute('href'); if (hr && hr[0] === '#') { e.preventDefault(); closeSheet(); go(hr); } else closeSheet(); break; }
+      case 'cmdadd': closeSheet(); addForm(b.dataset.t); break;
+      case 'coverurl': coverUrlForm(id); break;
+      case 'coversave': { const v = $('#curl').value.trim(); if (!/^https?:\/\//i.test(v)) { toast('الرابط لازم يبدأ بـ http'); break; } it.cover = v; save(); closeSheet(); render(); break; }
+      case 'coverrm': delete it.cover; save(); render(); break;
+      case 'del': { const it0 = state.items.find(x => x.id === id); if (!it0) break; confirmDel(it0.title, () => { const ix = state.items.findIndex(x => x.id === id); if (ix < 0) return; const snap = state.items[ix]; const logs = state.log.filter(l => l.id === id); state.items.splice(ix, 1); state.log = state.log.filter(l => l.id !== id); addTombstone('item', id); save(); go('#/'); toastUndo('تم الحذف', () => { state.items.splice(Math.min(ix, state.items.length), 0, snap); state.log.push(...logs); state.settings._tombstones = tombstones().filter(x => !(x.kind === 'item' && x.id === id)); save(); go('#/item/' + id); }); }); break; }
+      case 'catadd': catAdd(b.dataset.g); break;
+      case 'catdel': { const g = b.dataset.g; const nm = catList(g)[+b.dataset.i]; confirmDel(nm || '', () => { const l = catList(g).slice(); l.splice(+b.dataset.i, 1); setCats(g, l); }); break; }
+      case 'catreset': setCats(b.dataset.g, null); toast('رجعت القائمة الأصلية'); break;
+      case 'accent': applyAccent(b.dataset.v, true); render(); break;
+      case 'theme': if (b.dataset.v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', b.dataset.v); try { localStorage.setItem(KEY + '_theme', b.dataset.v); } catch (e) { } syncThemeColor(); render(); break;
+      case 'export': exportJson(); markBackup(); break;
+      case 'showjson': $('#jsonbox').innerHTML = `<textarea id="jtxt" rows="6" dir="ltr" style="margin-top:8px"></textarea><div class="big-btns"><button class="btn" data-act="copyjson">نسخ</button><button class="btn pri" data-act="importtxt">استيراد من النص</button></div>`; $('#jtxt').value = JSON.stringify(state); break;
+      case 'copyjson': $('#jtxt').select(); try { document.execCommand('copy'); toast('تم النسخ'); } catch (e) { toast('حدد النص وانسخه'); } break;
+      case 'importtxt': doImport($('#jtxt').value); break;
+      case 'demo': demo(); break;
+      case 'wipe':
+        if (b.dataset.sure) { state = { v: 2, items: [], log: [], settings: { name: '', views: {} } }; save(); toast('تم المسح'); go('#/'); }
+        else { b.dataset.sure = '1'; b.textContent = wipeSignedIn() ? 'هيمسح السحابة وكل أجهزتك. اضغط تاني للتأكيد' : 'اضغط تاني للتأكيد'; }
+        break;
+    }
+  });
+  const CMD_ITEMS = [
+    ['#/','🏠','الرئيسية'],['#/tasks','✅','المهام'],['#/day','🕒','جدول اليوم'],['#/habits','🔁','العادات'],['#/books','📚','الكتب'],['#/learning','🎓','التعلّم والكورسات'],['#/movies','🎬','الأفلام'],['#/plans','🗺️','الخطط'],['#/calendar','📅','التقويم'],['#/money','💰','المصاريف'],['#/inbox','📥','صندوق الوارد'],['#/review','📝','المراجعة الأسبوعية'],['#/goals','🎯','أهداف السنة'],['#/report','📈','التقرير الشهري'],['#/settings','⚙️','الإعدادات'],[null,'＋','إضافة مهمة','task'],[null,'📚','إضافة كتاب','book'],[null,'🎓','إضافة كورس','playlist']
+  ];
+  function commandPalette() {
+    sheet(`<h3>⌘ لوحة الأوامر</h3><p class="muted">ابحث عن صفحة أو إجراء بسرعة</p><input id="cmdq" type="search" placeholder="اكتب اسم الصفحة أو الإجراء…" autocomplete="off"><div id="cmdresults" class="box list" style="margin-top:10px"></div><div class="muted" style="margin-top:8px">اختصار لوحة المفاتيح: Ctrl + K أو ⌘ + K</div>`);
+    const renderCmd = () => { const q = ($('#cmdq').value || '').trim().toLowerCase(); const found = CMD_ITEMS.filter(x => !q || (x[1] + ' ' + x[2]).toLowerCase().includes(q)); $('#cmdresults').innerHTML = found.map(x => x[0] ? `<a class="row" href="${x[0]}" data-act="closesheet"><b>${x[1]}</b><span class="t">${esc(x[2])}</span><span class="muted">فتح ←</span></a>` : `<button class="row" style="width:100%;text-align:right" data-act="cmdadd" data-t="${x[3]}"><b>${x[1]}</b><span class="t">${esc(x[2])}</span><span class="muted">إضافة ←</span></button>`).join('') || '<div class="empty">مفيش نتائج</div>'; };
+    renderCmd(); $('#cmdq').addEventListener('input', renderCmd); setTimeout(() => $('#cmdq') && $('#cmdq').focus(), 40);
+  }
+  function setCats(g, l) { state.settings.cats = state.settings.cats || {}; if (l) state.settings.cats[g] = l; else delete state.settings.cats[g]; save(); render(); }
+  function catAdd(g) { const el = $('#newcat-' + g); const v = el && el.value.trim(); if (!v) return; const l = catList(g).slice(); if (l.includes(v)) { toast('التصنيف موجود'); return; } l.push(v); setCats(g, l); }
+  document.addEventListener('change', e => {
+    if (e.target && e.target.dataset && e.target.dataset.enDay) {
+      const p = enPlanState(), k = e.target.dataset.enDay;
+      if (!['w','l','s','r'].includes(k)) return;
+      if (!p.start) p.start = C.ymd(now());
+      const d = C.ymd(now()), rec = p.days[d] || {};
+      rec[k] = e.target.checked ? 1 : 0; rec['_u' + k] = Date.now(); rec._u = Math.max(rec._u || 0, rec['_u' + k]);
+      p.days[d] = rec; save(); render(); return;
+    }
+    if (e.target && e.target.dataset && e.target.dataset.enTest != null) {
+      const p = enPlanState(), w = String(Math.max(1, Math.min(12, Number(e.target.dataset.enTest) || 1))), raw = e.target.value.trim();
+      if (raw !== '' && (!/^\d+$/.test(raw) || Number(raw) < 0 || Number(raw) > 15)) { e.target.value = p.tests[w] && p.tests[w].score != null ? p.tests[w].score : ''; toast(X('الدرجة لازم تكون من 0 إلى 15','Score must be from 0 to 15')); return; }
+      const score = raw === '' ? null : Number(raw);
+      p.tests[w] = { score, _u: Date.now() }; save(); toast(X('تم حفظ الدرجة','Score saved')); return;
+    }
+    if (e.target.id === 'day-date') { dayViewDate = e.target.value || C.ymd(now()); render(); return; }
+    if (e.target.dataset && e.target.dataset.subtaskEdit) { const it0 = find(e.target.dataset.id), st = it0 && (it0.subtasks || []).find(x => x.id === e.target.dataset.subtaskEdit), v = e.target.value.trim(); if (st && v) { st.t = v.slice(0,500); st.updated = Date.now(); save(); } else if (st) { e.target.value = st.t; toast('اكتب اسم المهمة الفرعية'); } return; }
+    if (e.target.dataset && e.target.dataset.fsel) { const d = e.target.dataset, v = e.target.value, q0 = qs[d.k] || {}; if (d.fsel === 'ctype') qs[d.k] = Object.assign(q0, { t: v, st: 'all' }); else if (d.fsel === 'cst') qs[d.k] = Object.assign(q0, { st: v }); else if (d.fsel === 'cgn') qs[d.k] = Object.assign(q0, { g: v }); else if (d.fsel === 'cpl') qs[d.k] = Object.assign(q0, { pl: v }); else if (d.fsel === 'tsort') tf.sort = v; else if (d.fsel === 'tfreq') tf.freq = v; else if (d.fsel === 'tcat') tf.cat = v; else if (d.fsel === 'mxtab') mx.tab = v; else if (d.fsel === 'iper') mx.ip = +v; else if (d.fsel === 'isort') mx.is = v; render(); return; }
+    if (e.target.dataset && e.target.dataset.te != null && e.target.dataset.id) {
+      const it0 = find(e.target.dataset.id); const v0 = e.target.value.trim();
+      if (it0 && it0.todos && it0.todos[+e.target.dataset.te]) { if (v0) { it0.todos[+e.target.dataset.te].t = v0; save(); toast('تم التعديل'); } render(); } return;
+    }
+    if (e.target.dataset && e.target.dataset.cr) {
+      const [g, ix] = e.target.dataset.cr.split('|'); const l = catList(g).slice(); const old = l[+ix]; const nv = e.target.value.trim();
+      if (!nv || nv === old) { render(); return; } if (l.includes(nv)) { toast('التصنيف موجود'); render(); return; }
+      l[+ix] = nv; { const fld = g === 'platform' ? 'platform' : 'genre', gg = g === 'platform' ? 'course' : g; state.items.forEach(it => { if (catGroup(it.type) === gg && it[fld] === old) it[fld] = nv; }); } setCats(g, l); toast('تم التعديل'); return;
+    }
+    const el = e.target; const k = el.dataset && el.dataset.f; if (!k || el.dataset.new) return;
+    const id = location.hash.split('/')[2]; const it = find(id); if (!it) return;
+    const f = T[it.type].fields.find(x => x[0] === k);
+    let v = el.value; if (f && (f[2] === 'num')) v = C.num(v); if (k === 'rating') v = C.num(v);
+    if (it.type === 'task' && (k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) { delete it[k]; addTombstone(k === 'startTime' ? 'taskField_startTime' : 'taskField_durationMin', it.id); save(); render(); return; }
+    if (it.type === 'task' && k === 'startTime' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v))) { delete it[k]; save(); render(); return; }
+    if (k === 'title') { v = v.replace(/\s+/g, ' ').trim(); if (!v) { el.value = it.title; toast('العنوان مينفعش يبقى فاضي'); return; } }
+    it[k] = v;
+    if (it.type === 'task' && k === 'startTime') removeTombstone('taskField_startTime', it.id);
+    if (it.type === 'task' && k === 'durationMin') removeTombstone('taskField_durationMin', it.id);
+    if (['book','playlist','cert'].includes(it.type) && k === 'weeklyEstimateMin') { if (!(v >= 1 && v <= 1000000)) { const had = it.weeklyEstimateMin != null; delete it.weeklyEstimateMin; if (had) addTombstone('itemField_weeklyEstimateMin', it.id); save(); render(); return; } removeTombstone('itemField_weeklyEstimateMin', it.id); }
+    if (it.type === 'playlist' && k === 'cs' && v === 'done' && C.num(it.total) > 0) it.watched = C.num(it.total);
+    if (it.type === 'playlist' && k === 'cs' && v === 'new') it.watched = 0;
+    if ((k === 'cs' && v !== 'new') || (k === 'status' && it.type === 'cert' && v !== 'planned')) { if (!it.sdate) it.sdate = C.ymd(now()); }
+    if (it.type === 'task' && k === 'freq' && v !== 'once') delete it.due;
+    if (it.type === 'book' && k === 'read' && C.num(it.pages) > 0 && C.num(v) >= C.num(it.pages)) it.status = 'done';
+    if (it.type === 'book' && k === 'read' && it.status === 'done' && C.num(it.pages) > 0 && C.num(v) < C.num(it.pages)) it.status = 'reading';
+    if (it.type === 'book' && it.status === 'done' && !C.num(it.rating)) setTimeout(() => toast('خلصته! قيّمه ⭐ من حقل التقييم'), 60);
+    save(); render();
+  });
+  document.addEventListener('input', e => {
+    const el = e.target;
+    if (el.id === 'notes') { const it = find(el.dataset.id); if (it) { it.notes = el.value; clearTimeout(window.__nt); window.__nt = setTimeout(save, 300); } }
+    if (el.id === 'tq') { tf.q = el.value; debounceSearch('tasks', updateTaskResults); }
+    if (el.id === 'cq') { const k = el.dataset.k; qs[k] = Object.assign(qs[k] || {}, { q: el.value }); debounceSearch('collection-' + k, () => updateCollectionResults(k)); }
+    if (el.id === 'gq') { debounceSearch('global', () => { const q = el.value.trim().toLowerCase(); const box = $('#gres'); if (!box) return; if (!q) { box.innerHTML = ''; return; } const r = state.items.filter(i => (i.title + ' ' + (i.author || '') + ' ' + (i.code || '') + ' ' + (i.cat || '') + ' ' + (i.notes || '') + ' ' + (i.subtasks || []).map(x => x.t).join(' ') + ' ' + (i.linkedNotes || []).map(x => x.text).join(' ')).toLowerCase().includes(q)).slice(0, 8); const xr = mxSearch(q); box.innerHTML = `<div class="box list" style="margin-top:8px">${r.length || xr ? r.map(rowItem).join('') + xr : '<div class="empty">مفيش نتائج</div>'}</div>`; }); }
+    if (el.id === 'sname') { state.settings.name = el.value; save(); }
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); commandPalette(); return; }
+    if (e.key === 'Enter' && e.target.id === 'newtodo') { const id = location.hash.split('/')[2]; const it = find(id); const v = e.target.value.trim(); if (it && v) { it.todos = it.todos || []; it.todos.push({ t: v, d: false }); save(); render(); $('#newtodo').focus(); } }
+    if (e.key === 'Enter' && e.target.id === 'new-subtask') { e.preventDefault(); const id = location.hash.split('/')[2], it = find(id), v = e.target.value.trim(); if (it && v) { it.subtasks = Array.isArray(it.subtasks) ? it.subtasks : []; it.subtasks.push({ id: uid(), t: v.slice(0,500), done: false, updated: Date.now() }); save(); render(); $('#new-subtask').focus(); } }
+    if (e.key === 'Enter' && e.target.id && e.target.id.startsWith('newcat-')) catAdd(e.target.id.slice(7));
+    if (e.key === 'Enter' && e.target.id === 'qat') quickAdd();
+    if (e.key === 'Enter' && (e.target.id === 'inbox-input' || e.target.id === 'inbox-quick')) { e.preventDefault(); const b = e.target.id === 'inbox-quick' ? document.querySelector('[data-act=\"inboxAddQuick\"]') : document.querySelector('[data-act=\"inboxAdd\"]'); if (b) b.click(); }
+    if (e.key === 'Enter' && e.target.id === 'qah') quickAddHabit();
+    if (e.key === 'Enter' && e.target.id === 'newquote') { const id2 = location.hash.split('/')[2]; const it2 = find(id2); const v2 = e.target.value.trim(); if (it2 && v2) { it2.quotes = it2.quotes || []; it2.quotes.push({ t: v2 }); save(); render(); } }
+    if (e.key === 'Enter' && e.target.id === 'f-title') { const b = $('#sheet [data-act=create]'); if (b) create(b.dataset.t); }
+    if (e.key === 'Escape') closeSheet();
+  });
+  window.addEventListener('hashchange', render);
+  $('#menubtn').onclick = () => document.body.classList.toggle('menu');
+  $('#scrim').onclick = () => document.body.classList.remove('menu');
+  $('#topadd').onclick = () => addChooser();
+  $('#cmdbtn').onclick = () => commandPalette();
+  try { const th = localStorage.getItem(KEY + '_theme'); if (th && th !== 'auto') document.documentElement.setAttribute('data-theme', th); } catch (e) { }
+  if (state.settings.lang === 'en') setLang('en', true);
+  try { applyAccent(localStorage.getItem(KEY + '_accent') || 'green', false); } catch (e) { }
+  try { if (history.state && history.state.sabeeliSheet) history.replaceState(null, ''); } catch (e) { }
+  window.addEventListener('popstate', () => { if (sheetBack > 0) { sheetBack--; if (sheetBack === 0) flushGo(); return; } const sh = $('#sheet'); if (sh) { sh.__hist = false; closeSheet(); } });
+  syncThemeColor(); try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeColor); } catch (e) { }
+  pwaInit();
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+  window.addEventListener('storage', ev => {
+    if (ev.key !== KEY || !ev.newValue) return;
+    try {
+      const v = C.validate(JSON.parse(ev.newValue)); if (!v) return;
+      state = v; dataRevision++; summaryCache.clear(); const ae = document.activeElement;
+      if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) render();
+    } catch (e) { }
+  });
+  window.addEventListener('pagehide', () => { clearTimeout(window.__nt); save(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(window.__nt); save(); } });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target && e.target.matches && e.target.matches('tr[data-href]')) { location.hash = e.target.dataset.href; return; }
+    if (e.key !== 'Tab') return; const sh = $('#sheet'); if (!sh) return;
+    const f = [...sh.querySelectorAll('button,input,select,textarea,a[href],[tabindex]:not([tabindex="-1"])')].filter(x => !x.disabled && x.offsetParent !== null); if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (!sh.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+  // ---------- cloud sync (Supabase) ----------
+  const SBU = 'https://vflpbpjxxpyqobksabde.supabase.co', SBK = 'sb_publishable_SfXmk38uQDNN2m5FwP2dtg_uRIkcdL0';
+  const SKEY = KEY + '_sb', MKEY = KEY + '_sbmeta';
+  let sbSess = null, sbMeta = { rev: 0, uid: null, dirty: false, last: 0 }, sbBusy = false, sbRetryPending = false, sbMsg = '', sbT = null, sbVer = 0, sbSent = '';
+  try { sbSess = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { }
+  try { sbMeta = Object.assign(sbMeta, JSON.parse(localStorage.getItem(MKEY) || 'null') || {}); } catch (e) { }
+  const sbSaveMeta = () => { try { localStorage.setItem(MKEY, JSON.stringify(sbMeta)); } catch (e) { } };
+  const wipeSignedIn = () => { try { return !!sbSess; } catch (e) { return false; } };
+  const sbSaveSess = () => { try { if (sbSess) localStorage.setItem(SKEY, JSON.stringify(sbSess)); else localStorage.removeItem(SKEY); } catch (e) { } };
+  const sbJson = () => { const s = Object.assign({}, state); delete s.fresh; return JSON.stringify(s); };
+  async function sbFetch(path, opt) {
+    opt = opt || {};
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+    try {
+      const r = await fetch(SBU + path, Object.assign({ cache: 'no-store' }, opt, { signal: ac.signal, headers: Object.assign({ apikey: SBK, 'Content-Type': 'application/json' }, opt.headers || {}) }));
+      const ct = r.headers.get('content-type') || '';
+      if (!ct.includes('json')) throw new Error('net');
+      let j = null; try { j = await r.json(); } catch (e) { }
+      if (ac.signal.aborted) throw new Error('net');
+      return { ok: r.ok, status: r.status, json: j };
+    } catch (e) { if (e && e.name === 'AbortError') throw new Error('net'); throw e; }
+    finally { clearTimeout(tm); }
+  }
+  function sbSetSess(j) { sbSess = { at: j.access_token, rt: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, uid: j.user && j.user.id, email: j.user && j.user.email }; sbSaveSess(); }
+  // another tab may have refreshed the (single-use) refresh token already: read what it saved before using or burning ours
+  function sbStored() { try { const x = JSON.parse(localStorage.getItem(SKEY) || 'null'); return x && typeof x.rt === 'string' && sbSess && x.uid === sbSess.uid ? x : null; } catch (e) { return null; } }
+  async function sbToken(again) {
+    if (!sbSess) return null;
+    if (Date.now() > sbSess.exp - 60000) {
+      const st = sbStored();
+      if (st && st.rt !== sbSess.rt) { sbSess = st; if (Date.now() <= sbSess.exp - 60000) return sbSess.at; }
+      const usedRt = sbSess.rt;
+      const r = await sbFetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: usedRt }) });
+      if (r.ok && r.json && r.json.access_token) sbSetSess(r.json);
+      else if (r.status === 400 || r.status === 401) {
+        const st2 = sbStored();
+        if (st2 && st2.rt !== usedRt && !again) { sbSess = st2; return sbToken(true); } // the other tab won the race: use its session instead of signing out
+        sbSess = null; sbSaveSess(); return null;
+      }
+      else throw new Error('net');
+    }
+    return sbSess.at;
+  }
+  function tombstones() { state.settings = state.settings || {}; return Array.isArray(state.settings._tombstones) ? state.settings._tombstones : (state.settings._tombstones = []); }
+  function addTombstone(kind, id) { if (!id) return; const a = tombstones(); if (!a.some(x => x && x.kind === kind && x.id === id)) a.push({ kind, id, at: Date.now() }); }
+  function removeTombstone(kind, id) { state.settings._tombstones = tombstones().filter(x => !(x && x.kind === kind && x.id === id)); }
+  function applyTombstones(data) {
+    const s = data.settings || {}, ts = Array.isArray(s._tombstones) ? s._tombstones : [];
+    const dead = new Set(ts.filter(x => x && typeof x.kind === 'string' && typeof x.id === 'string').map(x => x.kind + '|' + x.id));
+    data.items = (data.items || []).filter(x => !dead.has('item|' + x.id));
+    data.items.forEach(x => {
+      if (Array.isArray(x.subtasks)) x.subtasks = x.subtasks.filter(n => !dead.has('subtask|' + n.id));
+      if (Array.isArray(x.linkedNotes)) x.linkedNotes = x.linkedNotes.filter(n => !dead.has('linkedNote|' + n.id));
+      if (dead.has('taskField_startTime|' + x.id)) delete x.startTime;
+      if (dead.has('taskField_durationMin|' + x.id)) delete x.durationMin;
+      if (dead.has('itemField_weeklyEstimateMin|' + x.id)) delete x.weeklyEstimateMin;
+    });
+    data.log = (data.log || []).filter(x => !dead.has('item|' + x.id));
+    if (Array.isArray(s.inbox)) s.inbox = s.inbox.filter(x => !dead.has('inbox|' + x.id));
+    if (data.exp) {
+      ['tx','inc','loans','lists','fixed','errands','errTpl','savingsGoals'].forEach(k => { if (Array.isArray(data.exp[k])) data.exp[k] = data.exp[k].filter(x => !dead.has(k + '|' + x.id)); });
+      (data.exp.loans || []).forEach(x => { if (Array.isArray(x.pays)) x.pays = x.pays.filter(p => !dead.has('pays|' + p.id)); });
+      (data.exp.lists || []).forEach(x => { if (Array.isArray(x.items)) x.items = x.items.filter(i => !dead.has('listitems|' + i.id)); });
+    }
+    return data;
+  }
+  function sbMerge(a, b) {
+    const sa = a.settings || {}, sb = b.settings || {};
+    const ts = (Array.isArray(sa._tombstones) ? sa._tombstones : []).concat(Array.isArray(sb._tombstones) ? sb._tombstones : []);
+    const tm = new Map(); ts.filter(x => x && typeof x.kind === 'string' && typeof x.id === 'string').forEach(x => tm.set(x.kind + '|' + x.id, x));
+    const dead = new Set([...tm.values()].map(x => x.kind + '|' + x.id));
+    const settings = Object.assign({}, sb, sa, { _tombstones: [...tm.values()] });
+    if (Array.isArray(sa.inbox) || Array.isArray(sb.inbox)) { const im = new Map(); (sa.inbox || []).forEach(x => im.set(x.id, x)); (sb.inbox || []).forEach(x => { if (!im.has(x.id)) im.set(x.id, x); }); settings.inbox = [...im.values()].filter(x => !dead.has('inbox|' + x.id)); }
+    if (sa.weeklyReviews || sb.weeklyReviews) settings.weeklyReviews = Object.assign({}, sb.weeklyReviews || {}, sa.weeklyReviews || {});
+    const mergeEnPlan = (left, right) => {
+      if (!left && !right) return undefined;
+      const x = left && typeof left === 'object' ? left : {}, y = right && typeof right === 'object' ? right : {};
+      const out = { start: [x.start,y.start].filter(Boolean).sort()[0] || '', days: {}, weeks: {}, tests: {} };
+      const mergeMap = (aa, bb, kind) => {
+        const keys = new Set([...Object.keys(aa || {}), ...Object.keys(bb || {})]);
+        keys.forEach(k => {
+          const a0 = aa && aa[k], b0 = bb && bb[k];
+          if (!a0) { out[kind][k] = Object.assign({}, b0); return; }
+          if (!b0) { out[kind][k] = Object.assign({}, a0); return; }
+          if (kind === 'days') {
+            const z = {};
+            ['w','l','s','r'].forEach(f => {
+              const ua = Number(a0['_u'+f] || a0._u || 0), ub = Number(b0['_u'+f] || b0._u || 0);
+              const pick = ub > ua ? b0 : a0;
+              if (pick[f] != null) z[f] = pick[f];
+              const u = Math.max(ua,ub); if (u) z['_u'+f] = u;
+            });
+            z._u = Math.max(Number(a0._u || 0), Number(b0._u || 0)); out[kind][k] = z;
+          } else {
+            out[kind][k] = Number(b0._u || 0) > Number(a0._u || 0) ? Object.assign({}, b0) : Object.assign({}, a0);
+          }
+        });
+      };
+      mergeMap(x.days,y.days,'days'); mergeMap(x.weeks,y.weeks,'weeks'); mergeMap(x.tests,y.tests,'tests');
+      return out;
+    };
+    const ep = mergeEnPlan(sa.enPlan, sb.enPlan); if (ep) settings.enPlan = ep;
+    const itemMap = new Map();
+    a.items.forEach(i => itemMap.set(i.id, i));
+    b.items.forEach(i => {
+      const old = itemMap.get(i.id);
+      if (!old) { itemMap.set(i.id, i); return; }
+      const mergedItem = Object.assign({}, i, old);
+      { const da = old.done, db = i.done, isM = x => x && typeof x === 'object' && !Array.isArray(x); if (isM(da) || isM(db)) mergedItem.done = Object.assign({}, isM(db) ? db : {}, isM(da) ? da : {}); } // ticks from both devices are kept
+      for (const key of ['subtasks','linkedNotes']) {
+        if (Array.isArray(old[key]) || Array.isArray(i[key])) {
+          const cm = new Map();
+          (old[key] || []).forEach(n => cm.set(n.id, n));
+          (i[key] || []).forEach(n => { const prev = cm.get(n.id); if (!prev || Number(n.updated || 0) > Number(prev.updated || 0)) cm.set(n.id, n); });
+          mergedItem[key] = [...cm.values()].filter(n => !dead.has((key === 'subtasks' ? 'subtask' : 'linkedNote') + '|' + n.id));
+        }
+      }
+      itemMap.set(i.id, mergedItem);
+    });
+    const items = [...itemMap.values()];
+    const logMap = new Map(); const logKey = l => l.sid ? 'sid|' + l.sid : l.d + '|' + l.id; a.log.forEach(l => logMap.set(logKey(l), l)); b.log.forEach(l => { const k = logKey(l); if (!logMap.has(k)) logMap.set(k, l); }); const log = [...logMap.values()];
+    const merged = C.validate(Object.assign({}, b, a, { items, log, settings, exp: mergeExpense(a.exp, b.exp, settings._tombstones) }));
+    return merged ? applyTombstones(merged) : null;
+  }
+  function mergeExpense(a, b, ts) {
+    if (!a && !b) return undefined;
+    const out = Object.assign({}, b || {}, a || {}), dead = new Set((ts || []).map(x => x.kind + '|' + x.id));
+    ['tx','inc','loans','lists','fixed','errands','errTpl','savingsGoals'].forEach(k => {
+      const aa = a && Array.isArray(a[k]) ? a[k] : [], bb = b && Array.isArray(b[k]) ? b[k] : [], seen = new Set(aa.map(x => x.id));
+      out[k] = aa.concat(bb.filter(x => !seen.has(x.id))).filter(x => !dead.has(k + '|' + x.id));
+    });
+    if (Array.isArray(out.tx)) { const fxSeen = new Set(); out.tx = out.tx.filter(x => { if (!x || !x.fx || !x.fm) return true; const key = x.fx + '|' + x.fm; if (fxSeen.has(key)) return false; fxSeen.add(key); return true; }); } // one fixed expense per item per month, even if an older build created it twice
+    ['fxskip', 'tplDone'].forEach(k => { const la = a && Array.isArray(a[k]) ? a[k] : null, lb = b && Array.isArray(b[k]) ? b[k] : null; if (la || lb) out[k] = [...new Set((la || []).concat(lb || []))]; });
+    return out;
+  }
+  function sbApplyLocal(v) {
+    state = applyTombstones(v); dataRevision++; summaryCache.clear(); try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { }
+    const ae = document.activeElement;
+    if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) render();
+  }
+  const sbEmptyOf = s => !s.items.length && !(s.log && s.log.length) && !(s.settings.inbox && s.settings.inbox.length) && !(s.settings.weeklyReviews && Object.keys(s.settings.weeklyReviews).length) && !(s.settings.enPlan && (s.settings.enPlan.start || Object.keys(s.settings.enPlan.days || {}).length || Object.keys(s.settings.enPlan.weeks || {}).length || Object.keys(s.settings.enPlan.tests || {}).length)) && !(s.exp && ['inc','loans','tx','lists','fixed','errands','errTpl','savingsGoals'].some(k => Array.isArray(s.exp[k]) && s.exp[k].length));
+  const sbEmpty = () => sbEmptyOf(state);
+  function sbStat(t) { sbMsg = t; const el = $('#sbstat'); if (el) el.textContent = sbStatText(); }
+  function sbStatText() {
+    if (!sbSess) return '';
+    if (sbMsg === 'busy') return X('بيتزامن...', 'Syncing...');
+    if (sbMsg === 'off') return X('مفيش نت دلوقتي. التعديلات متحفوظة على الجهاز وهتتزامن أول ما النت يرجع.', 'Offline. Changes are saved on this device and will sync when you are back online.');
+    if (sbMsg === 'err') return X('حصلت مشكلة في المزامنة. التعديلات لسه على جهازك، وهنحاول تاني.', 'Sync problem. Your changes are still on this device; will retry.');
+    if (sbMsg === 'newer') return X('بيانات السحابة محفوظة بنسخة أحدث من التطبيق ده. حدّث التطبيق (أغلقه وافتحه تاني). المزامنة موقوفة ولم يتم تغيير أي حاجة.', 'Cloud data was saved by a newer version of the app. Update the app (close and reopen it). Sync is paused and nothing was changed.');
+    if (sbMsg === 'out') return X('الجلسة انتهت، سجّل دخول تاني.', 'Session ended, please sign in again.');
+    const t = sbMeta.last ? new Date(sbMeta.last).toLocaleTimeString(isEn() ? 'en-US' : 'ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : '';
+    return (sbMeta.dirty ? X('فيه تعديلات لسه متتزامنتش', 'Changes pending sync') : X('متزامن ✓', 'Synced ✓')) + (t ? ' · ' + t : '');
+  }
+  function syncDirty() {
+    if (!sbSess) return;
+    const j = sbJson(); if (j === sbSent) return;
+    sbSent = j; sbMeta.dirty = true; sbVer++; sbSaveMeta();
+    clearTimeout(sbT); sbT = setTimeout(sbSync, 1500);
+  }
+  async function sbSync() {
+    if (!sbSess) return;
+    if (sbBusy) { sbRetryPending = true; return; }
+    const accountChanged = sbMeta.uid !== sbSess.uid;
+    let switchChoice = 'merge';
+    if (accountChanged && !sbEmpty()) {
+      const choice = window.prompt(X('الحساب الحالي مختلف عن آخر حساب تمت مزامنته. اختر: 1 = استخدام بيانات الحساب السحابي واستبدال بيانات هذا الجهاز، 2 = دمج بيانات هذا الجهاز مع الحساب الجديد، 3 = إلغاء المزامنة. لا يتم أي تغيير قبل اختيارك.', 'This is a different cloud account. Choose: 1 = use cloud data and replace this device, 2 = merge this device data into the new account, 3 = cancel sync. Nothing changes until you choose.'), '3');
+      if (choice === '1') switchChoice = 'cloud'; else if (choice === '2') switchChoice = 'merge'; else { sbStat(''); return; }
+    }
+    if (navigator.onLine === false) { sbStat('off'); return; }
+    sbBusy = true; sbStat('busy');
+    try {
+      for (let round = 0; round < 3; round++) {
+        const tok = await sbToken(); if (!tok) { sbStat('out'); return; }
+        const H = { Authorization: 'Bearer ' + tok };
+        // cheap check first: when this device is in sync and has nothing to send, ask only for the revision number
+        if (sbMeta.uid === sbSess.uid && !sbMeta.dirty && !sbEmpty()) {
+          const q = await sbFetch('/rest/v1/app_state?select=rev&user_id=eq.' + sbSess.uid, { headers: H });
+          if (!q.ok) throw new Error('srv');
+          const r0 = q.json && q.json[0];
+          if (r0 && Number(r0.rev) <= sbMeta.rev) { sbMeta.last = Date.now(); sbSaveMeta(); break; }
+        }
+        const g = await sbFetch('/rest/v1/app_state?select=data,rev&user_id=eq.' + sbSess.uid, { headers: H });
+        if (!g.ok) throw new Error('srv');
+        const row = g.json && g.json[0];
+        // data written by a newer app version: never merge it through this older code or write over it
+        if (row && row.data && Number(row.data.v) > 2) { sbStat('newer'); return; }
+        const same = sbMeta.uid === sbSess.uid;
+        if (!row) {
+          if (!same && switchChoice === 'cloud' && !sbEmpty()) { if (!window.confirm(X('الحساب السحابي الجديد لا يحتوي على بيانات. هل تريد بدءه فارغًا ومسح بيانات هذا الجهاز؟', 'The new cloud account is empty. Start it empty and replace this device data?'))) { sbStat(''); return; } state = { v: 2, items: [], log: [], settings: { name: '', views: {}, _tombstones: [] } }; sbApplyLocal(state); }
+          if (sbEmpty() && !same) { sbMeta = { rev: 0, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSaveMeta(); sbSent = sbJson(); break; }
+          try { localStorage.setItem(KEY + '_presync', JSON.stringify(state)); } catch (e) { }
+          const ver = sbVer;
+          const p = await sbFetch('/rest/v1/app_state', { method: 'POST', headers: Object.assign({ Prefer: 'return=representation' }, H), body: JSON.stringify({ user_id: sbSess.uid, data: JSON.parse(sbJson()), rev: 1 }) });
+          if (p.status === 409) continue;
+          if (!p.ok) throw new Error('srv');
+          sbSent = sbJson(); sbMeta = { rev: 1, uid: sbSess.uid, dirty: ver !== sbVer, last: Date.now() }; sbSaveMeta();
+          if (sbMeta.dirty) continue; break;
+        }
+        const remote = C.validate(row.data); if (!remote) throw new Error('srv');
+        if (!same) {
+          if (switchChoice === 'cloud') { sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break; }
+          if (sbEmpty()) { sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break; }
+          try { localStorage.setItem(KEY + '_presync', JSON.stringify(state)); } catch (e) { }
+          const m = sbMerge(remote, state); if (!m) throw new Error('srv');
+          sbApplyLocal(m); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: sbJson() !== JSON.stringify(row.data) && true, last: Date.now() }; sbSaveMeta();
+        } else if (row.rev > sbMeta.rev) {
+          if (sbMeta.dirty) { const m = sbMerge(state, remote); if (!m) throw new Error('srv'); sbApplyLocal(m); sbMeta.dirty = true; }
+          else { sbApplyLocal(remote); sbSent = sbJson(); }
+          sbMeta.rev = row.rev; sbMeta.last = Date.now(); sbSaveMeta();
+        } else if (!sbMeta.dirty && sbEmpty() && !sbEmptyOf(remote)) {
+          // local data is gone (cleared storage, corrupt load) but the cloud still has it: pull, never push the empty state over it
+          sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break;
+        } else if (!sbMeta.dirty) { sbMeta.last = Date.now(); sbSaveMeta(); break; }
+        if (!sbMeta.dirty) break;
+        const ver = sbVer, base = sbMeta.rev; const payload = sbJson();
+        const u = await sbFetch('/rest/v1/app_state?user_id=eq.' + sbSess.uid + '&rev=eq.' + base, { method: 'PATCH', headers: Object.assign({ Prefer: 'return=representation' }, H), body: JSON.stringify({ data: JSON.parse(payload), rev: base + 1, updated_at: new Date().toISOString() }) });
+        if (!u.ok) throw new Error('srv');
+        if (!u.json || !u.json.length) continue; // someone else wrote first: pull, merge, retry
+        sbSent = payload; sbMeta.rev = base + 1; sbMeta.last = Date.now(); sbMeta.dirty = ver !== sbVer; sbSaveMeta();
+        if (!sbMeta.dirty) break;
+      }
+      sbStat('');
+    } catch (e) { sbStat(navigator.onLine === false || (e && e.message === 'net') || (e && e.name === 'TypeError') ? 'off' : 'err'); }
+    finally { sbBusy = false; const retry = sbRetryPending; sbRetryPending = false; if (retry && sbSess && sbMeta.dirty && navigator.onLine !== false) { clearTimeout(sbT); sbT = setTimeout(sbSync, 350); } }
+  }
+  async function sbLogin() {
+    const em = ($('#sbem') || {}).value, pw = ($('#sbpw') || {}).value; const m = $('#sbmsg');
+    if (!em || !pw) { if (m) m.textContent = X('اكتب الإيميل والباسورد', 'Enter email and password'); return; }
+    if (m) m.textContent = X('بيسجّل دخول...', 'Signing in...');
+    try {
+      const r = await sbFetch('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: em.trim(), password: pw }) });
+      if (!r.ok || !r.json || !r.json.access_token) { if (m) m.textContent = X('الإيميل أو الباسورد غلط', 'Wrong email or password'); return; }
+      sbSetSess(r.json); sbMsg = ''; toast(X('اتسجّل الدخول، بيتزامن...', 'Signed in, syncing...')); render(); await sbSync(); render();
+    } catch (e) { if (m) m.textContent = X('مفيش اتصال بالنت', 'No internet connection'); }
+  }
+  async function sbLogout() {
+    if (!window.confirm(X('هتخرج من الحساب السحابي. بياناتك هتفضل على الجهاز ده، ومش هتتزامن لحد ما تسجّل دخول تاني. تكمل؟', 'Sign out of cloud sync? Your data stays on this device but will not sync until you sign in again.'))) return;
+    try { if (sbSess) await sbFetch('/auth/v1/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + sbSess.at } }); } catch (e) { }
+    sbSess = null; sbSaveSess(); sbMsg = ''; try { localStorage.removeItem(NOACCT); } catch (e) { } render(); showAuth();
+  }
+
+  const NOACCT = KEY + '_noacct';
+  function showAuth() {
+    if (sbSess || document.getElementById('authscr')) return; try { if (localStorage.getItem(NOACCT)) return; } catch (e) { }
+    document.body.classList.add('locked');
+    const d = document.createElement('div'); d.id = 'authscr'; let mode = 'in';
+    const close = () => { d.remove(); if (!document.getElementById('lock')) document.body.classList.remove('locked'); };
+    const paint = () => {
+      const up = mode === 'up';
+      d.innerHTML = `<div class="lockbox"><div style="font-size:42px">☁️</div><h2>${up ? X('حساب جديد', 'Create account') : X('سجّل دخول', 'Sign in')}</h2><p class="muted">${X('بياناتك بتتحفظ على حسابك وتظهر على كل أجهزتك.', 'Your data is saved to your account and shows on all your devices.')}</p><input id="aem" type="email" autocomplete="username" dir="ltr" placeholder="${X('الإيميل', 'Email')}"><input id="apw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" dir="ltr" placeholder="${up ? X('باسورد (٨ حروف على الأقل)', 'Password (at least 8 characters)') : X('الباسورد', 'Password')}">${up ? `<input id="apw2" type="password" autocomplete="new-password" dir="ltr" placeholder="${X('أكّد الباسورد', 'Confirm password')}">` : ''}<div id="amsg" class="muted" style="min-height:20px"></div><button class="btn pri" id="ago">${up ? X('إنشاء الحساب', 'Create account') : X('تسجيل الدخول', 'Sign in')}</button><p><button class="btn sm" id="amode">${up ? X('عندي حساب، سجّل دخول', 'I have an account, sign in') : X('مستخدم جديد؟ اعمل حساب', 'New here? Create an account')}</button></p><p><button class="btn sm" id="askip">${X('كمّل من غير حساب', 'Continue without an account')}</button></p></div>`;
+      const em = d.querySelector('#aem'), pw = d.querySelector('#apw'), pw2 = d.querySelector('#apw2'), m = d.querySelector('#amsg');
+      const go = async () => {
+        const e1 = em.value.trim(), p1 = pw.value;
+        if (!e1 || !p1) { m.textContent = X('اكتب الإيميل والباسورد', 'Enter email and password'); return; }
+        if (up) { if (p1.length < 8) { m.textContent = X('الباسورد لازم ٨ حروف على الأقل', 'Password must be at least 8 characters'); return; } if (p1 !== pw2.value) { m.textContent = X('الباسوردين مش متطابقين', 'Passwords do not match'); return; } }
+        m.textContent = up ? X('بيعمل الحساب...', 'Creating account...') : X('بيسجّل دخول...', 'Signing in...');
+        try {
+          const r = up ? await sbFetch('/auth/v1/signup', { method: 'POST', body: JSON.stringify({ email: e1, password: p1 }) }) : await sbFetch('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: e1, password: p1 }) });
+          if (r.ok && r.json && r.json.access_token) { sbSetSess(r.json); sbMsg = ''; close(); toast(X('اتسجّل الدخول، بيتزامن...', 'Signed in, syncing...')); render(); await sbSync(); render(); return; }
+          if (up && r.ok && r.json) { mode = 'in'; paint(); d.querySelector('#aem').value = e1; d.querySelector('#amsg').textContent = X('بعتنالك إيميل تأكيد. افتحه واضغط على الرابط، وبعدين سجّل دخول هنا. (بص في الرسايل المزعجة لو ما لقيتوش)', 'We sent you a confirmation email. Open it and tap the link, then sign in here. (Check spam if you cannot find it.)'); return; }
+          if (up) m.textContent = r.status === 429 ? X('طلبات كتير، استنى شوية وحاول تاني', 'Too many requests, wait a bit and retry') : (r.json && /already|registered/i.test(JSON.stringify(r.json)) ? X('الإيميل ده عنده حساب، سجّل دخول', 'This email already has an account, sign in') : /password/i.test(JSON.stringify(r.json || '')) ? X('الباسورد ضعيف، جرّب باسورد أطول', 'Password too weak, try a longer one') : X('معرفناش نعمل الحساب. اتأكد من الإيميل وحاول تاني', 'Could not create the account. Check the email and retry'));
+          else m.textContent = /confirm/i.test(JSON.stringify(r.json || '')) ? X('لازم تأكّد الإيميل الأول من الرسالة اللي وصلتلك', 'Please confirm your email first using the message we sent') : X('الإيميل أو الباسورد غلط', 'Wrong email or password');
+        } catch (e) { m.textContent = X('مفيش اتصال بالنت. تقدر تكمّل من غير حساب.', 'No internet. You can continue without an account.'); }
+      };
+      d.querySelector('#ago').onclick = go; (pw2 || pw).onkeydown = e => { if (e.key === 'Enter') go(); }; em.onkeydown = e => { if (e.key === 'Enter') pw.focus(); };
+      d.querySelector('#amode').onclick = () => { mode = up ? 'in' : 'up'; paint(); };
+      d.querySelector('#askip').onclick = () => { try { localStorage.setItem(NOACCT, '1'); } catch (e) { } close(); };
+    };
+    paint(); document.body.appendChild(d); setTimeout(() => { const e = d.querySelector('#aem'); if (e && !document.getElementById('lock')) e.focus(); }, 80);
+  }
+  function cloudBox() {
+    const h = `<h2>☁️ ${X('الحفظ السحابي', 'Cloud sync')}</h2><div class="box">`;
+    if (sbSess) return h + `<p class="muted">${X('متصل بحساب', 'Signed in as')} <b dir="ltr">${esc(sbSess.email || '')}</b><br><span id="sbstat">${esc(sbStatText())}</span></p><div class="big-btns"><button class="btn pri" data-sb="now">${X('زامن دلوقتي', 'Sync now')}</button><button class="btn" data-sb="out">${X('تسجيل الخروج', 'Sign out')}</button></div><div class="big-btns"><button class="btn" data-sb="hist">${X('استرجاع نسخة قديمة', 'Restore an older version')}</button></div></div>`;
+    return h + `<p class="muted">${X('سجّل دخول عشان بياناتك تتحفظ على السحابة وتظهر على كل أجهزتك. التطبيق بيفضل شغال على الجهاز حتى من غير نت.', 'Sign in to save your data in the cloud and see it on all your devices. The app keeps working on this device even offline.')}</p>
+    <div class="fld"><label>${X('الإيميل', 'Email')}</label><input id="sbem" type="email" autocomplete="username" dir="ltr"></div>
+    <div class="fld"><label>${X('الباسورد', 'Password')}</label><input id="sbpw" type="password" autocomplete="current-password" dir="ltr"></div>
+    <div class="big-btns"><button class="btn pri" data-sb="in">${X('تسجيل الدخول', 'Sign in')}</button></div><p class="muted" id="sbmsg"></p></div>`;
+  }
+  // ---------- restore an older cloud version (reads the server-side history; nothing is deleted) ----------
+  const histWhen = t => { try { return new Date(t).toLocaleString(isEn() ? 'en-GB' : 'ar-EG-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return String(t); } };
+  const histSummary = v => { const e = v.exp || {}; const n = k => Array.isArray(e[k]) ? e[k].length : 0; return X(v.items.length + ' عنصر، ' + (v.log || []).length + ' سجل نشاط، ' + (n('tx') + n('inc')) + ' حركة مصاريف', v.items.length + ' items, ' + (v.log || []).length + ' activity entries, ' + (n('tx') + n('inc')) + ' expense entries'); };
+  async function sbHistList() {
+    if (!sbSess) return;
+    const sh = sheet(`<h3>🕘 ${X('استرجاع نسخة قديمة', 'Restore an older version')}</h3><p class="muted">${X('بيحمّل النسخ المحفوظة...', 'Loading saved versions...')}</p>`);
+    try {
+      const tok = await sbToken(); if (!tok) { sbStat('out'); closeSheet(); return; }
+      const r = await sbFetch('/rest/v1/app_state_history?select=id,rev,saved_at&user_id=eq.' + sbSess.uid + '&order=id.desc&limit=40', { headers: { Authorization: 'Bearer ' + tok } });
+      if (!r.ok || !Array.isArray(r.json)) throw new Error('srv');
+      const rows = r.json.filter(x => x && Number.isInteger(Number(x.id)));
+      const html = rows.length ? `<p class="muted">${X('اختار النسخة. هتشوف ملخصها وتأكد قبل أي تغيير.', 'Pick a version. You will see its summary and confirm before anything changes.')}</p><div class="box">${rows.map(x => `<div class="row"><div class="t"><b>${esc(histWhen(x.saved_at))}</b><span class="muted"> #${esc(String(x.rev))}</span></div><button class="btn sm" data-hid="${Number(x.id)}">${X('اختار', 'Pick')}</button></div>`).join('')}</div>` : `<p class="muted">${X('مفيش نسخ قديمة محفوظة لسه.', 'No older versions saved yet.')}</p>`;
+      sheet(`<h3>🕘 ${X('استرجاع نسخة قديمة', 'Restore an older version')}</h3>${html}<div class="big-btns"><button class="btn" id="hist-x">${X('إغلاق', 'Close')}</button></div>`);
+      $('#hist-x').onclick = () => closeSheet();
+      document.querySelectorAll('#sheet [data-hid]').forEach(b => { b.onclick = () => sbHistPick(Number(b.dataset.hid)); });
+    } catch (e) { sheet(`<h3>🕘 ${X('استرجاع نسخة قديمة', 'Restore an older version')}</h3><p>${X('مقدرتش أحمّل النسخ. اتأكد من النت وجرب تاني.', 'Could not load versions. Check your connection and try again.')}</p><div class="big-btns"><button class="btn" id="hist-x">${X('إغلاق', 'Close')}</button></div>`); $('#hist-x').onclick = () => closeSheet(); }
+  }
+  async function sbHistPick(id) {
+    if (!sbSess || !Number.isInteger(id)) return;
+    try {
+      const tok = await sbToken(); if (!tok) { sbStat('out'); return; }
+      const r = await sbFetch('/rest/v1/app_state_history?select=data,rev,saved_at&id=eq.' + id + '&user_id=eq.' + sbSess.uid, { headers: { Authorization: 'Bearer ' + tok } });
+      const row = r.ok && Array.isArray(r.json) && r.json[0];
+      if (!row || !row.data || Number(row.data.v) > 2) throw new Error('bad');
+      const v = C.validate(row.data); if (!v) throw new Error('bad');
+      sheet(`<h3>🕘 ${X('تأكيد الاسترجاع', 'Confirm restore')}</h3><p><b>${esc(histWhen(row.saved_at))}</b></p><p>${X('النسخة دي فيها:', 'This version has:')} ${esc(histSummary(v))}</p><p>${X('نسختك الحالية فيها:', 'Your current data has:')} ${esc(histSummary(state))}</p><p class="muted">${X('هنحفظ نسختك الحالية على الجهاز قبل ما نغيّر حاجة، والنسخة الحالية على السحابة هتتحفظ في السجل برضه. التعديلات اللي اتعملت بعد النسخة دي هتتشال.', 'Your current data is saved on this device first, and the current cloud copy is kept in the history too. Changes made after this version will be removed.')}</p><div class="big-btns"><button class="btn bad" id="hist-go">${X('استرجع النسخة دي', 'Restore this version')}</button><button class="btn" id="hist-no">${X('إلغاء', 'Cancel')}</button></div>`);
+      $('#hist-no').onclick = () => closeSheet();
+      $('#hist-go').onclick = async () => {
+        $('#hist-go').disabled = true;
+        try { localStorage.setItem(KEY + '_prerestore', JSON.stringify(state)); } catch (e) { toast(X('مقدرتش أحفظ نسخة أمان، الاسترجاع اتلغى', 'Could not save a safety copy, restore cancelled')); closeSheet(); return; }
+        await sbSync(); // push anything pending first so the cloud history holds your latest state
+        sbApplyLocal(v); sbMeta.dirty = true; sbSaveMeta();
+        closeSheet(); toast(X('اتسترجعت النسخة، بيتزامن...', 'Version restored, syncing...'));
+        sbSync();
+      };
+    } catch (e) { toast(X('مقدرتش أفتح النسخة دي', 'Could not open that version')); }
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-sb]'); if (!b) return; const a = b.dataset.sb; if (a === 'in') sbLogin(); else if (a === 'out') sbLogout(); else if (a === 'hist') sbHistList(); else if (a === 'now') { sbMeta.dirty = sbMeta.dirty || sbJson() !== sbSent; sbSync().then(() => { const el = $('#sbstat'); if (el) el.textContent = sbStatText(); }); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'sbpw') sbLogin(); });
+  window.addEventListener('online', () => sbSync());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
+  setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
+  if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
+  window.__app = { get state() { return state; }, Core: C, render, go };
+  render();
+  if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }
+  showAuth();
+})();

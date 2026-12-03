@@ -14,7 +14,14 @@
   const results = []; const log = (ok, name, extra) => { results.push(ok); out.innerHTML += `<span class="${ok ? 'p' : 'f'}">${ok ? 'PASS' : 'FAIL'}</span> ${name}${extra ? ' :: ' + extra : ''}\n`; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const waitFor = async (fn, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch (e) { } await sleep(50); } return null; };
-  const appHtml = await (await fetch('../index.html', { cache: 'no-store' })).text();
+  // index.html is now a small shell (styles.css + js/*.js). The tests run it inside an srcdoc iframe, which cannot load relative files, so the files are inlined here.
+  const appHtml = await (async () => {
+    const get = async p => (await fetch('../' + p, { cache: 'no-store' })).text();
+    let h = await get('index.html');
+    for (const m of [...h.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)]) { const css = await get(m[1]); h = h.replace(m[0], () => '<style>' + css + '</style>'); }
+    for (const m of [...h.matchAll(/<script src="([^"]+)"><\/script>/g)]) { const js = await get(m[1]); h = h.replace(m[0], () => '<script>' + js + '<\/script>'); }
+    return h;
+  })();
   const j = o => JSON.stringify(o);
   const item = (id, title) => ({ id, type: 'task', title, freq: 'daily', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' });
   const baseState = items => ({ v: 2, items, log: [], settings: { name: '', views: {}, goalsInit: true, _tombstones: [] } });
