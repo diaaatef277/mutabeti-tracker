@@ -1,6 +1,7 @@
 /*APP*/
 import { KEY, $, esc, now, uid, mn, r2 } from './util.js';
 import { parseText, parseJsonImport } from './parse.js';
+import { fm, lineTot, itemsSum, loanLeft } from './money.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -534,7 +535,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const catIcon = k => { const c = MCATS.find(x => x[0] === k); return c ? c[1] : '🏷'; };
   const catOpts = sel => allCats().map(k => `<option value="${esc(k)}" ${k === sel ? 'selected' : ''}>${catIcon(k)} ${esc(catName(k))}</option>`).join('');
   const cur = () => X('ج.م', 'EGP');
-  const fm = n => r2(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
   const money = n => `<bdi>${fm(n)}</bdi> ${cur()}`;
   const mkey = d => C.ymd(d).slice(0, 7);
   const curM = () => mx.m || (mx.m = mkey(now()));
@@ -543,8 +543,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const today = () => C.ymd(now());
   const dayIn = k => { const t = today(); return t.slice(0, 7) === k ? t : k + '-01'; };
   const mdf = s => s ? C.parse(s).toLocaleDateString(isEn() ? 'en-US' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short' }) : '';
-  const lineTot = i => r2(mn(i.q == null || i.q === '' ? 1 : i.q) * mn(i.p));
-  const itemsSum = a => r2((a || []).reduce((s, i) => s + lineTot(i), 0));
   function mxCalc(key) {
     const ck = 'mxCalc|' + dataRevision + '|' + key; if (summaryCache.has(ck)) return summaryCache.get(ck);
     const e = ex(); const inM = d => d && String(d).slice(0, 7) === key; let sal = 0, oth = 0, lin = 0, lout = 0, spent = 0; const byCat = {};
@@ -553,7 +551,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     e.tx.forEach(t => { if (inM(t.d)) { spent += mn(t.amt); byCat[t.cat] = (byCat[t.cat] || 0) + mn(t.amt); } });
     const result = { sal: r2(sal), oth: r2(oth), lin: r2(lin), lout: r2(lout), spent: r2(spent), byCat, bal: r2(sal + oth + lin - lout - spent) }; summaryCache.set(ck, result); return result;
   }
-  const loanLeft = l => r2(mn(l.amt) - (l.pays || []).reduce((s, p) => s + mn(p.amt), 0));
   function mxTabs() {
     const T2 = [['sum', '📊', 'ملخص', 'Summary'], ['buy', '🧾', 'مشتريات', 'Purchases'], ['lists', '🛒', 'قوائم', 'Lists'], ['loans', '🤝', 'سلف', 'Loans'], ['scan', '📷', 'فاتورة', 'Receipt'], ['items', '📈', 'أصناف', 'Items']];
     return `<div class="fsel"><select data-fsel="mxtab" aria-label="${X('القسم', 'Section')}">${T2.map(t => `<option value="${t[0]}"${mx.tab === t[0] ? ' selected' : ''}>${t[1]} ${X(t[2], t[3])}</option>`).join('')}</select></div>`;
@@ -1143,7 +1140,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (!web) return;
     try { const u = location.href.split('#')[0]; const man = { name: 'سبيلي', short_name: 'سبيلي', start_url: u, scope: u.replace(/[^/]*$/, ''), display: 'standalone', dir: 'rtl', lang: 'ar', background_color: '#111b18', theme_color: '#000000', icons: [{ src: iconUrl('icon-192.png'), sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: iconUrl('icon-512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: iconUrl('icon-maskable-512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' }] }; const addMan = href => { const l = document.createElement('link'); l.rel = 'manifest'; l.href = href; document.head.appendChild(l); }; fetch('manifest.json', { cache: 'no-cache' }).then(r => { if (!r.ok) throw 0; return r.json(); }).then(() => addMan('manifest.json')).catch(() => { try { addMan(URL.createObjectURL(new Blob([JSON.stringify(man)], { type: 'application/manifest+json' }))); } catch (e) { } }); } catch (e) { }
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pw.prompt = e; if (location.hash === '#/settings') render(); });
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { pw.sw = 'reg'; return navigator.serviceWorker.ready; }).then(() => { pw.sw = 'ready'; ['', 'styles.css', 'js/core.js', 'js/i18n-en.js', 'js/app.js', 'js/util.js', 'js/data.js', 'js/parse.js'].forEach(f => fetch(f ? new URL(f, location.href.split('#')[0]).href : location.href.split('#')[0], { cache: 'reload' }).catch(() => { })); if (location.hash === '#/settings') render(); }).catch(() => { pw.sw = 'fail'; });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { pw.sw = 'reg'; return navigator.serviceWorker.ready; }).then(() => { pw.sw = 'ready'; ['', 'styles.css', 'js/core.js', 'js/i18n-en.js', 'js/app.js', 'js/util.js', 'js/data.js', 'js/parse.js', 'js/money.js'].forEach(f => fetch(f ? new URL(f, location.href.split('#')[0]).href : location.href.split('#')[0], { cache: 'reload' }).catch(() => { })); if (location.hash === '#/settings') render(); }).catch(() => { pw.sw = 'fail'; });
   }
   function installBox() {
     const web = /^https?:$/.test(location.protocol);
