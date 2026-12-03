@@ -10,6 +10,7 @@ import { createOcr } from './ocr.js';
 import { mountInbox, unmountInbox } from './inbox-react.js';
 import { mountMore, unmountMore } from './more-react.js';
 import { mountReview, unmountReview } from './review-react.js';
+import { mountGoals, unmountGoals } from './goals-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -1212,12 +1213,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   const gRow = g => { const r = gProg(g); const pc = Math.round(r.p * 100); return `<div class="box" style="margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">🎯 ${esc(g.title)} <small class="muted">${esc(g.year || '')}</small></b><span class="chip ${pc >= 100 ? 'ok' : 'ac'}">${r.txt ? r.txt + ' · ' : ''}${pc}%</span><span class="ra"><button class="ib2" data-act="gedit" data-id="${g.id}" aria-label="تعديل">✏️</button><button class="ib2" data-act="gdel" data-id="${g.id}" aria-label="حذف">🗑</button></span></div><div class="bar ${pc >= 100 ? 'ok' : ''}"><i style="width:${pc}%"></i></div></div>`; };
   const goalsList = () => (state.settings.goals || []);
+  const sortedGoals = () => goalsList().slice().sort((a, b) => String(b.year).localeCompare(String(a.year)));
+  const goalRowData = g => { const r = gProg(g); return { id: g.id, title: g.title, year: g.year || '', pc: Math.round(r.p * 100), txt: r.txt }; };
   function goalsBox() {
     const gs = goalsList().filter(g => String(g.year) === String(now().getFullYear())); if (!gs.length) return `<h2>🎯 أهداف السنة <small><a href="#/goals">＋ هدف جديد</a></small></h2>`;
     return `<h2>🎯 أهداف السنة <small><a href="#/goals">الكل</a></small></h2><div>${gs.slice(0, 4).map(gRow).join('')}</div>`;
   }
   function goalsPage() {
-    const gs = goalsList().slice().sort((a, b) => String(b.year).localeCompare(String(a.year)));
+    const gs = sortedGoals();
     return `<div class="hrow"><h1>🎯 أهداف السنة</h1><button class="btn pri" data-act="gedit" data-id="">＋ هدف جديد</button></div>
     <p class="muted">التقدم بيتحسب تلقائي من الكتب والكورسات والمهام المرتبطة. لأهداف العدد، بيتحسب اللي تخلصه بعد إنشاء الهدف مع رقم تبدأ بيه.</p>
     ${gs.length ? gs.map(gRow).join('') : '<div class="empty"><b>🎯</b>مفيش أهداف لسه. اضغط هدف جديد</div>'}`;
@@ -1361,8 +1364,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); }
+  const REACT_MOUNT = { '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); }
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
@@ -1381,7 +1384,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/plans') html = collection(['plan'], 'الخطط والإجازات', '🗺️');
     else if (h === '#/calendar') html = calendar();
     else if (h === '#/day') html = dayView();
-    else if (h === '#/goals') html = goalsPage();
+    else if (h === '#/goals') html = (window.React && window.ReactDOM && window.htm) ? null : goalsPage(); // React: js/goals-react.js
     else if (h === '#/yearplan') html = yearPlan();
     else if (h === '#/money') html = money_();
     else if (h === '#/report') html = reportPage();

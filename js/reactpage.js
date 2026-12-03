@@ -4,6 +4,7 @@ export function makePage() {
   let root = null, nonce = 0;
   return {
     h,
+    st: s => el => { if (el) el.setAttribute('style', s); },
     mount(view, element) {
       view.querySelectorAll(':scope > .fab').forEach(x => x.remove());
       if (!root) root = ReactDOM.createRoot(view);
