@@ -37,6 +37,25 @@ function MxSumBody(props) {
     s.wipe ? mxH`<p ref=${mxSt('margin-top:14px')} key="wipe"><button class="btn bad sm" data-mx="wipe">${s.wipeLabel}</button></p>` : ''];
 }
 
+function MxLoanSched(props) {
+  const s = props.s;
+  return [mxH`<div class="muted" key="h">${s.head}<bdi>${s.inst}</bdi>${s.mid}${s.chip ? mxH`<span class="chip warn">${s.chip}</span>` : ''}</div>`,
+    mxH`<div class="muted" key="p">${s.payoff}<b>${s.payoffVal}</b></div>`,
+    mxH`<details key="d"><summary class="muted">${s.title}</summary>${s.rows.map((r, ix) => mxH`<div class="muted" key=${ix}>${r.mark}<bdi>${r.amt}</bdi></div>`)}</details>`];
+}
+
+function MxLoansBody(props) {
+  const L = props.l;
+  return [mxH`<div class="box mxgrid" key="tot"><div><span class="muted">${L.oweLabel}</span><b><bdi>${L.owe}</bdi>${' ' + L.cur}</b></div><div><span class="muted">${L.owedLabel}</span><b><bdi>${L.owed}</bdi>${' ' + L.cur}</b></div></div>`,
+    mxH`<div class="big-btns" key="add"><button class="btn pri" data-mx="ladd">${L.add}</button></div>`,
+    L.loans.length ? L.loans.map(l => mxH`<div class="box" ref=${mxSt('margin-top:10px')} key=${l.id}><div class="row" ref=${mxSt('border:0')}><div class="t"><b>${l.who}</b>${' '}<span class=${l.dirClass}>${l.dirLabel}</span><span class="muted"><bdi>${l.amt}</bdi>${' ' + L.cur + l.meta}</span></div><span class="ra"><button class="ib2" data-mx="ledit" data-a=${l.id} aria-label=${L.editAria}>✏️</button><button class="ib2" data-mx="ldel" data-a=${l.id} aria-label=${L.delAria}>🗑</button></span></div>
+      <div class=${l.barClass} ref=${mxSt('margin:6px 0')}><i ref=${mxSt(l.barStyle)}></i></div><div class="muted">${l.paidLabel + ' '}<bdi>${l.paid}</bdi>${' · ' + l.leftLabel + ' '}<b><bdi>${l.left}</bdi></b>${' ' + L.cur + ' · ' + l.p + '%'}</div>
+      ${l.sched ? mxH`<${MxLoanSched} key="sch" s=${l.sched} />` : ''}
+      ${l.pays.length ? mxH`<details key="pays"><summary class="muted">${l.paysTitle}</summary>${l.pays.map(x => mxH`<div class="muted" key=${x.key}>${x.d + ' · '}<bdi>${x.amt}</bdi>${' '}<button class="ib2" data-mx="pdel" data-a=${x.key} aria-label=${L.delAria}>🗑</button></div>`)}</details>` : ''}
+      ${l.payLabel ? mxH`<button class="btn sm" data-mx="pay" data-a=${l.id} ref=${mxSt('margin-top:6px')} key="pay">${l.payLabel}</button>` : ''}</div>`) : mxH`<p class="muted" key="none">${L.none}</p>`
+  ];
+}
+
 function MoneyScreen(props) {
   const d = props.data;
   return [mxH`<h1 key="t">💰 ${d.title}</h1>`,
@@ -44,6 +63,7 @@ function MoneyScreen(props) {
     d.monthBar ? mxH`<div class="mxmon" key="mon"><button class="ib2" data-mx="mon" data-a="-1" aria-label=${d.monthBar.prevAria}>${d.monthBar.prevArrow}</button><b>${d.monthBar.label}</b><button class="ib2" data-mx="mon" data-a="1" aria-label=${d.monthBar.nextAria}>${d.monthBar.nextArrow}</button></div>` : '',
     d.sum ? mxH`<${MxSumBody} key="sum" s=${d.sum} />` : '',
     d.buy ? mxH`<${MxBuyBody} key="buy" b=${d.buy} />` : '',
+    d.loans ? mxH`<${MxLoansBody} key="loans" l=${d.loans} />` : '',
     d.fab ? mxH`<button class="fab" data-mx="buyadd" aria-label=${d.fab} key="fab">＋</button>` : ''];
 }
 

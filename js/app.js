@@ -964,6 +964,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (mx.tab === 'sum' || mx.tab === 'buy') d.monthBar = { label: mlabel(curM()), prevAria: X('الشهر اللي قبله', 'Previous month'), nextAria: X('الشهر اللي بعده', 'Next month'), prevArrow: isEn() ? '◀' : '▶', nextArrow: isEn() ? '▶' : '◀' };
     if (mx.tab === 'sum') d.sum = mxSumData();
     if (mx.tab === 'buy') d.buy = mxBuyData();
+    if (mx.tab === 'loans') d.loans = mxLoansData();
     return d;
   }
   // View-model for the Money purchases tab: mirrors mxBuy()/mxBuyResults()/mxCompare() exactly.
@@ -992,6 +993,45 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       rows: l.map(txVM), tot: fm(tot), cur: cur(), totLabel: X('الإجمالي', 'Total'), emptyText: X('مفيش مشتريات في الشهر ده. اضغط ＋ أو سجّل فاتورة.', 'No purchases this month. Tap ＋ or record a receipt.'),
       labels: { fixed: X('ثابت', 'Fixed'), itemsSummary: X('الأصناف', 'Items'), edit: X('تعديل', 'Edit'), del: X('حذف', 'Delete') },
       cmp: { title: X('مقارنة أسعار نفس الصنف', 'Price comparison'), searchVal: mx.cq || '', searchPh: X('دوّر على صنف…', 'Search an item…'), rows: hist, emptyText: X('بتظهر هنا الأصناف اللي اتسجلت في فاتورتين أو أكتر بأسعار (سجّل الأصناف من الفواتير أو القوائم).', 'Items bought at least twice with prices show up here (record items from receipts or lists).') }
+    };
+  }
+  // View-model for the Money loans tab: mirrors mxLoans()/loanSched()/ra2('l',…) exactly.
+  function loanSchedVM(l) {
+    const left = loanLeft(l), paid = r2(mn(l.amt) - left); if (!(l.inst > 0) || !l.due) return null;
+    const n = Math.ceil(mn(l.amt) / l.inst - 1e-9); if (n > 600) return null; const rows = []; let cum = 0, nextIdx = -1;
+    for (let i = 0; i < n; i++) { const amt = i === n - 1 ? r2(mn(l.amt) - l.inst * (n - 1)) : l.inst; cum = r2(cum + amt); const ok = paid >= cum - 0.005; if (!ok && nextIdx < 0) nextIdx = i; rows.push({ i, d: addMonths(l.due, i), amt, ok }); }
+    const nx = nextIdx >= 0 ? rows[nextIdx] : null; const dl = nx ? C.daysLeft(nx.d, now()) : null;
+    const end = rows.length ? rows[rows.length - 1].d : '';
+    return {
+      head: X('القسط', 'Installment') + ': ', inst: fm(l.inst),
+      mid: ' · ' + X('أقساط باقية', 'left') + ': ' + rows.filter(r => !r.ok).length + '/' + n + (nx ? ' · ' + X('القسط الجاي', 'next') + ': ' + mdf(nx.d) + ' ' : ''),
+      chip: nx && dl < 0 ? X('متأخر', 'overdue') + ' ' + (-dl) + ' ' + X('يوم', 'days') : nx && dl <= 3 ? (dl === 0 ? X('النهارده', 'today') : X('بعد', 'in') + ' ' + dl + ' ' + X('يوم', 'days')) : null,
+      payoff: X('متوقع تخلص في', 'Expected payoff') + ': ',
+      payoffVal: left <= 0.005 ? X('خلصت ✓', 'paid off ✓') : mdf(end) + ' ' + C.parse(end).getFullYear(),
+      title: X('جدول الأقساط', 'Schedule'),
+      rows: rows.map(r => ({ mark: (r.ok ? '✅' : r.i === nextIdx ? '⏳' : '▫️') + ' ' + mdf(r.d) + ' ' + C.parse(r.d).getFullYear() + ' · ', amt: fm(r.amt) }))
+    };
+  }
+  function mxLoansData() {
+    const e = ex(); const ow = r2(e.loans.filter(l => l.dir === 'taken').reduce((s, l) => s + Math.max(0, loanLeft(l)), 0)), tome = r2(e.loans.filter(l => l.dir === 'given').reduce((s, l) => s + Math.max(0, loanLeft(l)), 0));
+    return {
+      oweLabel: X('إجمالي الديون عليّا', 'Total I owe'), owe: fm(ow), owedLabel: X('ليّا', 'Owed to me'), owed: fm(tome), cur: cur(),
+      add: '＋ ' + X('سلفة', 'Loan'), none: X('مفيش سلف مسجلة.', 'No loans recorded.'),
+      editAria: X('تعديل', 'Edit'), delAria: X('حذف', 'Delete'),
+      loans: e.loans.map(l => {
+        const left = loanLeft(l), pd = r2(mn(l.amt) - left), p = Math.round(Math.min(1, pd / mn(l.amt)) * 100);
+        const pays = (l.pays || []).slice().sort((a, b) => a.d < b.d ? 1 : -1);
+        return {
+          id: l.id, who: l.who, dirClass: 'chip ' + (l.dir === 'taken' ? 'warn' : 'ac'), dirLabel: l.dir === 'taken' ? X('عليّا', 'I owe') : X('ليّا', 'Owed to me'),
+          amt: fm(l.amt), meta: ' · ' + mdf(l.d) + (l.note ? ' · ' + l.note : ''),
+          barClass: 'bar ' + (p >= 100 ? 'ok' : ''), barStyle: 'width:' + p + '%',
+          paidLabel: X('اتسدد', 'Paid'), paid: fm(pd), leftLabel: X('باقي', 'Remaining'), left: fm(Math.max(0, left)), p,
+          sched: loanSchedVM(l),
+          paysTitle: X('الدفعات', 'Payments') + ' (' + pays.length + ')',
+          pays: pays.map(x => ({ key: l.id + '|' + x.id, d: mdf(x.d), amt: fm(x.amt) })),
+          payLabel: left > 0.005 ? '＋ ' + (l.dir === 'taken' ? X('تسجيل سداد', 'Record repayment') : X('تسجيل استلام', 'Record received')) : null
+        };
+      })
     };
   }
   const normN = s => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
@@ -1795,7 +1835,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/day') html = (window.React && window.ReactDOM && window.htm) ? null : dayView(); // React: js/day-react.js
     else if (h === '#/goals') html = (window.React && window.ReactDOM && window.htm) ? null : goalsPage(); // React: js/goals-react.js
     else if (h === '#/yearplan') html = (window.React && window.ReactDOM && window.htm) ? null : yearPlan(); // React: js/yearplan-react.js
-    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && (mx.tab === 'sum' || mx.tab === 'buy')) ? null : money_(); // React: js/money-react.js (summary+purchases tabs; other tabs still string-rendered)
+    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans')) ? null : money_(); // React: js/money-react.js (summary+purchases+loans tabs; other tabs still string-rendered)
     else if (h === '#/report') html = (window.React && window.ReactDOM && window.htm) ? null : reportPage(); // React: js/report-react.js
     else if (h === '#/settings') html = settings();
     else { html = (window.React && window.ReactDOM && window.htm) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
