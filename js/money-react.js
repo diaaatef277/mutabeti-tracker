@@ -106,6 +106,33 @@ function MxListsBody(props) {
     mxH`<${MxFixed} key="fx" f=${L.fixed} />`];
 }
 
+// React writes some attributes in a different order than the authored templates; mxRS sets the authored style first, then re-orders the listed attributes into the old order.
+const mxRS = (s, ...order) => el => { if (!el) return; if (s != null) mxSt(s)(el); if (order.length) mxOrd(...order)(el); };
+
+function MxDraft(props) {
+  const d = props.d;
+  return mxH`<div class="box" id="mxdraft" ref=${mxSt('margin-top:12px;border-color:var(--ac)')}><h3 ref=${mxSt('margin-top:0')}>📝 ${d.title}</h3><p class="muted">${d.desc}</p>
+    <div class="mxg2"><div class="fld"><label>${d.dateLabel}</label><input type="date" data-mxi="dd" defaultValue=${d.dstr} ref=${mxOrd('type', 'data-mxi', 'value')} /></div><div class="fld"><label>${d.storeLabel}</label><input data-mxi="ds" maxLength="80" defaultValue=${d.store} ref=${mxOrd('data-mxi', 'maxlength', 'value')} /></div></div>
+    <div class="fld"><label>${d.catLabel}</label><select data-mxi="dc">${d.cats.map(c => mxH`<option key=${c.v} value=${c.v} ref=${c.on ? mxSelAttr : null}>${c.label}</option>`)}</select></div>
+    <div class="mxh muted">${d.head.map((t, ix) => mxH`<span key=${ix}>${t}</span>`)}</div>
+    ${d.rows.map(r => mxH`<div class="mxdr" key=${r.x}><input data-mxi=${'dn|' + r.x} defaultValue=${r.n} aria-label=${r.nameAria} ref=${mxOrd('data-mxi', 'value', 'aria-label')} /><input inputMode="decimal" data-mxi=${'dq|' + r.x} defaultValue=${r.q} aria-label=${r.qtyAria} ref=${mxOrd('inputmode', 'data-mxi', 'value', 'aria-label')} /><input inputMode="decimal" data-mxi=${'dp|' + r.x} defaultValue=${r.p} aria-label=${r.unitAria} ref=${mxOrd('inputmode', 'data-mxi', 'value', 'aria-label')} /><span id=${'mx-dl-' + r.x}><bdi>${r.line}</bdi></span><button class="ib2" data-mx="drow" data-a=${r.x} aria-label=${r.delAria}>✕</button></div>`)}
+    <button class="btn sm" data-mx="dadd">${d.add}</button>
+    <div ref=${mxSt('margin-top:10px')}><b>${d.totalPre}<span id="mx-dsum"></span></b><div id="mx-dwarn"></div></div>
+    <div class="big-btns" ref=${mxSt('margin-top:8px')}><button class="btn pri" data-mx="dsave">${d.save}</button><button class="btn" data-mx="dcancel">${d.cancel}</button></div></div>`;
+}
+
+function MxScanBody(props) {
+  const s = props.s;
+  return [mxH`<div class="box" key="ocr"><h3 ref=${mxSt('margin-top:0')}>📷 ${s.title}</h3><p class="muted">${s.desc}</p>
+    <label class="btn pri" ref=${mxSt('cursor:pointer;display:inline-block')}>${s.photoLabel}<input type="file" id="mx-file" accept="image/*" ref=${mxSt('display:none')} /></label><div id="mx-st" class="muted" ref=${mxSt('margin-top:6px')}>${s.st}</div></div>`,
+    mxH`<div class="box" ref=${mxSt('margin-top:10px')} key="paste"><h3 ref=${mxSt('margin-top:0')}>📋 ${s.pasteTitle}</h3><p class="muted">${s.pasteDesc}</p>
+    <textarea id="mx-paste" data-mxi="pt" rows="6" placeholder=${s.pastePh} defaultValue=${s.pasteVal} ref=${mxRS('width:100%', 'id', 'data-mxi', 'rows', 'style', 'placeholder')}></textarea><button class="btn pri" data-mx="parse" ref=${mxSt('margin-top:6px')}>${s.parse}</button></div>`,
+    mxH`<div class="box" ref=${mxSt('margin-top:10px')} key="json"><h3 ref=${mxSt('margin-top:0')}>{ } ${s.jsonTitle}</h3><p class="muted">${s.jsonDesc}</p>
+    <details><summary class="muted">${s.fmtTitle}</summary><pre dir="ltr" ref=${mxRS('white-space:pre-wrap;font-size:12px', 'dir', 'style')}>${s.fmtPre}</pre><p class="muted">${s.fmtPost}</p></details>
+    <textarea id="mx-json" data-mxi="jt" rows="5" dir="ltr" defaultValue=${s.jsonVal} ref=${mxRS('width:100%', 'id', 'data-mxi', 'rows', 'dir', 'style')}></textarea><button class="btn pri" data-mx="jimp" ref=${mxSt('margin-top:6px')}>${s.imp}</button></div>`,
+    s.draft ? mxH`<${MxDraft} key="draft" d=${s.draft} />` : ''];
+}
+
 function MoneyScreen(props) {
   const d = props.data;
   return [mxH`<h1 key="t">💰 ${d.title}</h1>`,
@@ -115,6 +142,7 @@ function MoneyScreen(props) {
     d.buy ? mxH`<${MxBuyBody} key="buy" b=${d.buy} />` : '',
     d.loans ? mxH`<${MxLoansBody} key="loans" l=${d.loans} />` : '',
     d.lists ? mxH`<${MxListsBody} key="lists" l=${d.lists} />` : '',
+    d.scan ? mxH`<${MxScanBody} key="scan" s=${d.scan} />` : '',
     d.fab ? mxH`<button class="fab" data-mx="buyadd" aria-label=${d.fab} key="fab">＋</button>` : ''];
 }
 

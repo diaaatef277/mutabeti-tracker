@@ -966,6 +966,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (mx.tab === 'buy') d.buy = mxBuyData();
     if (mx.tab === 'loans') d.loans = mxLoansData();
     if (mx.tab === 'lists') d.lists = mxListsData();
+    if (mx.tab === 'scan') d.scan = mxScanData();
     return d;
   }
   // View-model for the Money purchases tab: mirrors mxBuy()/mxBuyResults()/mxCompare() exactly.
@@ -1107,6 +1108,36 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         none: X('مفيش مصروفات ثابتة. ضيف الإنترنت وباقات الخطوط وغيرهم.', 'None yet. Add internet, phone plans and so on.'),
         add: '＋ ' + X('مصروف ثابت', 'Fixed expense')
       }
+    };
+  }
+  // View-model for the Money scan (receipt) tab: mirrors mxScan()/mxDraft() exactly.
+  function mxScanData() {
+    const d = mx.draft;
+    return {
+      title: X('قراءة فاتورة بالكاميرا (تجريبي)', 'Read a receipt photo (experimental)'),
+      desc: X('بتحتاج إنترنت (بتنزّل محرك قراءة النصوص أول مرة، حوالي ٤٠ ميجا مع العربي) ودقتها مع الفواتير العربي مش مضمونة. هتراجع النتيجة قبل الحفظ.', 'Needs internet (downloads a text-recognition engine the first time, roughly 40 MB with Arabic) and accuracy on Arabic receipts is not guaranteed. You review the result before saving.'),
+      photoLabel: '📷 ' + X('صوّر أو اختار صورة', 'Take or choose a photo'), st: mx.st || '',
+      pasteTitle: X('الصق الأصناف', 'Paste line items'),
+      pasteDesc: X('سطر لكل صنف. أمثلة: "لبن 2 × 35" أو "رز - 48" أو "زيت, 2, 60" (الاسم، الكمية، سعر الوحدة). سطر فيه "الإجمالي" بيتقرأ كإجمالي الفاتورة.', 'One line per item. Examples: "Milk 2 x 35", "Rice - 48" or "Oil, 2, 60" (name, qty, unit price). A line with "Total" is read as the receipt total.'),
+      pastePh: X('لبن 2 × 35\nرز - 48\nالإجمالي 118', 'Milk 2 x 35\nRice - 48\nTotal 118'),
+      pasteVal: mx.pasteTxt || '', parse: X('حلّل النص', 'Parse text'),
+      jsonTitle: X('استيراد JSON (من الفاتورة اللي أقرأها لك)', 'Import JSON'),
+      jsonDesc: X('ابعت صورة الفاتورة لمساعدك في الواتساب، وهو يرجّعلك نص JSON. الصقه هنا.', 'Send the receipt photo to your assistant on WhatsApp and paste the JSON it returns here.'),
+      fmtTitle: X('الشكل المطلوب', 'Expected format'),
+      fmtPre: '{"date":"2026-11-26","store":"Carrefour","cat":"food","total":118,\n "items":[{"n":"لبن","q":2,"p":35},{"n":"رز","q":1,"p":48}]}',
+      fmtPost: 'n = ' + X('الاسم', 'name') + ' · q = ' + X('الكمية', 'qty') + ' · p = ' + X('سعر الوحدة', 'unit price') + ' (' + X('أو t = مجموع السطر', 'or t = line total') + ') · cat: food, med, tel, bills, home, trans, kids, cloth, edu, fun, other',
+      jsonVal: mx.jsonTxt || '', imp: X('استيراد', 'Import'),
+      draft: d ? {
+        title: X('راجع قبل الحفظ', 'Review before saving'),
+        desc: d.src === 'ocr' ? X('القراءة الآلية ممكن تغلط، راجع كل اسم ورقم بعينك.', 'Automatic reading can be wrong. Check every name and number yourself.') : X('راجع الأصناف والأسعار وعدّلها لو لازم.', 'Check the items and prices and fix them if needed.'),
+        dateLabel: X('التاريخ', 'Date'), storeLabel: X('المحل', 'Store'), catLabel: X('التصنيف', 'Category'),
+        dstr: d.d, store: d.store, cats: allCats().map(k => ({ v: k, label: catIcon(k) + ' ' + catName(k), on: k === d.cat })),
+        head: [X('الصنف', 'Item'), X('كمية', 'Qty'), X('سعر الوحدة', 'Unit'), X('المجموع', 'Line'), ''],
+        rows: d.items.map((i, x) => ({ x, n: i.n, q: i.q, p: i.p, line: fm(lineTot(i)), nameAria: X('اسم الصنف', 'Item name'), qtyAria: X('الكمية', 'Qty'), unitAria: X('سعر الوحدة', 'Unit price'), delAria: X('حذف', 'Delete') })),
+        add: '＋ ' + X('صنف', 'Item'), totalPre: X('الإجمالي', 'Total') + ': ',
+        save: d.editId ? X('حفظ التعديل', 'Save changes') : X('حفظ كمشتريات (يتخصم من المرتب)', 'Save as purchase (deducted from salary)'),
+        cancel: X('إلغاء', 'Cancel')
+      } : null
     };
   }
   const normN = s => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
@@ -1910,7 +1941,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/day') html = (window.React && window.ReactDOM && window.htm) ? null : dayView(); // React: js/day-react.js
     else if (h === '#/goals') html = (window.React && window.ReactDOM && window.htm) ? null : goalsPage(); // React: js/goals-react.js
     else if (h === '#/yearplan') html = (window.React && window.ReactDOM && window.htm) ? null : yearPlan(); // React: js/yearplan-react.js
-    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists')) ? null : money_(); // React: js/money-react.js (summary+purchases+lists+loans tabs; other tabs still string-rendered)
+    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists' || mx.tab === 'scan')) ? null : money_(); // React: js/money-react.js (summary+purchases+lists+loans+receipt tabs; items tab still string-rendered)
     else if (h === '#/report') html = (window.React && window.ReactDOM && window.htm) ? null : reportPage(); // React: js/report-react.js
     else if (h === '#/settings') html = settings();
     else { html = (window.React && window.ReactDOM && window.htm) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
