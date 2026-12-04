@@ -56,6 +56,56 @@ function MxLoansBody(props) {
   ];
 }
 
+function MxErrRow(props) {
+  const r = props.r;
+  return mxH`<div class="row mxit" ref=${mxSt('align-items:flex-start')}><button class=${'ck ' + (r.done ? 'on' : '')} data-mx="eck" data-a=${r.id} aria-label=${r.boughtAria} ref=${mxOrd('class', 'data-mx', 'data-a', 'aria-label')}>${r.done ? '✓' : ''}</button><div class="t"><b class=${r.done ? 'mxdone' : ''}>${r.name}</b>${r.qty}${r.urgent ? [' ', mxH`<span class="chip warn" key="u">🔥 ${r.urgentLabel}</span>`] : ''}${r.tpl ? [' ', mxH`<span class="chip" key="t">🔁</span>`] : ''}<span class="muted"><span class="chip">${r.chip}</span>${r.who ? [' ', mxH`<span class="chip ac" key="w">👤 ${r.who}</span>`] : ''}${r.doneAmt ? [' · ', mxH`<b key="b"><bdi>${r.doneAmt}</bdi></b>`, r.donePost] : ''}</span>${r.last ? mxH`<details key="lb"><summary class="muted">${r.last.pre}<bdi>${r.last.p}</bdi>${r.last.post}</summary>${r.last.rows.map((y, ix) => mxH`<div class="muted" key=${ix}>${y.d} · <bdi>${y.p}</bdi>${y.s ? ' · ' + y.s : ''}</div>`)}</details>` : ''}</div><span class="ra"><button class="ib2" data-mx="eedit" data-a=${r.id} aria-label=${r.editAria}>✏️</button><button class="ib2" data-mx="edel" data-a=${r.id} aria-label=${r.delAria}>🗑</button></span></div>`;
+}
+
+function MxErrandGroup(props) {
+  const g = props.g;
+  return [mxH`<div class="muted" ref=${mxSt('margin:10px 0 2px')} key="h"><b>${g.label}</b> ${g.count}</div>`,
+    mxH`<div class="box" key="b">${g.rows.map(r => mxH`<${MxErrRow} key=${r.id} r=${r} />`)}</div>`];
+}
+
+function MxErrands(props) {
+  const e = props.e;
+  return [mxH`<h2 key="h">🧺 ${e.title}</h2>`,
+    mxH`<div class="box" key="hh"><div class="muted">${e.hhLabel} <button class="btn sm" data-mx="hhb">${e.hhBtn}</button></div>${e.hasBudget ? [mxH`<div class="bar" ref=${mxSt('margin:6px 0')} key="bar"><i ref=${mxSt(e.barStyle)}></i></div>`, mxH`<div class="muted" key="sp">${e.spentPre}<b><bdi>${e.spent}</bdi></b> / <bdi>${e.budget}</bdi>${e.pctPost}</div>`] : mxH`<div class="muted" key="sp">${e.hint}</div>`}</div>`,
+    mxH`<div class="box" ref=${mxSt('margin-top:8px')} key="form"><div class="tl"><input id="mxe-n" data-mxe="errand" maxLength="80" placeholder=${e.nPh} ref=${mxOrd('id', 'data-mxe', 'maxlength', 'placeholder')} /><input class="mxin" id="mxe-q" inputMode="decimal" placeholder=${e.qPh} ref=${mxOrd('class', 'id', 'inputmode', 'placeholder')} /></div>
+    <div class="mxg2" ref=${mxSt('margin-top:6px')}><select id="mxe-c" aria-label=${e.catAria}>${e.cats.map(c => mxH`<option key=${c.v} value=${c.v} ref=${c.on ? mxSelAttr : null}>${c.label}</option>`)}</select><select id="mxe-s" aria-label=${e.storeAria}>${e.stores.map(s => mxH`<option key=${s.v} value=${s.v}>${s.label}</option>`)}</select></div>
+    <div class="mxg2" ref=${mxSt('margin-top:6px')}><select id="mxe-p" aria-label=${e.prioAria}>${e.prios.map(p => mxH`<option key=${p.v} value=${p.v} ref=${p.on ? mxSelAttr : null}>${p.label}</option>`)}</select><label class="muted" ref=${mxSt('display:flex;gap:6px;align-items:center;white-space:nowrap;font-size:13px')}><input type="checkbox" id="mxe-r" ref=${mxSt('width:auto')} />${e.monthlyPre}</label></div>
+    <div class="tl" ref=${mxSt('margin-top:6px')}><input id="mxe-w" list="mxwho" maxLength="40" placeholder=${e.whoPh} ref=${mxOrd('id', 'list', 'maxlength', 'placeholder')} /><datalist id="mxwho">${e.whos.map(w => mxH`<option key=${w} value=${w}></option>`)}</datalist><button class="btn pri" data-mx="eadd">${e.add}</button></div></div>`,
+    e.hasList ? mxH`<div class="chips" ref=${mxSt('margin-top:8px')} key="chips">${e.chips.map(c => mxH`<button key=${c.k} class=${c.on ? 'on' : ''} data-mx="ef" data-a=${c.a} ref=${mxOrd('class', 'data-mx', 'data-a')}>${c.label}</button>`)}</div>` : '',
+    e.groups.length ? e.groups.map(g => mxH`<${MxErrandGroup} key=${g.k} g=${g} />`) : mxH`<div class="box" key="none"><p class="muted">${e.noneText}</p></div>`,
+    e.perWho.length ? mxH`<p class="muted" key="pw">${e.perWhoPre}${e.perWho.map((p, ix) => [ix ? ' · ' : '', p.name + ' ', mxH`<b key=${ix}><bdi>${p.amt}</bdi></b>`])}</p>` : '',
+    e.tpl.length ? mxH`<details ref=${mxSt('margin-top:8px')} key="tpl"><summary class="muted">${e.tplTitle}</summary><div class="box">${e.tpl.map(t => mxH`<div class="row" key=${t.id}><div class="t"><b>${t.n}</b><span class="muted">${t.meta}</span></div><button class="ib2" data-mx="tpldel" data-a=${t.id} aria-label=${e.tplDelAria}>🗑</button></div>`)}<p class="muted">${e.tplHint}</p></div></details>` : ''];
+}
+
+function MxListBox(props) {
+  const b = props.b;
+  return mxH`<div class="box" ref=${mxSt('margin-top:10px')}><div class="row" ref=${mxSt('border:0')}><div class="t"><b>${b.title}</b> <span class="chip">${b.chip}</span></div><button class="ib2" data-mx="lstdel" data-a=${b.id} aria-label=${b.delAria}>🗑</button></div>
+    ${b.rows.map(i => mxH`<div class="row mxit" key=${i.key}><button class=${'ck ' + (i.ck ? 'on' : '')} data-mx="lck" data-a=${i.key} aria-label=${i.boughtAria} ref=${mxOrd('class', 'data-mx', 'data-a', 'aria-label')}>${i.ck ? '✓' : ''}</button><div class=${'t ' + (i.ck ? 'mxdone' : '')}>${i.n}</div><input class="mxin" inputMode="decimal" data-mxi=${'li|' + i.key + '|q'} defaultValue=${i.q} aria-label=${i.qtyAria} ref=${mxOrd('class', 'inputmode', 'data-mxi', 'value', 'aria-label')} /><input class="mxin" inputMode="decimal" data-mxi=${'li|' + i.key + '|p'} defaultValue=${i.p} placeholder=${i.pricePh} aria-label=${i.unitAria} ref=${mxOrd('class', 'inputmode', 'data-mxi', 'value', 'placeholder', 'aria-label')} /><button class="ib2" data-mx="lidel" data-a=${i.key} aria-label=${i.delAria}>✕</button></div>`)}
+    <div class="tl" ref=${mxSt('margin-top:8px')}><input id=${'mxn-' + b.id} data-mxe=${b.id} maxLength="80" placeholder=${b.newPh} ref=${mxOrd('id', 'data-mxe', 'maxlength', 'placeholder')} /><input class="mxin" id=${'mxq-' + b.id} inputMode="decimal" placeholder=${b.qtyPh} ref=${mxOrd('class', 'id', 'inputmode', 'placeholder')} /><input class="mxin" id=${'mxpr-' + b.id} inputMode="decimal" placeholder=${b.pricePh} ref=${mxOrd('class', 'id', 'inputmode', 'placeholder')} /><button class="btn" data-mx="liadd" data-a=${b.id}>＋</button></div>
+    <div class="muted" ref=${mxSt('margin-top:6px')}>${b.estPre}<b><bdi>${b.est}</bdi></b>${b.ckPre}<b><bdi>${b.ck}</bdi></b> ${b.cur}</div>
+    ${b.buy ? mxH`<button class="btn pri" data-mx="lbuy" data-a=${b.id} ref=${mxSt('margin-top:6px')}>${b.buy}</button>` : ''}</div>`;
+}
+
+function MxFixed(props) {
+  const f = props.f;
+  return [mxH`<h2 key="h">🔁 ${f.title}</h2>`,
+    mxH`<div class="box" key="b">${f.rows.length ? f.rows.map(r => mxH`<div class="row" key=${r.id}><div class="t"><b>${r.n}</b> <span class="chip">${r.chip}</span><span class="muted"><bdi>${r.amt}</bdi>${r.meta}</span></div><span class="ra"><button class="ib2" data-mx="fedit" data-a=${r.id} aria-label=${r.editAria}>✏️</button><button class="ib2" data-mx="fdel" data-a=${r.id} aria-label=${r.delAria}>🗑</button></span></div>`) : mxH`<p class="muted" key="none">${f.none}</p>`}<button class="btn" data-mx="fadd" ref=${mxSt('margin-top:8px')}>${f.add}</button></div>`];
+}
+
+function MxListsBody(props) {
+  const L = props.l, nl = L.newList;
+  return [mxH`<div class="box" key="nl"><div class="muted" ref=${mxSt('margin-bottom:6px')}>${nl.label}</div><div class="tl"><input id="mxl-title" maxLength="60" placeholder=${nl.ph} ref=${mxOrd('id', 'maxlength', 'placeholder')} /><select id="mxl-cat">${nl.cats.map(c => mxH`<option key=${c.v} value=${c.v} ref=${c.on ? mxSelAttr : null}>${c.label}</option>`)}</select><button class="btn pri" data-mx="lnew">${nl.create}</button></div>
+    <div class="chips">${nl.chips.map(c => mxH`<button key=${c.v} data-mx="lpre" data-a=${c.v}>${c.label}</button>`)}</div></div>`,
+    mxH`<${MxErrands} key="er" e=${L.errands} />`,
+    mxH`<h2 key="lh">🛒 ${L.listsTitle}</h2>`,
+    L.lists.map(b => mxH`<${MxListBox} key=${b.id} b=${b} />`),
+    mxH`<${MxFixed} key="fx" f=${L.fixed} />`];
+}
+
 function MoneyScreen(props) {
   const d = props.data;
   return [mxH`<h1 key="t">💰 ${d.title}</h1>`,
@@ -64,6 +114,7 @@ function MoneyScreen(props) {
     d.sum ? mxH`<${MxSumBody} key="sum" s=${d.sum} />` : '',
     d.buy ? mxH`<${MxBuyBody} key="buy" b=${d.buy} />` : '',
     d.loans ? mxH`<${MxLoansBody} key="loans" l=${d.loans} />` : '',
+    d.lists ? mxH`<${MxListsBody} key="lists" l=${d.lists} />` : '',
     d.fab ? mxH`<button class="fab" data-mx="buyadd" aria-label=${d.fab} key="fab">＋</button>` : ''];
 }
 

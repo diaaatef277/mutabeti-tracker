@@ -965,6 +965,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (mx.tab === 'sum') d.sum = mxSumData();
     if (mx.tab === 'buy') d.buy = mxBuyData();
     if (mx.tab === 'loans') d.loans = mxLoansData();
+    if (mx.tab === 'lists') d.lists = mxListsData();
     return d;
   }
   // View-model for the Money purchases tab: mirrors mxBuy()/mxBuyResults()/mxCompare() exactly.
@@ -1032,6 +1033,80 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
           payLabel: left > 0.005 ? '＋ ' + (l.dir === 'taken' ? X('تسجيل سداد', 'Record repayment') : X('تسجيل استلام', 'Record received')) : null
         };
       })
+    };
+  }
+  // View-model for the Money lists tab: mirrors mxLists()/mxErrands()/errRow()/listBox()/fixedBox() exactly.
+  function mxErrRowVM(x) {
+    const lb = x.done ? null : lastBuy(x.n);
+    return {
+      id: x.id, done: !!x.done, name: x.n,
+      qty: x.q > 1 ? ' × ' + x.q : '',
+      urgent: isUrg(x) && !x.done, urgentLabel: X('مستعجل', 'Urgent'),
+      tpl: !!x.tpl, chip: catIcon(x.cat) + ' ' + catName(x.cat), who: x.who || null,
+      boughtAria: X('اتشترى', 'Bought'),
+      doneAmt: x.done ? fm(lineTot(x)) : null,
+      donePost: x.done ? ' ' + cur() + ' · ' + mdf(x.bd) : '',
+      last: lb ? { pre: '🕘 ' + X('آخر شراء', 'Last bought') + ': ', p: fm(lb.last.p), post: ' ' + cur() + ' · ' + mdf(lb.last.d), rows: lb.all.slice().reverse().slice(0, 6).map(y => ({ d: mdf(y.d), p: fm(y.p), s: y.s || null })) } : null,
+      editAria: X('تعديل', 'Edit'), delAria: X('حذف', 'Delete')
+    };
+  }
+  function mxListBoxVM(l) {
+    const all = itemsSum(l.items), ck = itemsSum(l.items.filter(i => i.ck)), nck = l.items.filter(i => i.ck).length;
+    return {
+      id: l.id, title: l.title, chip: catIcon(l.cat) + ' ' + catName(l.cat), delAria: X('حذف القائمة', 'Delete list'),
+      rows: l.items.map(i => ({ id: i.id, key: l.id + '|' + i.id, ck: !!i.ck, n: i.n, q: i.q == null ? 1 : i.q, p: i.p || '', boughtAria: X('اشتريته', 'Bought'), qtyAria: X('الكمية', 'Qty'), pricePh: X('سعر', 'price'), unitAria: X('سعر الوحدة', 'Unit price'), delAria: X('حذف', 'Delete') })),
+      newPh: X('صنف جديد', 'New item'), qtyPh: X('كمية', 'qty'), pricePh: X('سعر', 'price'),
+      estPre: X('التقدير', 'Estimate') + ': ', est: fm(all),
+      ckPre: ' · ' + X('المعلّم', 'Checked') + ': ', ck: fm(ck), cur: cur(),
+      buy: nck ? '✅ ' + X('سجّل المعلّم كمشتريات', 'Record checked as purchase') + ' (' + nck + ')' : null
+    };
+  }
+  function mxListsData() {
+    const e = ex(), l = erq(), f = mx.ef || {};
+    const cats = allCats().map(k => ({ v: k, label: catIcon(k) + ' ' + catName(k), on: k === 'food' }));
+    const whos = [...new Set(l.map(x => x.who).filter(Boolean))];
+    const v = l.filter(x => (!f.s || (f.s === 'open' ? !x.done : x.done)) && (!f.w || x.who === f.w) && (!f.t || x.store === f.t)).sort((a, b) => (a.done - b.done) || (ePrioRank(a) - ePrioRank(b)) || (a.d < b.d ? 1 : -1));
+    const open = l.filter(x => !x.done).length; const k = mkey(now()), hs = hhSpent(k), hb = mn(e.hhBudget);
+    const perWho = whos.map(w => [w, r2(l.filter(x => x.who === w && x.done).reduce((s, x) => s + lineTot(x), 0))]).filter(p => p[1] > 0);
+    const groups = STORES.map(s => [s, v.filter(x => (x.store || 'ot') === s[0])]).filter(g => g[1].length);
+    const tpl = e.errTpl || [];
+    const chips = [{ k: 'all', a: 's|', label: X('الكل', 'All') + ' (' + l.length + ')', on: !f.s }, { k: 'open', a: 's|open', label: X('لسه متشتراش', 'Not bought') + ' (' + open + ')', on: f.s === 'open' }, { k: 'done', a: 's|done', label: X('اتشترى', 'Bought') + ' (' + (l.length - open) + ')', on: f.s === 'done' }]
+      .concat(STORES.map(s => ({ k: 'st' + s[0], a: 't|' + (f.t === s[0] ? '' : s[0]), label: s[1] + ' ' + X(s[2], s[3]), on: f.t === s[0] })))
+      .concat(whos.map(w => ({ k: 'w' + w, a: 'w|' + (f.w === w ? '' : w), label: '👤 ' + w, on: f.w === w })));
+    return {
+      newList: {
+        label: X('قائمة جديدة', 'New list'), ph: X('اسم القائمة (مثلاً: بقالة الأسبوع)', 'List name (e.g. weekly groceries)'), create: X('إنشاء', 'Create'), cats,
+        chips: [{ v: 'food', label: '🛒 ' + X('بقالة', 'Groceries') }, { v: 'med', label: '💊 ' + X('علاج', 'Medicine') }, { v: 'tel', label: '📱 ' + X('باقات وتجديدات', 'Plan renewals') }]
+      },
+      errands: {
+        title: X('طلبات الأسرة', 'Family errands'), hhLabel: X('ميزانية مشتريات البيت الشهرية', 'Monthly household shopping budget'), hhBtn: hb > 0 ? '✏️' : X('حددها', 'Set'),
+        hasBudget: hb > 0, barStyle: 'width:' + Math.min(100, Math.round(hs / hb * 100)) + '%;' + (hs >= hb ? 'background:var(--bad)' : hs >= hb * .8 ? 'background:var(--warn)' : ''),
+        spentPre: X('اتصرف الشهر ده', 'Spent this month') + ' ', spent: fm(hs), budget: fm(hb), pctPost: ' ' + cur() + ' (' + Math.round(hs / hb * 100) + '%)',
+        hint: X('بتتحسب من مشتريات القوائم والطلبات.', 'Counts purchases from lists and errands.'),
+        nPh: X('الصنف (مثلاً: دوا للبابا)', 'Item (e.g. medicine for dad)'), qPh: X('كمية', 'qty'),
+        catAria: X('التصنيف', 'Category'), storeAria: X('نوع المكان', 'Store type'), prioAria: X('الأولوية', 'Priority'),
+        cats, stores: STORES.map(s => ({ v: s[0], label: s[1] + ' ' + X(s[2], s[3]) })),
+        prios: [{ v: 'n', label: X('عادي', 'Normal'), on: true }, { v: 'u', label: X('مستعجل', 'Urgent'), on: false }],
+        monthlyPre: ' 🔁 ' + X('كل شهر', 'Every month'),
+        whoPh: X('مين طلبه؟ (ماما، مراتي…)', 'Who asked? (mom, wife…)'), whos,
+        add: '＋ ' + X('سجّل الطلب', 'Add request'),
+        hasList: !!l.length, chips,
+        groups: groups.map(([s, g]) => ({ k: s[0], label: s[1] + ' ' + X(s[2], s[3]), count: '(' + g.filter(x => !x.done).length + '/' + g.length + ')', rows: g.map(mxErrRowVM) })),
+        noneText: l.length ? X('مفيش نتايج للفلتر ده.', 'Nothing matches this filter.') : X('مفيش طلبات. سجّل اللي الأسرة طلبته منك وعلّم عليه لما تشتريه، والسعر بيتخصم من المرتب.', 'No requests yet. Log what family asked you to buy, tick it when bought, and the price is deducted from your salary.'),
+        perWhoPre: X('اشتريت لـ', 'Bought for') + ': ', perWho: perWho.map(p => ({ name: p[0], amt: fm(p[1]) })),
+        tplTitle: '🔁 ' + X('طلبات متكررة كل شهر', 'Monthly recurring requests') + ' (' + tpl.length + ')',
+        tpl: tpl.map(t => ({ id: t.id, n: t.n, meta: catIcon(t.cat) + ' ' + catName(t.cat) + ' · ' + stName(t.store) + (t.who ? ' · 👤 ' + t.who : '') + (t.prio === 'u' ? ' · 🔥' : '') })),
+        tplDelAria: X('إلغاء التكرار', 'Stop repeating'),
+        tplHint: X('بتتضاف لوحدها أول ما تفتح التطبيق في كل شهر جديد.', 'Added automatically the first time you open the app in each new month.')
+      },
+      listsTitle: X('قوائم الشراء', 'Shopping lists'),
+      lists: e.lists.map(mxListBoxVM),
+      fixed: {
+        title: X('مصروفات ثابتة (باقات، إنترنت، خطوط)', 'Fixed monthly (plans, internet, lines)'),
+        rows: e.fixed.map(x => { const nd = nextDue(x), dl = C.daysLeft(nd, now()); return { id: x.id, n: x.n, chip: catIcon(x.cat) + ' ' + catName(x.cat), amt: fm(x.amt), meta: ' ' + cur() + ' · ' + X('يوم', 'day') + ' ' + x.day + ' · ' + (dl === 0 ? X('بيتجدد النهارده', 'renews today') : X('التجديد الجاي بعد', 'next in') + ' ' + dl + ' ' + X('يوم', 'days')), editAria: X('تعديل', 'Edit'), delAria: X('حذف', 'Delete') }; }),
+        none: X('مفيش مصروفات ثابتة. ضيف الإنترنت وباقات الخطوط وغيرهم.', 'None yet. Add internet, phone plans and so on.'),
+        add: '＋ ' + X('مصروف ثابت', 'Fixed expense')
+      }
     };
   }
   const normN = s => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
@@ -1835,7 +1910,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/day') html = (window.React && window.ReactDOM && window.htm) ? null : dayView(); // React: js/day-react.js
     else if (h === '#/goals') html = (window.React && window.ReactDOM && window.htm) ? null : goalsPage(); // React: js/goals-react.js
     else if (h === '#/yearplan') html = (window.React && window.ReactDOM && window.htm) ? null : yearPlan(); // React: js/yearplan-react.js
-    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans')) ? null : money_(); // React: js/money-react.js (summary+purchases+loans tabs; other tabs still string-rendered)
+    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists')) ? null : money_(); // React: js/money-react.js (summary+purchases+lists+loans tabs; other tabs still string-rendered)
     else if (h === '#/report') html = (window.React && window.ReactDOM && window.htm) ? null : reportPage(); // React: js/report-react.js
     else if (h === '#/settings') html = settings();
     else { html = (window.React && window.ReactDOM && window.htm) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
