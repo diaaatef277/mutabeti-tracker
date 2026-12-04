@@ -967,6 +967,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (mx.tab === 'loans') d.loans = mxLoansData();
     if (mx.tab === 'lists') d.lists = mxListsData();
     if (mx.tab === 'scan') d.scan = mxScanData();
+    if (mx.tab === 'items') d.items = mxItemsData();
     return d;
   }
   // View-model for the Money purchases tab: mirrors mxBuy()/mxBuyResults()/mxCompare() exactly.
@@ -1138,6 +1139,34 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         save: d.editId ? X('حفظ التعديل', 'Save changes') : X('حفظ كمشتريات (يتخصم من المرتب)', 'Save as purchase (deducted from salary)'),
         cancel: X('إلغاء', 'Cancel')
       } : null
+    };
+  }
+  // View-model for the Money items tab: mirrors mxItems() exactly.
+  function mxItemsData() {
+    const per = mx.ip == null ? 90 : mx.ip, srt = mx.is || 'times';
+    const h = itemStats(per).sort((a, b) => srt === 'spent' ? b.spent - a.spent : (b.times - a.times) || (b.spent - a.spent)).slice(0, 25);
+    return {
+      perAria: X('الفترة', 'Period'), sortAria: X('الترتيب', 'Sort'),
+      periods: [[30, X('٣٠ يوم', '30 days')], [90, X('٣ شهور', '3 months')], [365, X('سنة', 'Year')], [0, X('الكل', 'All')]].map(p => ({ v: p[0], label: p[1], on: per === p[0] })),
+      sorts: [['times', X('الأكتر مرات', 'Most often')], ['spent', X('الأكتر فلوس', 'Most money')]].map(p => ({ v: p[0], label: p[1], on: srt === p[0] })),
+      rows: h.map((o, ix) => ({
+        key: ix, n: o.n, u: o.u || null,
+        line1pre: X('اشتريته', 'Bought') + ' ' + o.times + ' ' + X('مرة', 'times') + ' · ' + X('الكمية', 'Qty') + ' ',
+        qty: fm(o.qty),
+        line1mid: (o.u ? ' ' + o.u : '') + ' · ' + X('صرفت', 'Spent') + ' ',
+        spent: fm(o.spent),
+        line1post: ' ' + cur() + ' · ' + X('متوسط السعر', 'Avg price') + ' ',
+        avg: fm(o.avgP),
+        hasGap: o.gap != null,
+        gapPre: '⏱ ' + X('بيكفّي حوالي', 'Lasts about') + ' ',
+        gap: o.gap != null ? fm(Math.round(o.gap * 10) / 10) : '',
+        gapMid: ' ' + X('يوم', 'days') + (o.perDay > 0 ? ' · ' + X('بتستهلك', 'Use') + ' ' : ''),
+        perDay: o.perDay > 0 ? fm(Math.round(o.perDay * 100) / 100) : null,
+        gapTail: (o.perDay > 0 ? ' ' + (o.u ? o.u + ' ' : '') + X('في اليوم', 'per day') : '') + ' · ' + X('آخر شراء', 'Last') + ' ' + mdf(o.last) + ' · ' + X('الشراء الجاي تقريباً', 'Next about') + ' ' + mdf(o.next),
+        noGap: X('محتاج شراءتين على الأقل في أيام مختلفة عشان نحسب بيكفّي كام يوم', 'Needs at least two purchases on different days to estimate how long it lasts')
+      })),
+      emptyText: X('لسه مفيش أصناف. سجّل مشتريات واكتب اسم الصنف والكمية والوحدة (أو سجّل فاتورة بالأصناف).', 'No items yet. Record a purchase with the item name, quantity and unit (or record a receipt with items).'),
+      hint: X('الحساب بيقارن بس نفس الصنف بنفس الوحدة، ومبني على الفرق بين أيام الشراء. تقدير مش أكيد: لو خزّنت أو اشتريت من مكان تاني بيبان غلط.', 'Only the same item in the same unit is compared, based on the days between purchases. It is an estimate: stocking up or buying elsewhere makes it inaccurate.')
     };
   }
   const normN = s => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
@@ -1941,7 +1970,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/day') html = (window.React && window.ReactDOM && window.htm) ? null : dayView(); // React: js/day-react.js
     else if (h === '#/goals') html = (window.React && window.ReactDOM && window.htm) ? null : goalsPage(); // React: js/goals-react.js
     else if (h === '#/yearplan') html = (window.React && window.ReactDOM && window.htm) ? null : yearPlan(); // React: js/yearplan-react.js
-    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists' || mx.tab === 'scan')) ? null : money_(); // React: js/money-react.js (summary+purchases+lists+loans+receipt tabs; items tab still string-rendered)
+    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists' || mx.tab === 'scan' || mx.tab === 'items')) ? null : money_(); // React: js/money-react.js (every money tab; money_() kept as the fallback when React is unavailable)
     else if (h === '#/report') html = (window.React && window.ReactDOM && window.htm) ? null : reportPage(); // React: js/report-react.js
     else if (h === '#/settings') html = settings();
     else { html = (window.React && window.ReactDOM && window.htm) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js

@@ -133,6 +133,14 @@ function MxScanBody(props) {
     s.draft ? mxH`<${MxDraft} key="draft" d=${s.draft} />` : ''];
 }
 
+function MxItemsBody(props) {
+  const I = props.i;
+  return [mxH`<div class="fsel" key="sel"><select data-fsel="iper" aria-label=${I.perAria}>${I.periods.map(p => mxH`<option key=${p.v} value=${p.v} ref=${p.on ? mxSelAttr : null}>${p.label}</option>`)}</select><select data-fsel="isort" aria-label=${I.sortAria}>${I.sorts.map(p => mxH`<option key=${p.v} value=${p.v} ref=${p.on ? mxSelAttr : null}>${p.label}</option>`)}</select></div>`,
+    mxH`<div class="box" key="b">${I.rows.length ? I.rows.map(r => mxH`<div class="row" ref=${mxSt('align-items:flex-start')} key=${r.key}><div class="t"><b>${r.n}</b>${r.u ? [' ', mxH`<span class="chip" key="u">${r.u}</span>`] : ''}<div class="muted">${r.line1pre}<bdi>${r.qty}</bdi>${r.line1mid}<bdi>${r.spent}</bdi>${r.line1post}<bdi>${r.avg}</bdi></div>
+      <div class="muted">${r.hasGap ? [r.gapPre, mxH`<b key="g"><bdi>${r.gap}</bdi></b>`, r.gapMid, r.perDay ? mxH`<bdi key="pd">${r.perDay}</bdi>` : '', r.gapTail] : r.noGap}</div></div></div>`) : mxH`<p class="muted" key="e">${I.emptyText}</p>`}</div>`,
+    mxH`<p class="muted" key="hint">${I.hint}</p>`];
+}
+
 function MoneyScreen(props) {
   const d = props.data;
   return [mxH`<h1 key="t">💰 ${d.title}</h1>`,
@@ -143,6 +151,7 @@ function MoneyScreen(props) {
     d.loans ? mxH`<${MxLoansBody} key="loans" l=${d.loans} />` : '',
     d.lists ? mxH`<${MxListsBody} key="lists" l=${d.lists} />` : '',
     d.scan ? mxH`<${MxScanBody} key="scan" s=${d.scan} />` : '',
+    d.items ? mxH`<${MxItemsBody} key="items" i=${d.items} />` : '',
     d.fab ? mxH`<button class="fab" data-mx="buyadd" aria-label=${d.fab} key="fab">＋</button>` : ''];
 }
 
