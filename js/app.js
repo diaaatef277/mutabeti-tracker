@@ -890,7 +890,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return `<div class="mxmon"><button class="ib2" data-mx="mon" data-a="-1" aria-label="${X('الشهر اللي قبله', 'Previous month')}">${isEn() ? '◀' : '▶'}</button><b>${esc(mlabel(k))}</b><button class="ib2" data-mx="mon" data-a="1" aria-label="${X('الشهر اللي بعده', 'Next month')}">${isEn() ? '▶' : '◀'}</button></div>`;
   }
   function money_() {
-    const e = ex(); autoLog(); genRecurring(); let body = '';
+    const e = ex(); let body = ''; // autoLog()/genRecurring() run once in renderInner(); a render path must not write to storage
     if (mx.tab === 'buy') body = mxBuy(); else if (mx.tab === 'lists') body = mxLists(); else if (mx.tab === 'loans') body = mxLoans(); else if (mx.tab === 'scan') body = mxScan(); else if (mx.tab === 'items') body = mxItems(); else body = mxSum();
     const fab = (mx.tab === 'sum' || mx.tab === 'buy') ? `<button class="fab" data-mx="buyadd" aria-label="${X('إضافة مشتريات', 'Add purchase')}">＋</button>` : '';
     return `<h1>💰 ${X('المصاريف', 'Expenses')}</h1>${mxTabs()}${(mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' && false) ? mxMonthBar() : ''}${body}${fab}`;
@@ -958,7 +958,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     };
   }
   function moneyData() {
-    autoLog(); genRecurring();
+    // autoLog()/genRecurring() run once in renderInner(); a render path must not write to storage
     const tabs = [['sum', '📊', 'ملخص', 'Summary'], ['buy', '🧾', 'مشتريات', 'Purchases'], ['lists', '🛒', 'قوائم', 'Lists'], ['loans', '🤝', 'سلف', 'Loans'], ['scan', '📷', 'فاتورة', 'Receipt'], ['items', '📈', 'أصناف', 'Items']].map(t => ({ v: t[0], label: t[1] + ' ' + X(t[2], t[3]) }));
     const d = { title: X('المصاريف', 'Expenses'), tabs, curTab: mx.tab, sectionAria: X('القسم', 'Section'), monthBar: null, sum: null, fab: (mx.tab === 'sum' || mx.tab === 'buy') ? X('إضافة مشتريات', 'Add purchase') : null };
     if (mx.tab === 'sum' || mx.tab === 'buy') d.monthBar = { label: mlabel(curM()), prevAria: X('الشهر اللي قبله', 'Previous month'), nextAria: X('الشهر اللي بعده', 'Next month'), prevArrow: isEn() ? '◀' : '▶', nextArrow: isEn() ? '▶' : '◀' };
