@@ -2428,6 +2428,17 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) render();
     } catch (e) { }
   });
+  // Another tab signed in or out: follow it here instead of keeping a stale session until reload.
+  window.addEventListener('storage', ev => {
+    if (ev.key !== SKEY) return;
+    let s = null; try { s = JSON.parse(ev.newValue || 'null'); } catch (e) { }
+    const next = s && s.rt && s.at ? s : null; sbSess = next;
+    const scr = document.getElementById('authscr');
+    if (!next) { if (!scr) showAuth(); return; }
+    if (scr) { unmountAuth(); scr.remove(); if (!document.getElementById('lock')) document.body.classList.remove('locked'); }
+    const ae = document.activeElement;
+    if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) render();
+  });
   window.addEventListener('pagehide', () => { clearTimeout(window.__nt); save(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(window.__nt); save(); } });
   document.addEventListener('keydown', e => {
