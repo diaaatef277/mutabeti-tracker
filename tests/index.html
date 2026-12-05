@@ -546,6 +546,48 @@
     log(latin.length === 0, 'T22d Arabic mode: no English aria-labels (view buttons, quick add)', latin.join(' | '));
   });
 
+  // T23 the React renderer and the old string templates must save exactly the same data for the same actions
+  await T('T23 React and old templates save identical data for the same actions', async () => {
+    const canon = v => {
+      if (Array.isArray(v)) return v.map(canon);
+      if (v && typeof v === 'object') { const o = {}; Object.keys(v).sort().forEach(k => { o[k] = (k === 'id' || k === 'er' || k === 'tpl' || k === 'fx') ? 'X' : canon(v[k]); }); return o; }
+      return v;
+    };
+    const run = async (w, d) => {
+      const fire = (el, type) => el.dispatchEvent(new w.Event(type, { bubbles: true }));
+      const btn = sel => d.querySelector(sel);
+      w.__app.go('#/money'); await waitFor(() => d.querySelector('select[data-fsel=mxtab]'), 8000);
+      const tab = v => { const s = d.querySelector('select[data-fsel=mxtab]'); s.value = v; fire(s, 'change'); };
+      const add = d.createElement('button'); add.setAttribute('data-mx', 'incadd'); add.setAttribute('data-a', 'salary'); d.body.appendChild(add); add.click();
+      await waitFor(() => d.getElementById('mxi-a'), 4000);
+      d.getElementById('mxi-a').value = '7000'; btn('[data-mx="isave"]').click(); await sleep(250);
+      tab('scan'); await waitFor(() => d.getElementById('mx-paste'), 4000);
+      const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35\nرز - 48\nالإجمالي 118'; fire(ta, 'input');
+      btn('[data-mx="parse"]').click();
+      await waitFor(() => d.querySelector('[data-mx="dsave"]'), 4000); btn('[data-mx="dsave"]').click(); await sleep(350);
+      tab('lists'); await waitFor(() => d.getElementById('mxl-title'), 4000);
+      d.getElementById('mxl-title').value = 'بقالة الأسبوع'; btn('[data-mx="lnew"]').click(); await sleep(350);
+      const lst = w.__app.state.exp.lists[w.__app.state.exp.lists.length - 1];
+      const ni = d.getElementById('mxn-' + lst.id); ni.value = 'جبنة'; btn('[data-mx="liadd"][data-a="' + lst.id + '"]').click(); await sleep(350);
+      const it = w.__app.state.exp.lists.find(l => l.id === lst.id).items[0];
+      btn('[data-mx="lck"][data-a="' + lst.id + '|' + it.id + '"]').click(); await sleep(250);
+      const pi = d.querySelector('[data-mxi="li|' + lst.id + '|' + it.id + '|p"]'); pi.value = '40'; fire(pi, 'input'); await sleep(250);
+      btn('[data-mx="lbuy"][data-a="' + lst.id + '"]').click(); await sleep(350);
+      const en = d.getElementById('mxe-n'); if (en) { en.value = 'دوا للبابا'; btn('[data-mx="eadd"]').click(); await sleep(300); }
+      const fa = btn('[data-mx="fadd"]'); if (fa) { fa.click(); await waitFor(() => d.getElementById('mxf-n'), 4000); d.getElementById('mxf-n').value = 'الإنترنت'; d.getElementById('mxf-a').value = '200'; btn('[data-mx="fsave"]').click(); await sleep(350); }
+      return { keys: Object.keys(w.__app.state).sort().join(','), exp: JSON.stringify(canon(w.__app.state.exp || {})) };
+    };
+    const sd = () => ({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' });
+    const A = await boot(sd());
+    const a = await run(A.w, A.d);
+    const B = await boot(sd());
+    B.w.htm = undefined; B.w.__app.render(); await sleep(250);
+    const b = await run(B.w, B.d);
+    log(a.keys === b.keys, 'T23a both renderers keep the same state keys', a.keys.slice(0, 90) + ' | ' + b.keys.slice(0, 90));
+    const dAt = a.exp === b.exp ? -1 : (() => { let i = 0; while (i < a.exp.length && i < b.exp.length && a.exp[i] === b.exp[i]) i++; return i; })();
+    log(a.exp === b.exp, 'T23b both renderers save identical expense data for the same actions', a.exp === b.exp ? '' : ('at ' + dAt + ' react: ' + a.exp.slice(Math.max(0, dAt - 90), dAt + 160) + ' || old: ' + b.exp.slice(Math.max(0, dAt - 90), dAt + 160)));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
