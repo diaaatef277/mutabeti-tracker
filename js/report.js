@@ -49,5 +49,26 @@ export function createReport(D) {
     <p class="muted">${X(`طلبات الأسرة: اتشترى ${r.errBought} · لسه ${r.errOpen}`, `Family errands: bought ${r.errBought} · open ${r.errOpen}`)}</p>
     <div class="big-btns noprint"><button class="btn pri" data-mx="rcopy">📋 ${X('نسخ التقرير كنص', 'Copy report as text')}</button><button class="btn" data-mx="rprint">🖨 ${X('طباعة / PDF', 'Print / PDF')}</button></div>`;
   }
-  return { rp, rpK, reportData, reportText, reportPage };
+  function reportPageData() {
+    const k = rpK(), r = reportData(k); const inc = r.c.sal + r.c.oth;
+    const liVM = a => a.map(i => ({ id: i.id, title: tn(i) }));
+    return {
+      title: X('التقرير الشهري', 'Monthly report'),
+      prevAria: X('الشهر اللي قبله', 'Previous month'), nextAria: X('الشهر اللي بعده', 'Next month'),
+      prevArrow: isEn() ? '◀' : '▶', nextArrow: isEn() ? '▶' : '◀', month: mlabel(k),
+      learnTitle: X('التعلّم والإنجاز', 'Learning and progress'),
+      statCells: [[X('خلّصت', 'Finished'), r.fin.length], [X('بدأت', 'Started'), r.started.length], [X('مهام وعادات اتعملت', 'Tasks/habits done'), r.ticks], [X('أيام نشاط', 'Active days'), r.days]].concat(r.focus ? [[X('دقايق تركيز', 'Focus minutes'), r.focus]] : []).concat([[X('قيد التقدم الآن', 'In progress now'), r.going.length]]),
+      finTitle: X('اللي خلصته الشهر ده', 'Finished this month'), fin: liVM(r.fin), noneText: X('لا شيء', 'None'),
+      startedTitle: X('اللي بدأته', 'Started'), started: liVM(r.started),
+      spendTitle: X('المصاريف', 'Spending'),
+      moneyCells: [[X('الدخل', 'Income'), fm(inc), cur()], [X('اتصرف', 'Spent'), fm(r.c.spent), cur()], [X('الباقي', 'Left'), fm(r.c.bal), cur()], [X('سلف عليّا', 'Loans I owe'), fm(r.loansLeft), cur()]],
+      cats: r.cats.map(([ck, v]) => ({ name: catIcon(ck) + ' ' + catName(ck), v: fm(v), bd: r.bd[ck] ? fm(r.bd[ck]) : null, pct: Math.min(100, Math.round(v / (r.bd[ck] || r.cats[0][1]) * 100)) })),
+      noPurch: X('مفيش مشتريات الشهر ده.', 'No purchases this month.'),
+      topTitle: X('أكبر المشتريات', 'Biggest purchases'), top: r.top.map(D.txVM),
+      errands: X(`طلبات الأسرة: اتشترى ${r.errBought} · لسه ${r.errOpen}`, `Family errands: bought ${r.errBought} · open ${r.errOpen}`),
+      copyText: X('نسخ التقرير كنص', 'Copy report as text'), printText: X('طباعة / PDF', 'Print / PDF'),
+      labels: { fixed: X('ثابت', 'Fixed'), itemsSummary: X('الأصناف', 'Items'), edit: X('تعديل', 'Edit'), del: X('حذف', 'Delete') }
+    };
+  }
+  return { rp, rpK, reportData, reportText, reportPage, reportPageData };
 }

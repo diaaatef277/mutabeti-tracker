@@ -8,6 +8,22 @@ import { createReport } from './report.js';
 import { createLockUI } from './lockui.js';
 import { createOcr } from './ocr.js';
 import { mountInbox, unmountInbox } from './inbox-react.js';
+import { mountMore, unmountMore } from './more-react.js';
+import { mountReview, unmountReview } from './review-react.js';
+import { mountGoals, unmountGoals } from './goals-react.js';
+import { mountCollection, unmountCollection } from './collection-react.js';
+import { mountLearning, unmountLearning } from './learning-react.js';
+import { mountTasks, unmountTasks } from './tasks-react.js';
+import { mountHabits, unmountHabits } from './habits-react.js';
+import { mountWeek, unmountWeek } from './week-react.js';
+import { mountCalendar, unmountCalendar } from './calendar-react.js';
+import { mountDay, unmountDay } from './day-react.js';
+import { mountYearPlan, unmountYearPlan } from './yearplan-react.js';
+import { mountDashboard, unmountDashboard } from './dashboard-react.js';
+import { mountReport, unmountReport } from './report-react.js';
+import { mountMoney, unmountMoney } from './money-react.js';
+import { mountSettings, unmountSettings } from './settings-react.js';
+import { mountDetail, unmountDetail } from './detail-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
   const C = Core;
@@ -79,20 +95,30 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const stars = n => n ? `<span class="stars">${'★'.repeat(n)}</span>` : '';
   const pct = it => Math.round(C.progress(it) * 100);
   const bar = it => `<div class="bar ${pct(it) >= 100 ? 'ok' : ''}"><i style="width:${pct(it)}%"></i></div>`;
-  function sub(it) {
+  function subParts(it) {
     const d = now(); const p = [];
-    if (it.type === 'book') { if (it.author) p.push(esc(it.author)); if (C.num(it.pages)) p.push(`${C.num(it.read)}/${C.num(it.pages)} ص`); }
-    if (it.type === 'movie') { if (it.year) p.push(esc(it.year)); if (it.rating) p.push(stars(+it.rating)); }
-    if (it.type === 'playlist') { p.push(`باقي ${C.remaining(it)} من ${C.num(it.total)}`); }
-    if (it.type === 'cert') { const dl = C.daysLeft(it.date, d); if (dl != null) p.push(dl > 0 ? `باقي ${dl} يوم` : dl === 0 ? 'الامتحان النهارده' : 'عدّى'); p.push(`${pct(it)}%`); }
-    if (it.type === 'plan') { if (it.date) p.push(dfmt(it.date)); if (it.place) p.push(esc(it.place)); }
+    if (it.type === 'book') { if (it.author) p.push(['text', it.author]); if (C.num(it.pages)) p.push(['text', `${C.num(it.read)}/${C.num(it.pages)} ص`]); }
+    if (it.type === 'movie') { if (it.year) p.push(['text', it.year]); if (it.rating) p.push(['stars', +it.rating]); }
+    if (it.type === 'playlist') { p.push(['text', `باقي ${C.remaining(it)} من ${C.num(it.total)}`]); }
+    if (it.type === 'cert') { const dl = C.daysLeft(it.date, d); if (dl != null) p.push(['text', dl > 0 ? `باقي ${dl} يوم` : dl === 0 ? 'الامتحان النهارده' : 'عدّى']); p.push(['text', `${pct(it)}%`]); }
+    if (it.type === 'plan') { if (it.date) p.push(['text', dfmt(it.date)]); if (it.place) p.push(['text', it.place]); }
     if ((it.type === 'cert' || it.type === 'playlist')) {
-      if (it.instr) p.push('👤 ' + esc(it.instr));
-      if (it.sdate || it.edate) p.push('📆 ' + (it.sdate ? dfmt(it.sdate) : '…') + ' ← ' + (it.edate ? dfmt(it.edate) : '…'));
-      if (it.platform) p.unshift('🌐 ' + esc(it.platform));
+      if (it.instr) p.push(['text', '👤 ' + it.instr]);
+      if (it.sdate || it.edate) p.push(['text', '📆 ' + (it.sdate ? dfmt(it.sdate) : '…') + ' ← ' + (it.edate ? dfmt(it.edate) : '…')]);
+      if (it.platform) p.unshift(['text', '🌐 ' + it.platform]);
     }
-    return p.join(' · ');
+    const m = [];
+    for (const x of p) {
+      if (!m.length) { m.push(x.slice()); continue; }
+      const prev = m[m.length - 1];
+      if (x[0] === 'text' && prev[0] === 'text') prev[1] += ' · ' + x[1];
+      else if (x[0] === 'stars' && prev[0] === 'text') { prev[1] += ' · '; m.push(x); }
+      else if (x[0] === 'text' && prev[0] === 'stars') m.push(['text', ' · ' + x[1]]);
+      else m.push(x);
+    }
+    return m;
   }
+  function sub(it) { return subParts(it).map(x => x[0] === 'stars' ? stars(x[1]) : esc(x[1])).join(''); }
   function card(it) {
     const showBar = ['book', 'playlist', 'cert'].includes(it.type);
     return `<a class="card" href="#/item/${it.id}">${coverEl(it)}<div class="meta"><div class="nm">${esc(it.title)}</div><div class="muted">${sub(it)}</div>${showBar ? bar(it) : ''}</div></a>`;
@@ -113,6 +139,88 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   };
 
   // ---------- views ----------
+  function periodData(d) {
+    const r = state.settings.rng || 'day', off = state.settings.roff || 0; const R = rangeOf(r, off, d);
+    const logs = state.log.filter(l => inR(l.d, R));
+    const typeOf = id => { const x = find(id); return x ? x.type : ''; };
+    const tk = logs.filter(l => l.k !== 'p' && l.k !== 'b' && typeOf(l.id) === 'task').length;
+    const hb = logs.filter(l => l.k !== 'p' && l.k !== 'b' && typeOf(l.id) === 'habit').length;
+    const focus = logs.filter(l => l.k === 'p' && l.kind !== 'break').reduce((a, l) => a + C.num(l.m), 0);
+    const fin = t => state.items.filter(i => t.includes(i.type) && isFin(i) && inR(i.doneDate, R)).length;
+    const bks = fin(['book']), crs = fin(['cert', 'playlist']), mv = fin(['movie']);
+    const due = ofType('task').filter(t => t.freq === 'once' && inR(t.due, R));
+    const dueDone = due.filter(t => t.done && t.done.once).length;
+    const exams = ofType('cert').filter(c => inR(c.date, R));
+    const dayIdx = {}; state.log.forEach(l => { if (l.k !== 'p' && l.k !== 'b') dayIdx[l.d] = (dayIdx[l.d] || 0) + 1; });
+    const max = Math.max(1, ...R.bk.map(b => b[2].reduce((a, x) => a + (dayIdx[x] || 0), 0)));
+    const bars = R.bk.map(b => { const n = b[2].reduce((a, x) => a + (dayIdx[x] || 0), 0); return { n, h: Math.round(n / max * 100), lb: b[1] }; });
+    const finItems = state.items.filter(i => ['book', 'movie', 'cert', 'playlist'].includes(i.type) && isFin(i) && inR(i.doneDate, R));
+    return {
+      r, off, label: R.label, rng: RNG, prevArrow: isEn() ? '←' : '→', nextArrow: isEn() ? '→' : '←',
+      cells: [[tk, 'مهام اتنفذت', 'ps-tasks'], [hb, 'عادات اتعملت', 'ps-habits'], [dueDone + '/' + due.length, 'مهام ميعادها في الفترة', 'ps-due'], [Math.round(focus / 6) / 10 + ' س', 'وقت مذاكرة', 'ps-focus'], [bks, 'كتب خلصتها', 'ps-books'], [crs, 'كورسات وشهادات خلصتها', 'ps-courses'], [mv, 'أفلام شفتها', 'ps-movies'], [exams.length, 'امتحانات في الفترة', 'ps-exams']].map(([n, l, id]) => ({ n, l, id })),
+      bars,
+      due: due.map(t => taskVM(t, d)),
+      exams: exams.map(itemVM),
+      fin: finItems.map(itemVM)
+    };
+  }
+  function mxMiniData() {
+    const e = state.exp; if (!e || !(e.inc || []).length && !(e.tx || []).length && !(e.loans || []).length) return null;
+    const k = mkey(now()), c = mxCalc(k), al = mxAlertItems(k);
+    return { neg: c.bal < 0, label: X('الباقي من مرتب الشهر', "Left from this month's salary"), bal: money(c.bal), alerts: al.slice(0, 2).map(x => ({ l: x.l, icon: x.l === 'bad' ? '🔴' : '🟠', t: x.t })) };
+  }
+  function dashboardData() {
+    const d = now(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
+    const hr = d.getHours();
+    const greet = hr < 12 ? 'صباح الخير' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
+    const today = ofType('task').filter(t => C.showsToday(t, d));
+    const over = ofType('task').filter(t => t.freq === 'once' && t.due && t.due < C.ymd(d) && !(t.done && t.done.once)).sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
+    const dhabs = ofType('habit');
+    const done = today.filter(t => C.isDone(t, d)).length;
+    const p = today.length ? Math.round(done / today.length * 100) : 0;
+    const act = C.activity(state, d, 14);
+    const week = C.activity(state, d, 7).reduce((a, b) => a + b.n, 0);
+    const certs = ofType('cert').filter(c => c.date && C.daysLeft(c.date, d) >= 0 && c.status !== 'passed').sort((a, b) => a.date < b.date ? -1 : 1);
+    const near = certs[0];
+    const cont = [...ofType('book').filter(b => b.status === 'reading'), ...ofType('playlist').filter(x => C.statusOf(x) === 'going'), ...ofType('movie').filter(m => m.status === 'want').slice(0, 4), ...ofType('book').filter(b => b.status === 'want').slice(0, 3)];
+    const plans = ofType('plan').filter(x => x.status !== 'done' && x.date && C.daysLeft(x.date, d) >= 0 && C.daysLeft(x.date, d) <= 30).sort((a, b) => a.date < b.date ? -1 : 1).slice(0, 4);
+    const nm = state.settings.name ? ' ' + state.settings.name : '';
+    const heatCls = n => n >= 5 ? 'l3' : n >= 3 ? 'l2' : n >= 1 ? 'l1' : '';
+    const favs = state.items.filter(i => i.fav && i.type !== 'task');
+    const gs = goalsList().filter(g => String(g.year) === String(now().getFullYear()));
+    const alerts = [];
+    state.items.forEach(it => {
+      if (!isCourse(it)) return;
+      const bd = behindDays(it, d);
+      if (bd > 0) alerts.push({ id: it.id, icon: '⏰', title: it.title, muted: 'متأخر عن الخطة ' + bd + ' يوم' });
+      if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) alerts.push({ id: it.id, icon: '🔔', title: it.code || it.title, muted: dl < 0 ? 'الشهادة انتهت، جدّدها' : dl === 0 ? 'الشهادة بتنتهي النهارده' : 'الشهادة بتنتهي بعد ' + dl + ' يوم، جدّدها' }); }
+    });
+    let backup = null;
+    { const st2 = state.settings; const snoozed = st2.bkSnooze && st2.bkSnooze > Date.now(); const age = st2.lastBackup ? (Date.now() - st2.lastBackup) / 864e5 : null; if (state.items.length && !snoozed && !(age != null && age < 7)) backup = age == null ? 'لسه معملتش نسخة احتياطية، اعملها دلوقتي عشان بياناتك ما تضيعش' : 'عدّى أكتر من أسبوع على آخر نسخة احتياطية'; }
+    return {
+      bannerTitle: greet + nm + ' 👋', bannerDate: dfmt(C.ymd(d), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+      isDay,
+      recovery: loadInfo.corrupt ? 'البيانات المحفوظة كانت تالفة واتحفظت نسخة منها' : (loadInfo.dropped ? 'اتشال ' + loadInfo.dropped + ' عنصر تالف عند التحميل، واتحفظت نسخة كاملة قبل التنضيف' : null),
+      backup,
+      alerts,
+      ring: { p, text: done + '/' + today.length },
+      weekN: week, streakN: C.maxStreak(state, d),
+      examN: near ? C.daysLeft(near.date, d) : '—', examLabel: near ? 'يوم على ' + (near.code || near.title) : 'مفيش امتحان قريب',
+      over: over.map(t => taskVM(t, d)),
+      today: today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskVM(t, d)),
+      habits: dhabs.map(h => habitVM(h, d)),
+      goalsHeaderOnly: !gs.length, goals: gs.slice(0, 4).map(goalRowData),
+      period: periodData(d),
+      favs: favs.map(itemVM),
+      cont: cont.map(itemVM),
+      playlists: ofType('playlist').filter(x => C.statusOf(x) !== 'done').slice(0, 4).map(itemVM),
+      certs: certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return { id: c.id, code: c.code || c.title, title: c.title, pct: pct(c), muted: 'باقي ' + C.daysLeft(c.date, d) + ' يوم · ' + pct(c) + '% ' + (tp ? '· ' + tp + ' موضوع/يوم' : '') }; }),
+      plans: plans.map(itemVM),
+      heat: act.map(a => ({ cls: heatCls(a.n), title: a.d + ': ' + a.n })),
+      showEmpty: state.items.length === 0,
+      mx: mxMiniData()
+    };
+  }
   function dashboard() {
     const d = now(); const hr = d.getHours(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
     const greet = hr < 12 ? 'صباح الخير' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
@@ -160,6 +268,25 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
 
   let tf = { freq: 'all', cat: 'all', q: '' }; let qaFreq = 'daily';
+  function taskVM(t, d) {
+    const done = C.isDone(t, d), st = C.streak(t, d);
+    const l = t.todos || []; const sp = l.length ? Math.round(l.filter(x => x.d).length / l.length * 100) : null;
+    const sa = Array.isArray(t.subtasks) ? t.subtasks : []; const sn = sa.filter(x => x.done).length;
+    return { id: t.id, title: t.title, done, prio: prioOf(t), muted: (FREQ.find(f => f[0] === t.freq) || FREQ[0])[1] + (t.cat ? ' · ' + t.cat : '') + (t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''), streak: st ? '🔥 ' + st : '', sub: sp == null ? null : { text: l.filter(x => x.d).length + '/' + l.length + ' · ' + sp + '%', p: sp }, subt: sa.length ? { text: '🧩 ' + sn + '/' + sa.length, p: Math.round(sn / sa.length * 100) } : null };
+  }
+  function tasksData() {
+    const d = now(); const all = ofType('task');
+    const cats = [...new Set(all.map(t => t.cat).filter(Boolean))];
+    let list = all.filter(t => (tf.freq === 'all' || (tf.freq === 'today' ? C.showsToday(t, d) : tf.freq === 'overdue' ? (t.freq === 'once' && t.due && t.due < C.ymd(d) && !C.isDone(t, d)) : t.freq === tf.freq)) && (tf.cat === 'all' || t.cat === tf.cat) && (!tf.q || t.title.toLowerCase().includes(tf.q.toLowerCase())));
+    const groups = [];
+    FREQ.forEach(([f, l]) => {
+      const g = list.filter(t => t.freq === f); if (!g.length) return;
+      if (tf.sort === 'prio') g.sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
+      const dn = g.filter(t => C.isDone(t, d)).length;
+      groups.push({ f, title: l + ' ', counts: dn + '/' + g.length + ' (' + Math.round(dn / g.length * 100) + '%)', tasks: g.map(t => taskVM(t, d)) });
+    });
+    return { qaFreq, q: tf.q, sort: tf.sort || 'def', freq: tf.freq, cat: tf.cat, cats, groups, freqOpts: FREQ.map(([f, l]) => [f, l]) };
+  }
   function tasks() {
     const d = now(); const all = ofType('task');
     const cats = [...new Set(all.map(t => t.cat).filter(Boolean))];
@@ -220,6 +347,34 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     return n;
   }
+  function englishPlanData() {
+    const p = enPlanState(), todayKey = C.ymd(now()), day = p.days[todayKey] || {};
+    const keys = [['w', 'كلمات ١٠ دقايق'], ['l', 'سماع ١٠ دقايق'], ['s', 'كلام ٥ دقايق'], ['r', 'كتابة ٥ دقايق']];
+    const keyLabels = { 'كلمات ١٠ دقايق': 'Vocabulary · 10 min', 'سماع ١٠ دقايق': 'Listening · 10 min', 'كلام ٥ دقايق': 'Speaking · 5 min', 'كتابة ٥ دقايق': 'Writing · 5 min' };
+    const done = keys.filter(x => day[x[0]] === 1).length, streak = enPlanStreak(p, todayKey);
+    const currentWeek = p.start ? enPlanCurrentWeek(p, todayKey) : 0;
+    const weekLabel = currentWeek ? (currentWeek >= 12 && C.daysBetween(C.parse(p.start), C.parse(todayKey)) >= 84 ? X('الأسبوع 12 من 12 · نهاية الخطة', 'Week 12 of 12 · plan complete') : X('الأسبوع الحالي', 'Current week') + ' ' + currentWeek + ' / 12') : X('الخطة لم تبدأ بعد', 'The plan has not started yet');
+    const topicDict = { 'الأساسيات: الحروف والنطق، تعريف نفسك، أرقام، أيام وشهور': 'Basics: alphabet and pronunciation, introducing yourself, numbers, days and months', 'الأسرة، البيت، الأكل، الروتين اليومي': 'Family, home, food and daily routine', 'الشغل، الفلوس، الشراء، الوقت': 'Work, money, shopping and time', 'الأماكن والمواصلات، الطقس، الهوايات': 'Places and transport, weather and hobbies', 'اللي حصل: إجازة، أخبار، قصص قصيرة': 'Past events: holidays, news and short stories', 'الخطط والمستقبل، رسائل ومكالمات بسيطة': 'Plans and future, simple messages and calls' };
+    const goalDict = { 'تعرّف نفسك وتسأل أسئلة بسيطة': 'Introduce yourself and ask simple questions', 'تحكي يومك في 5 جمل': 'Describe your day in 5 sentences', 'تسأل عن سعر وتطلب حاجة في محل': 'Ask a price and order something in a shop', 'تشرح مكان وتوصف طريق': 'Describe a place and give directions', 'تحكي حاجة حصلت امبارح أو في الأجازة': 'Talk about something that happened yesterday or on holiday', 'تكتب رسالة قصيرة وتعمل محادثة 3 دقايق': 'Write a short message and hold a 3-minute conversation' };
+    return {
+      title: X('خطة تعلّم الإنجليزية', 'English learning plan'),
+      subtitle: X('12 أسبوعًا · من المبتدئ إلى A2/B1 تقريبًا · 30 دقيقة يوميًا · 6 أيام أسبوعيًا', '12 weeks · beginner to around A2/B1 · 30 minutes/day · 6 days/week'),
+      streakText: '🔥 ' + streak + ' ' + X('أيام', 'days'),
+      doneText: done + '/4 ' + X('مهام اليوم', 'today tasks'),
+      todayTitle: '☀️ ' + X('مهام النهارده', 'Today'),
+      todaySub: dfmt(todayKey) + ' · 30 ' + X('دقيقة', 'min'),
+      checks: keys.map(([k, label]) => ({ k, label: X(label, keyLabels[label]), on: day[k] === 1 })),
+      startLine: weekLabel + (p.start ? ' · ' + X('بدأت', 'Started') + ' ' + dfmt(p.start) : ''),
+      started: !!p.start,
+      startBtn: X('ابدأ الخطة', 'Start plan'),
+      weeksTitle: X('خطة الـ 12 أسبوع', '12-week checklist'),
+      labels: { details: X('التفاصيل', 'Details'), topic: X('الموضوع', 'Topic'), grammar: X('القواعد', 'Grammar'), goal: X('الهدف', 'Goal'), levelNote: '🎙️ ' + X('قياس مستوى: سجّل صوتك دقيقة تعرّف فيها نفسك واكتب 5 جمل وقارن.', 'Level check: record one minute introducing yourself, write 5 sentences, and compare.'), friTest: X('اختبار الجمعة', 'Friday mini-test'), current: X('حالي', 'Current'), done: X('تم', 'Done') },
+      weeks: EN_PLAN_WEEKS.map((info, ix) => {
+        const w = ix + 1, rec = p.weeks[w] || {}, test = p.tests[w] || {};
+        return { w, done: !!rec.done, isCurrent: currentWeek === w, name: X('الأسبوع', 'Week') + ' ' + w, topic: X(info[0], topicDict[info[0]]), grammar: info[1], goal: X(info[2], goalDict[info[2]]), level: [1, 6, 12].includes(w), score: test.score == null ? '' : test.score, ariaTick: X('إنجاز الأسبوع', 'Mark week complete') + ' ' + w, ariaScore: X('درجة اختبار الأسبوع', 'Weekly test score') + ' ' + w + ' / 15' };
+      })
+    };
+  }
   function englishPlanCard() {
     const p = enPlanState(), todayKey = C.ymd(now()), day = p.days[todayKey] || {};
     const keys = [['w','كلمات ١٠ دقايق'],['l','سماع ١٠ دقايق'],['s','كلام ٥ دقايق'],['r','كتابة ٥ دقايق']];
@@ -254,6 +409,31 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
 
   let qs = {};
+  function itemVM(it) {
+    return { id: it.id, type: it.type, title: it.title, icon: it.icon || T[it.type].icon, coverGrad: grad(it), coverSrc: safeSrc(coverUrl(it)), subParts: subParts(it), pct: pct(it), showBar: ['book', 'playlist', 'cert'].includes(it.type), statusLabel: statusLabel(it), statusOf: C.statusOf(it), fav: !!it.fav };
+  }
+  function collectionData(types, title, icon) {
+    const key = types.join('+');
+    const sel = qs[key] && types.includes(qs[key].t) ? qs[key].t : types[0];
+    const q = (qs[key] && qs[key].q) || ''; const st = (qs[key] && qs[key].st) || 'all'; const gsel = (qs[key] && qs[key].g) || 'all'; const psel = (qs[key] && qs[key].pl) || 'all';
+    const type = sel; const view = viewOf(type);
+    let items = ofType(type).filter(i => (!q || i.title.toLowerCase().includes(q.toLowerCase()) || (i.author || '').toLowerCase().includes(q.toLowerCase())) && (st === 'all' || C.statusOf(i) === st) && (gsel === 'all' || i.genre === gsel) && (psel === 'all' || i.platform === psel));
+    if (type === 'plan' || type === 'cert') items.sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1); else items.reverse();
+    const stl = STAT[type] || [];
+    const filters = [];
+    if (types.length > 1) filters.push({ act: 'ctype', all: 'النوع', noAll: true, cur: type, opts: types.map(t => [t, T[t].icon + ' ' + T[t].plural]) });
+    if (stl.length) filters.push({ act: 'cst', all: 'كل الحالات', cur: st, opts: stl.map(([v, l]) => [v, l]) });
+    if (['book', 'movie', 'cert', 'playlist'].includes(type)) { const gs = [...new Set(catList(catGroup(type)).concat(ofType(type).map(i => i.genre).filter(Boolean)))]; if (gs.length) filters.push({ act: 'cgn', all: 'كل الأنواع', cur: gsel, opts: gs.map(g => [g, g]) }); }
+    if (['cert', 'playlist'].includes(type)) { const ps = [...new Set(catList('platform').concat(ofType(type).map(i => i.platform).filter(Boolean)))]; if (ps.length) filters.push({ act: 'cpl', all: 'كل المنصات', cur: psel, opts: ps.map(g => [g, g]) }); }
+    const vms = items.map(it => itemVM(it));
+    const data = { key, type, view, q, title, icon, stl, items: vms, filters, typeLabel: T[type].label, typeIcon: T[type].icon, typePlural: T[type].plural, segLabels: { gallery: X('معرض', 'Gallery'), board: X('لوحة', 'Board'), list: X('قائمة', 'List'), table: X('جدول', 'Table') }, iconTitle: icon + ' ' + title, addText: '＋ ' + T[type].label + ' جديد', emptyText: 'مفيش ' + T[type].plural + ' هنا لسه. اضغط + للإضافة' };
+    if (view === 'table') {
+      data.tableFields = T[type].fields.filter(f => !['isbn', 'url'].includes(f[0])).slice(0, 5);
+      const cellText = (it, f) => { const v = it[f[0]]; if (f[2] === 'select') { const o = (f[3] || []).find(x => String(x[0]) === String(v)); return o ? o[1] : ''; } if (f[2] === 'date') return v ? dfmt(v) : ''; return v == null ? '' : String(v); };
+      vms.forEach((vm, ix) => { vm.tableCells = data.tableFields.map(f => cellText(items[ix], f)); });
+    }
+    return data;
+  }
   function collection(types, title, icon) {
     const key = types.join('+');
     const sel = qs[key] && types.includes(qs[key].t) ? qs[key].t : types[0];
@@ -286,6 +466,21 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   };
 
   let qhFreq = 'daily';
+  function habitVM(h, d) {
+    const done = C.isDone(h, d), st = C.streak(h, d);
+    const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
+    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), last7: h.freq === 'daily' ? [6, 5, 4, 3, 2, 1, 0].map(n => C.isDone(h, C.addDays(d, -n))) : null };
+  }
+  function habitsData() {
+    const d = now(); const all = ofType('habit');
+    const groups = [];
+    HFREQ.forEach(([f, l]) => {
+      const g = all.filter(h => h.freq === f); if (!g.length) return;
+      const dn = g.filter(h => C.isDone(h, d)).length;
+      groups.push({ f, title: l + ' ', counts: dn + '/' + g.length, rows: g.map(h => habitVM(h, d)) });
+    });
+    return { qhFreq, freqOpts: HFREQ.map(([f, l]) => [f, l]), groups };
+  }
   function habits() {
     const d = now(); const all = ofType('habit');
     const groups = HFREQ.map(([f, l]) => {
@@ -339,6 +534,57 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     });
     taskRows.forEach(r => { const x = subjects.get(r.subject) || { subject: r.subject, estimate: 0, actual: 0 }; x.estimate += r.estimate; subjects.set(r.subject, x); });
     return { taskRows: taskRows.sort((a,b) => b.actual - a.actual || b.estimate - a.estimate), subjectRows: [...subjects.values()].sort((a,b) => b.actual - a.actual || b.estimate - a.estimate), totalActual: logs.reduce((n,l) => n + Number(l.m),0), totalEstimate: taskRows.reduce((n,r)=>n+r.estimate,0) + state.items.filter(i => ['book','playlist','cert'].includes(i.type) && (!i.created || i.created <= days[6].d)).reduce((n,i)=>n+Number(i.weeklyEstimateMin||0),0) };
+  }
+  function weekData() {
+    const d = C.addDays(now(), weekOffset * 7), ws = C.weekStart(d);
+    const days = []; for (let i = 0; i < 7; i++) { const dd = C.addDays(ws, i); days.push({ d: C.ymd(dd), n: state.log.filter(l => l.d === C.ymd(dd) && l.k !== 'p' && l.k !== 'b').length, future: C.daysBetween(noon2(now()), dd) > 0 }); }
+    const total = days.reduce((a, x) => a + x.n, 0);
+    const focus = state.log.filter(l => l.k === 'p' && l.kind !== 'break' && days.some(x => x.d === l.d)).reduce((s2, l) => s2 + (Number(l.m) || 25), 0);
+    const best = days.reduce((m, x) => x.n > m.n ? x : m, days[0]);
+    const bestName = best.n ? weekDayLabel(best.d) : '—';
+    const maxv = Math.max(1, ...days.map(x => x.n));
+    const dhs = ofType('habit').filter(h => h.freq === 'daily');
+    const hdone = dhs.filter(h => state.log.some(l => l.id === h.id && days.some(x => x.d === l.d))).length;
+    const streaks = state.items.filter(i => (i.type === 'task' || i.type === 'habit') && i.freq !== 'once').map(i => [C.streak(i, d), i]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, 5);
+    const range = dfmt(days[0].d, { day: 'numeric', month: 'short' }) + ' – ' + dfmt(days[6].d, { day: 'numeric', month: 'short', year: 'numeric' });
+    const fmtMin = n => Math.floor(n / 60) + ':' + String(Math.round(n % 60)).padStart(2, '0');
+    const analytics = weekFocusRows(days);
+    return {
+      title: X('مراجعة الأسبوع', 'Weekly review'),
+      prevAria: X('الأسبوع السابق', 'Previous week'), nowText: X('الأسبوع الحالي', 'This week'), nextAria: X('الأسبوع التالي', 'Next week'), range,
+      weekStartText: X('الأسبوع بيبدأ السبت', 'Week starts Saturday') + ' ' + dfmt(C.ymd(ws)),
+      wkText: X('الأسبوع رقم ' + C.weekNumber(ws).n + ' في ' + C.weekNumber(ws).year, 'Week ' + C.weekNumber(ws).n + ' of ' + C.weekNumber(ws).year),
+      stats: { total, bestName, bestN: '(' + best.n + ')', focus: fmtMin(focus), habits: hdone + '/' + dhs.length },
+      statLabels: [X('إنجاز الأسبوع ده', 'Completions this week'), X('أكتر يوم نشاط', 'Most active day'), X('وقت تركيز بومودورو', 'Pomodoro focus time'), X('عادات يومية اتعملت', 'Daily habits completed')],
+      timelineTitle: '🗓 ' + X('الجدول الأسبوعي', 'Weekly timeline'),
+      timelineNote: X('المهام ذات وقت البداية والمدة المحددة تظهر في يومها.', 'Tasks with a start time appear on their scheduled day.'),
+      dayLink: X('اليوم', 'Day') + ' ↗', noneText: X('لا توجد مهام مجدولة', 'No scheduled tasks'),
+      timeline: days.map(day => {
+        const its = state.items.filter(t => t.type === 'task' && t.startTime && taskOnDate(t, day.d)).sort((a, b) => a.startTime.localeCompare(b.startTime));
+        return { date: day.d, isToday: day.d === C.ymd(now()), head: weekDayLabel(day.d) + ' · ' + day.d.slice(8), events: its.map(t => ({ id: t.id, startTime: t.startTime, title: t.title, muted: (t.durationMin ? String(t.durationMin) + ' ' + X('دقيقة', 'min') : X('مدة غير محددة', 'Duration not set')) + (t.cat ? ' · ' + t.cat : '') })) };
+      }),
+      flexibleTitle: X('مهام أسبوعية بدون يوم محدد', 'Weekly tasks without a set day'),
+      flexible: state.items.filter(t => t.type === 'task' && t.freq === 'weekly' && (t.wd === undefined || t.wd === null || t.wd === '') && t.startTime).sort((a, b) => a.startTime.localeCompare(b.startTime)).map(t => ({ id: t.id, startTime: t.startTime, title: t.title, dur: t.durationMin ? String(t.durationMin) + ' ' + X('دقيقة', 'min') : '' })),
+      analyticsTitle: '⏱ ' + X('تحليل الوقت: المتوقع مقابل الفعلي', 'Time analytics: estimated vs actual'),
+      totEstimate: fmtMin(analytics.totalEstimate), totActual: fmtMin(analytics.totalActual),
+      totLabels: [X('إجمالي الوقت المتوقع', 'Total estimated time'), X('إجمالي وقت بومودورو الفعلي', 'Total actual Pomodoro time')],
+      note1: X('ملاحظة: جلسات بومودورو القديمة التي لم تسجل نوع الجلسة تُحسب كوقت تركيز؛ الجلسات الجديدة تستبعد الاستراحات تلقائيًا.', 'Note: older Pomodoro logs without a session type are counted as focus; new break sessions are excluded automatically.'),
+      note2: X('تقدير المهمة = المدة المحددة × مرات تكرارها في الأسبوع؛ الكتب والكورسات تستخدم التقدير الأسبوعي الاختياري في بيانات العنصر.', 'Task estimate = set duration × occurrences this week; books and courses use the optional weekly estimate saved on the item.'),
+      byTask: X('حسب المهمة', 'By task'), bySubject: X('حسب الموضوع / التصنيف', 'By subject / category'),
+      taskHead: [X('المهمة', 'Task'), X('متوقع', 'Estimated'), X('فعلي', 'Actual'), X('الفرق', 'Difference')],
+      taskRows: analytics.taskRows.map(r => ({ id: r.id, title: r.title, subject: r.subject, est: r.estimate ? fmtMin(r.estimate) : '—', act: fmtMin(r.actual), diff: r.estimate ? (r.actual - r.estimate < 0 ? '-' : r.actual - r.estimate > 0 ? '+' : '') + fmtMin(Math.abs(r.actual - r.estimate)) : '—' })),
+      taskEmpty: X('سجّل جلسات بومودورو أو حدّد مدة متوقعة للمهام لعرض المقارنة.', 'Log Pomodoro sessions or set task estimates to see comparisons.'),
+      subjHead: [X('الموضوع / التصنيف', 'Subject / category'), X('متوقع أسبوعيًا', 'Weekly estimate'), X('فعلي', 'Actual'), X('مقارنة', 'Comparison')],
+      subjRows: analytics.subjectRows.map(r => ({ subject: r.subject, est: r.estimate ? fmtMin(r.estimate) : '—', act: fmtMin(r.actual), barPct: r.estimate ? Math.min(100, r.actual / r.estimate * 100) : (r.actual ? 100 : 0) })),
+      subjEmpty: X('لا توجد بيانات وقت كافية لهذا الأسبوع.', 'Not enough time data for this week yet.'),
+      activityTitle: '📈 ' + X('نشاط كل يوم', 'Daily activity'),
+      bars: days.map(x => ({ style: 'height:' + Math.round(x.n / maxv * 100) + '%;' + (x.future ? 'opacity:.25' : ''), title: x.d + ': ' + x.n, label: weekDayLabel(x.d) })),
+      streaksTitle: '🔥 ' + X('السلاسل الحالية', 'Current streaks'),
+      streaks: streaks.map(([n, i]) => ({ id: i.id, title: i.title, typeLabel: i.type === 'habit' ? X('عادة', 'Habit') : X('مهمة', 'Task'), chip: '🔥 ' + n })),
+      streaksEmpty: X('لسه مفيش سلاسل. علّم عادة أو مهمة النهارده', 'No streaks yet. Complete a task or habit today.'),
+      reflectTitle: '📝 ' + X('المراجعة الأسبوعية', 'Weekly reflection'),
+      reflectBtn: X('ابدأ مراجعة الأسبوع', 'Start weekly review')
+    };
   }
   function week() {
     const d = C.addDays(now(), weekOffset * 7), ws = C.weekStart(d);
@@ -416,7 +662,43 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     ${dh2.length ? `<h2>🔁 عادات اليوم ده</h2><div class="box list">${dh2.map(h => { const dd2 = C.parse(cal.sel); const dn2 = C.isDone(h, dd2); return `<div class="row ${dn2 ? 'done' : ''}"><button class="ck ${dn2 ? 'on' : ''}" data-act="habtick" data-id="${h.id}" data-d="${cal.sel}" aria-label="تم">${dn2 ? '✓' : ''}</button><div class="t"><a href="#/item/${h.id}">${esc(h.title)}</a></div></div>`; }).join('')}</div>` : ''}`;
   }
 
+  function calendarData() {
+    const d = now(); if (cal.y == null) { cal.y = d.getFullYear(); cal.m = d.getMonth(); cal.sel = C.ymd(d); }
+    const first = new Date(cal.y, cal.m, 1, 12); const start = C.weekStart(first);
+    const its = calItems(); const today = C.ymd(d);
+    const names = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const dd = C.addDays(start, i); const k = C.ymd(dd); const here = its.filter(x => x[0] === k);
+      if (i >= 35 && dd.getMonth() !== cal.m) break;
+      cells.push({ k, cls: 'dy ' + (dd.getMonth() !== cal.m ? 'out' : '') + ' ' + (k === today ? 'td' : '') + ' ' + (k === cal.sel ? 'sel' : ''), day: dd.getDate(), dots: here.slice(0, 4).map(x => KC[x[1].type]) });
+    }
+    const sel = its.filter(x => x[0] === cal.sel && x[1].type !== 'habit').map(x => x[1]);
+    const dh2 = ofType('habit').filter(h => h.freq === 'daily');
+    return {
+      title: first.toLocaleDateString(state.settings.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { month: 'long', year: 'numeric' }),
+      names: names.map(n => isEn() ? L(n).slice(0, 3) : ({ 'السبت': 'سبت', 'الأحد': 'أحد', 'الاثنين': 'إثنين', 'الثلاثاء': 'ثلاثاء', 'الأربعاء': 'أربعاء', 'الخميس': 'خميس', 'الجمعة': 'جمعة' })[n]),
+      cells,
+      legend: [[KC.plan, ' خطة'], [KC.cert, ' امتحان'], [KC.task, ' مهمة بموعد'], [KC.habit, ' عادة اتعملت']].map(([color, text]) => ({ color, text })),
+      sel: cal.sel,
+      selTitle: dfmt(cal.sel, { weekday: 'long', day: 'numeric', month: 'long' }),
+      selItems: sel.map(it => itemVM(it)),
+      habits: dh2.map(h => { const dd2 = C.parse(cal.sel); const dn2 = C.isDone(h, dd2); return { id: h.id, title: h.title, done: dn2, d: cal.sel }; })
+    };
+  }
+
   let dayViewDate = null;
+  function dayData() {
+    const dstr = dayViewDate || C.ymd(now()), today = C.ymd(now()), d = C.parse(dstr);
+    const all = ofType('task').filter(t => {
+      if (t.freq === 'once') return (t.due === dstr) || (t.doneDate === dstr) || (!t.due && dstr === today);
+      return C.showsToday(t, d);
+    });
+    const timed = all.filter(t => t.startTime).sort((a, b) => a.startTime.localeCompare(b.startTime));
+    const untimed = all.filter(t => !t.startTime).sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
+    const vm = t => ({ id: t.id, title: t.title, chip: t.startTime ? t.startTime : 'بدون وقت', muted: (t.durationMin ? String(t.durationMin) + ' دقيقة' : 'مدة غير محددة') + (t.cat ? ' · ' + t.cat : ''), done: C.isDone(t, d) });
+    return { dstr, timedTitle: '⏰ المهام المجدولة (' + timed.length + ')', untimedTitle: '📋 مهام بدون وقت (' + untimed.length + ')', timed: timed.map(vm), untimed: untimed.map(vm) };
+  }
   function dayView() {
     const dstr = dayViewDate || C.ymd(now()), today = C.ymd(now()), d = C.parse(dstr);
     const all = ofType('task').filter(t => {
@@ -441,6 +723,45 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function visible(f, it) { return !(f[0] === 'due' && it.freq !== 'once') && !(f[0] === 'wd' && it.freq !== 'weekly'); }
 
+  function detailData(id) {
+    const it = find(id);
+    if (!it) return { found: false };
+    const d = now(); const tdef = T[it.type]; const hasCover = !['task', 'habit'].includes(it.type);
+    const u = safeSrc(coverUrl(it));
+    const title = encodeURIComponent(it.title + (it.type === 'book' ? ' book cover' : it.type === 'movie' ? ' movie poster' : ''));
+    const sp = subPct(it);
+    const p = pct(it);
+    const prog = { kind: it.type, pct: p };
+    if (it.type === 'playlist') { prog.b1 = C.num(it.watched) + ' / ' + C.num(it.total); prog.muted = '· باقي ' + C.remaining(it) + ' فيديو · ' + p + '%'; prog.fin = C.finishDate(it, d) ? 'بالمعدل ده هتخلص حوالي ' + dfmt(C.finishDate(it, d), { day: 'numeric', month: 'long' }) : null; }
+    if (it.type === 'book') { prog.b1 = C.num(it.read) + ' / ' + C.num(it.pages) + ' صفحة'; prog.muted = '· ' + p + '%'; prog.fin = C.finishDate(it, d) ? 'هتخلصه حوالي ' + dfmt(C.finishDate(it, d), { day: 'numeric', month: 'long' }) : null; }
+    if (it.type === 'cert') { const dl = C.daysLeft(it.date, d), tp = C.topicsPerDay(it, d); prog.b1 = dl == null ? 'حدد تاريخ الامتحان' : dl > 0 ? 'باقي ' + dl + ' يوم' : dl === 0 ? 'الامتحان النهارده' : 'الامتحان عدّى'; prog.muted = '· المواضيع ' + p + '%'; prog.tp = tp ? 'محتاج ' + tp + ' موضوع في اليوم' : null; prog.focus = it.focus ? '⏱ مجموع المذاكرة: ' + Math.round(it.focus / 60 * 10) / 10 + ' ساعة' : null; }
+    if (it.type === 'task' || it.type === 'habit') { const st = C.streak(it, d); prog.done = C.isDone(it, d); prog.stateText = it.type === 'task' ? (prog.done ? 'تمت في الفترة الحالية' : 'لسه') : (prog.done ? 'اتعملت في الفترة الحالية' : 'لسه'); prog.streak = st ? '🔥 سلسلة ' + st : null; prog.focus = it.focus ? '⏱ ' + Math.round(it.focus / 60 * 10) / 10 + ' س' : null; if (it.type === 'habit' && it.freq === 'daily') prog.last14 = [13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0].map(n => C.isDone(it, C.addDays(d, -n))); }
+    const fields = tdef.fields.filter(f => visible(f, it)).map(f => {
+      const [k, l, t, opts] = f; const v = it[k] == null ? '' : it[k];
+      const out = { k, label: l, kind: t, v };
+      if (t === 'select') { let os = opts; if (v !== '' && v != null && !opts.some(o => String(o[0]) === String(v))) os = opts.concat([[v, v]]); out.opts = os.map(([ov, ol]) => [ov, ol, String(ov) === String(v)]); }
+      if (t === 'cat') out.cats = CATS;
+      return out;
+    });
+    const alerts = [];
+    if (isCourse(it)) { const bd = behindDays(it, d); if (bd > 0) alerts.push('⏰ متأخر عن الخطة ' + bd + ' يوم' + (it.type === 'playlist' && C.finishDate(it, d) ? ' · التوقع تخلص ' + dfmt(C.finishDate(it, d), { day: 'numeric', month: 'long', year: 'numeric' }) : '')); if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) alerts.push(dl < 0 ? '🔔 الشهادة انتهت، جدّدها' : dl === 0 ? '🔔 الشهادة بتنتهي النهارده' : '🔔 الشهادة بتنتهي بعد ' + dl + ' يوم، جدّدها'); } }
+    return {
+      found: true, id: it.id, hasCover, grad: grad(it), coverSrc: u,
+      canAutoCover: it.type === 'book' || it.type === 'movie', hasCoverImg: !!it.cover,
+      coverIt: itemVM(it), title: it.title, typeChip: tdef.icon + ' ' + tdef.label, fav: !!it.fav,
+      coverHint: it.type === 'book' || it.type === 'movie', coverHintUrl: 'https://www.google.com/search?tbm=isch&q=' + title, coverHintLink: 'دوّر على ' + (it.type === 'book' ? 'غلاف' : 'بوستر'),
+      prog, alerts,
+      icon: it.icon || '', typeIcon: tdef.icon, fields,
+      todosLabel: it.type === 'cert' ? 'مواضيع الامتحان' : it.type === 'task' ? 'قائمة تحقق إضافية' : 'قائمة تحقق',
+      subPct: sp, subPctText: sp != null ? sp + '%' : null,
+      todos: (it.todos || []).map((x, i) => ({ i, itemId: it.id, d: !!x.d, t: x.t })),
+      newTodoPh: it.type === 'task' ? 'أضف بند قائمة التحقق واضغط Enter' : 'أضف بند واضغط Enter',
+      subtasks: it.type === 'task' ? { counts: (it.subtasks || []).filter(x => x.done).length + '/' + (it.subtasks || []).length, rows: (it.subtasks || []).map(x => ({ id: x.id, itemId: it.id, done: !!x.done, t: x.t })) } : null,
+      quotes: it.type === 'book' ? (it.quotes || []).map((x, i) => ({ i, text: '“' + x.t + '”' })) : null,
+      notes: it.notes || '',
+      linkedNotes: ['book', 'playlist', 'cert'].includes(it.type) ? (it.linkedNotes || []).map(x => ({ id: x.id, itemId: it.id, head: x.created ? dfmt(x.created) : 'ملاحظة مرتبطة', text: x.text })) : null
+    };
+  }
   function detail(id) {
     const it = find(id);
     if (!it) return `<div class="empty"><b>🤷</b>العنصر مش موجود<br><a class="btn" href="#/">الرئيسية</a></div>`;
@@ -492,6 +813,53 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     <p class="muted" style="margin-top:20px">سبيلي v8 · ${state.items.length} عنصر</p>`;
   }
 
+  // View-model for the settings screen (js/settings-react.js): mirrors settings()/cloudBox()/lockSettingsBox()/installBox() exactly.
+  function settingsData() {
+    const th = document.documentElement.getAttribute('data-theme') || 'auto', ac = document.documentElement.getAttribute('data-accent') || 'green';
+    const has = !!pinRec(), web = /^https?:$/.test(location.protocol);
+    const sw = !web ? X('مفتوح كملف على الجهاز (file://): التثبيت وخدمة العمل بدون نت مش متاحين بالشكل ده.', 'Opened as a local file (file://): install and the offline service are not available this way.') : pw.sw === 'ready' ? X('✓ جاهز للعمل بدون نت وللتثبيت.', '✓ Ready for offline use and install.') : pw.sw === 'fail' ? X('ملف sw.js مش موجود جنب الصفحة على السيرفر، فالتخزين للعمل بدون نت مش شغال. ارفعه جنبها.', 'sw.js was not found next to this page on the server, so offline caching is off. Upload it next to the page.') : X('بيتجهّز…', 'Setting up…');
+    return {
+      title: '⚙️ الإعدادات',
+      nameLabel: 'اسمك (يظهر في الترحيب)', name: state.settings.name || '',
+      langLabel: 'اللغة / Language', langs: [{ v: 'ar', l: 'العربية', on: state.settings.lang !== 'en' }, { v: 'en', l: 'English', on: state.settings.lang === 'en' }],
+      themeLabel: 'المظهر', themes: [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']].map(p => ({ v: p[0], l: p[1], on: th === p[0] })),
+      accentLabel: 'لون التطبيق',
+      accents: [['green', 'أخضر', '#287b6c'], ['blue', 'أزرق', '#2f6fb5'], ['purple', 'بنفسجي', '#7b4fb8'], ['orange', 'برتقالي', '#c4661a'], ['rose', 'وردي', '#c24569'], ['teal', 'تركواز', '#1f8a9a']].map(p => ({ v: p[0], l: p[1], c: p[2], on: ac === p[0], pressed: ac === p[0] ? 'true' : 'false' })),
+      catsTitle: '🏷️ التصنيفات',
+      catsDesc: 'أضف وعدّل واحذف التصنيفات اللي بتختار منها. التعديل بيتطبق على العناصر القديمة. الحذف بيشيل التصنيف من القائمة بس، والعناصر اللي عليه بتفضل محتفظة بيه.',
+      groups: ['book', 'movie', 'course', 'platform'].map(g => ({ g, label: CAT_LABEL[g], cats: catList(g).map((c, i) => ({ i, c })), ph: 'تصنيف جديد واضغط Enter', add: 'إضافة', reset: 'رجوع للقائمة الأصلية', editAria: 'تعديل التصنيف', delAria: 'حذف' })),
+      cloud: {
+        title: X('الحفظ السحابي', 'Cloud sync'),
+        signedIn: !!sbSess, email: sbSess ? (sbSess.email || '') : '', stat: sbSess ? sbStatText() : '',
+        signedAs: X('متصل بحساب', 'Signed in as'),
+        now: X('زامن دلوقتي', 'Sync now'), out: X('تسجيل الخروج', 'Sign out'), hist: X('استرجاع نسخة قديمة', 'Restore an older version'),
+        desc: X('سجّل دخول عشان بياناتك تتحفظ على السحابة وتظهر على كل أجهزتك. التطبيق بيفضل شغال على الجهاز حتى من غير نت.', 'Sign in to save your data in the cloud and see it on all your devices. The app keeps working on this device even offline.'),
+        emailLabel: X('الإيميل', 'Email'), pwLabel: X('الباسورد', 'Password'), signIn: X('تسجيل الدخول', 'Sign in')
+      },
+      backupTitle: '💾 النسخة الاحتياطية',
+      backupPre: sbSess ? X('البيانات محفوظة على جهازك وعلى حسابك السحابي. ', 'Your data is saved on this device and in your cloud account. ') : 'البيانات محفوظة على جهازك فقط. ',
+      backupTail: 'اعمل نسخة احتياطية من وقت للتاني.',
+      exportBtn: 'تصدير ملف', jsonBtn: 'عرض النص للنسخ', importBtn: 'استيراد ملف',
+      restoreBtn: hasPrev() ? 'استرجاع نسخة ما قبل الاستيراد' : null, rawBtn: hasRawBk() ? 'تنزيل نسخة الاسترجاع' : null,
+      dataTitle: '🧪 بيانات', demoBtn: 'إضافة بيانات تجريبية',
+      wipeBtn: wipeSignedIn() ? 'مسح كل البيانات (والسحابة)' : 'مسح كل البيانات',
+      wipeWarn: wipeSignedIn() ? 'أنت مسجل دخول: المسح هيمسح نسختك على السحابة وعلى كل أجهزتك كمان. لو غلطت تقدر ترجّع نسخة قديمة من الإعدادات (آخر 40 نسخة).' : null,
+      lock: {
+        title: '🔒 ' + X('قفل التطبيق', 'App lock'), has,
+        desc: X('رقم سري بيتطلب عند فتح التطبيق وبعد ما تغيب عنه ٥ دقايق أو أكتر. ده قفل شاشة بس: البيانات نفسها مش متشفّرة، ومحدش يقدر يفتح التطبيق من غير الرقم، لكن اللي معاه جهازك ومعاه خبرة ممكن يوصلها من المتصفح. لو نسيت الرقم لازم تمسح البيانات.', 'A PIN is required when the app opens and after you have been away for 5 minutes or more. This is a screen lock only: the data is not encrypted. If you forget the PIN you must erase the data.'),
+        l1: has ? X('رقم جديد (٤ إلى ١٢ رقم)', 'New PIN (4 to 12 digits)') : X('الرقم السري (٤ إلى ١٢ رقم)', 'PIN (4 to 12 digits)'),
+        l2: X('أكّد الرقم', 'Confirm PIN'), l0: X('الرقم الحالي', 'Current PIN'),
+        set: has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock'), off: has ? X('إلغاء القفل', 'Turn off lock') : null
+      },
+      install: {
+        title: '📲 ' + X('التثبيت والعمل بدون نت', 'Install and offline'),
+        desc: X('الملف نفسه شغال بدون نت لأنه ملف واحد والبيانات على جهازك. الاستثناءات: قراءة الفاتورة بالكاميرا وأغلفة الكتب من النت بتحتاج اتصال. التثبيت كأيقونة على الشاشة الرئيسية بيحتاج إن الصفحة تكون مرفوعة على رابط https مع ملف sw.js جنبها، ومينفعش من ملف محلي.', 'The file itself works offline because it is one file and the data lives on your device. Exceptions: camera receipt reading and book covers from the net need a connection. Installing as a home-screen icon needs the page to be hosted at an https link with sw.js next to it, it cannot work from a local file.'),
+        st: sw, prompt: !!pw.prompt, install: '📲 ' + X('ثبّت التطبيق', 'Install app'), dl: '⬇️ ' + X('نزّل ملف sw.js', 'Download sw.js')
+      },
+      reportLink: '📈 التقرير الشهري',
+      version: 'سبيلي v8 · ' + state.items.length + ' عنصر'
+    };
+  }
   // ---------- quick capture, more menu and weekly reflection ----------
   function inboxItems() { state.settings.inbox = Array.isArray(state.settings.inbox) ? state.settings.inbox : []; return state.settings.inbox; }
   function morePage() {
@@ -502,10 +870,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const items = inboxItems();
     return `<div class="hrow"><h1>📥 صندوق الوارد</h1><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? items.slice().reverse().map(x => `<div class="row"><div class="t"><b>${esc(x.text)}</b><span class="muted">${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف">🗑</button></div>`).join('') : '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div>'}</div>`;
   }
-  function reviewPage() {
+  function reviewData() {
     const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
     const r = state.settings.weeklyReviews[ws] || {};
-    return `<h1>📝 المراجعة الأسبوعية</h1><p class="muted">الأسبوع الذي يبدأ ${dfmt(ws)}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3">${esc(r.good || '')}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3">${esc(r.hard || '')}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3">${esc(r.next || '')}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
+    return { weekLabel: dfmt(ws), good: r.good || '', hard: r.hard || '', next: r.next || '' };
+  }
+  function reviewPage() {
+    const r = reviewData();
+    return `<h1>📝 المراجعة الأسبوعية</h1><p class="muted">الأسبوع الذي يبدأ ${r.weekLabel}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3">${esc(r.good)}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3">${esc(r.hard)}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3">${esc(r.next)}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
   }
   function saveWeeklyReview() { const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {}; state.settings.weeklyReviews[ws] = { good: ($('#review-good') || {}).value || '', hard: ($('#review-hard') || {}).value || '', next: ($('#review-next') || {}).value || '', updated: Date.now() }; save(); toast('اتحفظت المراجعة الأسبوعية'); }
   function exportCalendarICS() {
@@ -566,7 +938,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return `<div class="mxmon"><button class="ib2" data-mx="mon" data-a="-1" aria-label="${X('الشهر اللي قبله', 'Previous month')}">${isEn() ? '◀' : '▶'}</button><b>${esc(mlabel(k))}</b><button class="ib2" data-mx="mon" data-a="1" aria-label="${X('الشهر اللي بعده', 'Next month')}">${isEn() ? '▶' : '◀'}</button></div>`;
   }
   function money_() {
-    const e = ex(); autoLog(); genRecurring(); let body = '';
+    const e = ex(); let body = ''; // autoLog()/genRecurring() run once in renderInner(); a render path must not write to storage
     if (mx.tab === 'buy') body = mxBuy(); else if (mx.tab === 'lists') body = mxLists(); else if (mx.tab === 'loans') body = mxLoans(); else if (mx.tab === 'scan') body = mxScan(); else if (mx.tab === 'items') body = mxItems(); else body = mxSum();
     const fab = (mx.tab === 'sum' || mx.tab === 'buy') ? `<button class="fab" data-mx="buyadd" aria-label="${X('إضافة مشتريات', 'Add purchase')}">＋</button>` : '';
     return `<h1>💰 ${X('المصاريف', 'Expenses')}</h1>${mxTabs()}${(mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' && false) ? mxMonthBar() : ''}${body}${fab}`;
@@ -603,6 +975,248 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       ${empty ? `<div class="box"><p class="muted">${X('ابدأ بتسجيل المرتب، أو جرّب بيانات تجريبية تشوف الشكل.', 'Start by recording your salary, or load demo data to see how it looks.')}</p><button class="btn" data-mx="demo">${X('بيانات مصاريف تجريبية', 'Load demo expenses')}</button></div>` : ''}
       ${e.tx.length || e.inc.length ? `<p style="margin-top:14px"><button class="btn bad sm" data-mx="wipe">${X('مسح بيانات المصاريف فقط', 'Erase expenses data only')}</button></p>` : ''}`;
   }
+  // View-model for js/money-react.js: mirrors money_()/mxSum()/mxTabs()/mxMonthBar()/monthCompareCard()/savingsGoalsHtml()/alertHtml exactly (currently the summary tab only).
+  function mxSumData() {
+    const e = ex(), k = curM(), c = mxCalc(k); const inc = c.sal + c.oth;
+    const pct = inc > 0 ? Math.min(100, Math.round((c.spent + c.lout - c.lin) / inc * 100)) : 0;
+    const bd = e.budgets || {}; const cm = Object.assign({}, c.byCat); Object.keys(bd).forEach(q => { if (!(q in cm)) cm[q] = 0; }); const catPairs = Object.entries(cm).sort((a, b) => b[1] - a[1]); const mxv = Math.max(1, ...catPairs.map(x => Math.max(x[1], bd[x[0]] || 0)));
+    const cats = catPairs.map(([ck, v]) => ({ name: catIcon(ck) + ' ' + catName(ck), v: fm(v), bd: bd[ck] ? fm(bd[ck]) : null, pctSmall: bd[ck] ? Math.round(v / bd[ck] * 100) : (c.spent ? Math.round(v / c.spent * 100) : 0), barStyle: 'width:' + Math.min(100, Math.round(v / (bd[ck] || mxv) * 100)) + '%;' + (bd[ck] && v >= bd[ck] ? 'background:var(--bad)' : bd[ck] && v >= bd[ck] * .8 ? 'background:var(--warn)' : '') }));
+    const incRows = e.inc.filter(i => String(i.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1).map(i => ({ id: i.id, amt: fm(i.amt), muted: (i.kind === 'salary' ? X('مرتب', 'Salary') : X('دخل تاني', 'Other')) + ' · ' + mdf(i.d) + (i.note ? ' · ' + i.note : '') }));
+    const recent = e.tx.filter(t => String(t.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 5).map(txVM);
+    const empty = !e.inc.length && !e.tx.length && !e.loans.length && !e.lists.length;
+    const prev = mshift(k, -1), a = mxCalc(k), b = mxCalc(prev);
+    const delta = (x, y) => { const d2 = r2(x - y); return { d: d2, pct: y ? Math.round(d2 / Math.abs(y) * 100) : null }; };
+    const fmtDelta = z => (z.d > 0 ? '+' : '') + fm(z.d) + ' (' + (z.pct == null ? '—' : (z.pct > 0 ? '+' : '') + z.pct + '%') + ')';
+    const sd = delta(a.spent, b.spent), id2 = delta(a.sal + a.oth, b.sal + b.oth);
+    const goals = Array.isArray(e.savingsGoals) ? e.savingsGoals : [];
+    return {
+      heroClass: 'box mxhero ' + (c.bal < 0 ? 'neg' : ''), left: X('الباقي من المرتب', 'Left from salary'), bal: fm(c.bal), cur: cur(),
+      barClass: 'bar ' + (c.bal < 0 ? '' : 'ok'), barStyle: 'width:' + pct + '%;' + (c.bal < 0 ? 'background:var(--bad)' : ''),
+      salaryLabel: X('المرتب', 'Salary'), sal: fm(c.sal), otherLabel: X('دخل تاني', 'Other income'), oth: fm(c.oth), purchasesLabel: X('مشتريات', 'Purchases'), spent: fm(c.spent), loansLabel: X('سلف (داخل/خارج)', 'Loans (in/out)'), lin: fm(c.lin), lout: fm(c.lout),
+      negWarn: c.bal < 0 ? X('صرفت أكتر من الدخل المسجّل في الشهر ده', 'You spent more than the income recorded this month') : null,
+      alerts: mxAlertItems(k),
+      cmp: { title: X('مقارنة بالشهر السابق', 'Compared with last month'), spentLabel: X('المصروفات', 'Spending'), spent: fm(a.spent), spentSmall: X('السابق', 'Previous') + ': ' + fm(b.spent) + ' · ' + fmtDelta(sd), incLabel: X('الدخل', 'Income'), inc: fm(a.sal + a.oth), incSmall: X('السابق', 'Previous') + ': ' + fm(b.sal + b.oth) + ' · ' + fmtDelta(id2) },
+      sg: { title: X('أهداف الادخار', 'Savings goals'), addLabel: X('هدف', 'Goal'), delAria: X('حذف الهدف', 'Delete goal'), noneText: X('أضف هدفًا وابدأ متابعة المبلغ الذي تدّخره.', 'Add a goal to track your savings.'), goals: goals.map(g => ({ id: g.id, name: g.name, saved: fm(g.saved || 0), target: fm(g.target || 0), pct: g.target > 0 ? Math.min(100, Math.round((g.saved || 0) / g.target * 100)) : 0 })) },
+      csvLabel: X('تصدير CSV', 'Export CSV'), salaryAdd: X('مرتب', 'Salary'), otherAdd: X('دخل تاني', 'Other income'), purchaseAdd: X('مشتريات', 'Purchase'),
+      incTitle: X('الدخل', 'Income'), incRows, incNone: X('لسه مسجلتش مرتب الشهر ده. اضغط "＋ مرتب".', 'No salary recorded this month. Tap "＋ Salary".'), editAria: X('تعديل', 'Edit'), delAria: X('حذف', 'Delete'),
+      catTitle: X('حسب التصنيف', 'By category'), budgetsLabel: X('ميزانيات', 'Budgets'), cats, catNone: X('مفيش مشتريات في الشهر ده.', 'No purchases this month.'),
+      recentTitle: X('آخر المشتريات', 'Latest purchases'), recent, labels: { fixed: X('ثابت', 'Fixed'), itemsSummary: X('الأصناف', 'Items'), edit: X('تعديل', 'Edit'), del: X('حذف', 'Delete') },
+      empty, emptyText: X('ابدأ بتسجيل المرتب، أو جرّب بيانات تجريبية تشوف الشكل.', 'Start by recording your salary, or load demo data to see how it looks.'), demoBtn: X('بيانات مصاريف تجريبية', 'Load demo expenses'),
+      wipe: !!(e.tx.length || e.inc.length), wipeLabel: X('مسح بيانات المصاريف فقط', 'Erase expenses data only')
+    };
+  }
+  function moneyData() {
+    // autoLog()/genRecurring() run once in renderInner(); a render path must not write to storage
+    const tabs = [['sum', '📊', 'ملخص', 'Summary'], ['buy', '🧾', 'مشتريات', 'Purchases'], ['lists', '🛒', 'قوائم', 'Lists'], ['loans', '🤝', 'سلف', 'Loans'], ['scan', '📷', 'فاتورة', 'Receipt'], ['items', '📈', 'أصناف', 'Items']].map(t => ({ v: t[0], label: t[1] + ' ' + X(t[2], t[3]) }));
+    const d = { title: X('المصاريف', 'Expenses'), tabs, curTab: mx.tab, sectionAria: X('القسم', 'Section'), monthBar: null, sum: null, fab: (mx.tab === 'sum' || mx.tab === 'buy') ? X('إضافة مشتريات', 'Add purchase') : null };
+    if (mx.tab === 'sum' || mx.tab === 'buy') d.monthBar = { label: mlabel(curM()), prevAria: X('الشهر اللي قبله', 'Previous month'), nextAria: X('الشهر اللي بعده', 'Next month'), prevArrow: isEn() ? '◀' : '▶', nextArrow: isEn() ? '▶' : '◀' };
+    if (mx.tab === 'sum') d.sum = mxSumData();
+    if (mx.tab === 'buy') d.buy = mxBuyData();
+    if (mx.tab === 'loans') d.loans = mxLoansData();
+    if (mx.tab === 'lists') d.lists = mxListsData();
+    if (mx.tab === 'scan') d.scan = mxScanData();
+    if (mx.tab === 'items') d.items = mxItemsData();
+    return d;
+  }
+  // View-model for the Money purchases tab: mirrors mxBuy()/mxBuyResults()/mxCompare() exactly.
+  function mxBuyData() {
+    const e = ex(), k = curM();
+    const cats = [...new Set(e.tx.filter(t => String(t.d).slice(0, 7) === k).map(t => t.cat))];
+    let l = e.tx.filter(t => String(t.d).slice(0, 7) === k && (!mx.fcat || t.cat === mx.fcat)).sort((a, b) => a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
+    const query = normN(mx.buyq || '');
+    l = l.filter(t => !query || normN([t.note, catName(t.cat), ...(t.items || []).map(i => i.n)].join(' ')).includes(query));
+    const tot = r2(l.reduce((sum, t) => sum + mn(t.amt), 0));
+    const q = normN(mx.cq || '');
+    const hist = priceHist().filter(o => o.e.length >= 2 && (!q || normN(o.n).includes(q))).sort((a, b) => b.e.length - a.e.length).slice(0, 30).map(o => {
+      const last = o.e[o.e.length - 1], prev = o.e[o.e.length - 2]; const lo = o.e.reduce((a2, b2) => b2.p < a2.p ? b2 : a2), hi = o.e.reduce((a2, b2) => b2.p > a2.p ? b2 : a2);
+      const ch = Math.round((last.p - prev.p) / prev.p * 100);
+      return {
+        name: o.n, summaryPre: '· ' + X('آخر سعر', 'last') + ' ', lastP: fm(last.p),
+        arrow: ch > 0 ? { style: 'color:var(--bad)', text: '▲ ' + ch + '%' } : ch < 0 ? { style: 'color:var(--ok)', text: '▼ ' + (-ch) + '%' } : { style: null, text: '＝' },
+        summaryPost: ' · ' + o.e.length + ' ' + X('مرات', 'times'),
+        loPre: X('الأرخص', 'Cheapest') + ': ', loP: fm(lo.p), loPost: ' (' + mdf(lo.d) + (lo.s ? ' · ' + lo.s : '') + ') · ' + X('الأغلى', 'Highest') + ': ', hiP: fm(hi.p), hiPost: ' (' + mdf(hi.d) + (hi.s ? ' · ' + hi.s : '') + ')',
+        entries: o.e.slice().reverse().map(x => ({ pre: mdf(x.d) + ' · ', p: fm(x.p), post: x.s ? ' · ' + x.s : '' }))
+      };
+    });
+    return {
+      searchVal: mx.buyq || '', searchPh: X('ابحث في مشتريات الشهر…', 'Search this month’s purchases…'), searchAria: X('بحث في المشتريات', 'Search purchases'),
+      chips: cats.length > 1 ? [{ v: '', label: X('الكل', 'All'), on: !mx.fcat }].concat(cats.map(c => ({ v: c, label: catIcon(c) + ' ' + catName(c), on: mx.fcat === c }))) : null,
+      rows: l.map(txVM), tot: fm(tot), cur: cur(), totLabel: X('الإجمالي', 'Total'), emptyText: X('مفيش مشتريات في الشهر ده. اضغط ＋ أو سجّل فاتورة.', 'No purchases this month. Tap ＋ or record a receipt.'),
+      labels: { fixed: X('ثابت', 'Fixed'), itemsSummary: X('الأصناف', 'Items'), edit: X('تعديل', 'Edit'), del: X('حذف', 'Delete') },
+      cmp: { title: X('مقارنة أسعار نفس الصنف', 'Price comparison'), searchVal: mx.cq || '', searchPh: X('دوّر على صنف…', 'Search an item…'), rows: hist, emptyText: X('بتظهر هنا الأصناف اللي اتسجلت في فاتورتين أو أكتر بأسعار (سجّل الأصناف من الفواتير أو القوائم).', 'Items bought at least twice with prices show up here (record items from receipts or lists).') }
+    };
+  }
+  // View-model for the Money loans tab: mirrors mxLoans()/loanSched()/ra2('l',…) exactly.
+  function loanSchedVM(l) {
+    const left = loanLeft(l), paid = r2(mn(l.amt) - left); if (!(l.inst > 0) || !l.due) return null;
+    const n = Math.ceil(mn(l.amt) / l.inst - 1e-9); if (n > 600) return null; const rows = []; let cum = 0, nextIdx = -1;
+    for (let i = 0; i < n; i++) { const amt = i === n - 1 ? r2(mn(l.amt) - l.inst * (n - 1)) : l.inst; cum = r2(cum + amt); const ok = paid >= cum - 0.005; if (!ok && nextIdx < 0) nextIdx = i; rows.push({ i, d: addMonths(l.due, i), amt, ok }); }
+    const nx = nextIdx >= 0 ? rows[nextIdx] : null; const dl = nx ? C.daysLeft(nx.d, now()) : null;
+    const end = rows.length ? rows[rows.length - 1].d : '';
+    return {
+      head: X('القسط', 'Installment') + ': ', inst: fm(l.inst),
+      mid: ' · ' + X('أقساط باقية', 'left') + ': ' + rows.filter(r => !r.ok).length + '/' + n + (nx ? ' · ' + X('القسط الجاي', 'next') + ': ' + mdf(nx.d) + ' ' : ''),
+      chip: nx && dl < 0 ? X('متأخر', 'overdue') + ' ' + (-dl) + ' ' + X('يوم', 'days') : nx && dl <= 3 ? (dl === 0 ? X('النهارده', 'today') : X('بعد', 'in') + ' ' + dl + ' ' + X('يوم', 'days')) : null,
+      payoff: X('متوقع تخلص في', 'Expected payoff') + ': ',
+      payoffVal: left <= 0.005 ? X('خلصت ✓', 'paid off ✓') : mdf(end) + ' ' + C.parse(end).getFullYear(),
+      title: X('جدول الأقساط', 'Schedule'),
+      rows: rows.map(r => ({ mark: (r.ok ? '✅' : r.i === nextIdx ? '⏳' : '▫️') + ' ' + mdf(r.d) + ' ' + C.parse(r.d).getFullYear() + ' · ', amt: fm(r.amt) }))
+    };
+  }
+  function mxLoansData() {
+    const e = ex(); const ow = r2(e.loans.filter(l => l.dir === 'taken').reduce((s, l) => s + Math.max(0, loanLeft(l)), 0)), tome = r2(e.loans.filter(l => l.dir === 'given').reduce((s, l) => s + Math.max(0, loanLeft(l)), 0));
+    return {
+      oweLabel: X('إجمالي الديون عليّا', 'Total I owe'), owe: fm(ow), owedLabel: X('ليّا', 'Owed to me'), owed: fm(tome), cur: cur(),
+      add: '＋ ' + X('سلفة', 'Loan'), none: X('مفيش سلف مسجلة.', 'No loans recorded.'),
+      editAria: X('تعديل', 'Edit'), delAria: X('حذف', 'Delete'),
+      loans: e.loans.map(l => {
+        const left = loanLeft(l), pd = r2(mn(l.amt) - left), p = Math.round(Math.min(1, pd / mn(l.amt)) * 100);
+        const pays = (l.pays || []).slice().sort((a, b) => a.d < b.d ? 1 : -1);
+        return {
+          id: l.id, who: l.who, dirClass: 'chip ' + (l.dir === 'taken' ? 'warn' : 'ac'), dirLabel: l.dir === 'taken' ? X('عليّا', 'I owe') : X('ليّا', 'Owed to me'),
+          amt: fm(l.amt), meta: ' · ' + mdf(l.d) + (l.note ? ' · ' + l.note : ''),
+          barClass: 'bar ' + (p >= 100 ? 'ok' : ''), barStyle: 'width:' + p + '%',
+          paidLabel: X('اتسدد', 'Paid'), paid: fm(pd), leftLabel: X('باقي', 'Remaining'), left: fm(Math.max(0, left)), p,
+          sched: loanSchedVM(l),
+          paysTitle: X('الدفعات', 'Payments') + ' (' + pays.length + ')',
+          pays: pays.map(x => ({ key: l.id + '|' + x.id, d: mdf(x.d), amt: fm(x.amt) })),
+          payLabel: left > 0.005 ? '＋ ' + (l.dir === 'taken' ? X('تسجيل سداد', 'Record repayment') : X('تسجيل استلام', 'Record received')) : null
+        };
+      })
+    };
+  }
+  // View-model for the Money lists tab: mirrors mxLists()/mxErrands()/errRow()/listBox()/fixedBox() exactly.
+  function mxErrRowVM(x) {
+    const lb = x.done ? null : lastBuy(x.n);
+    return {
+      id: x.id, done: !!x.done, name: x.n,
+      qty: x.q > 1 ? ' × ' + x.q : '',
+      urgent: isUrg(x) && !x.done, urgentLabel: X('مستعجل', 'Urgent'),
+      tpl: !!x.tpl, chip: catIcon(x.cat) + ' ' + catName(x.cat), who: x.who || null,
+      boughtAria: X('اتشترى', 'Bought'),
+      doneAmt: x.done ? fm(lineTot(x)) : null,
+      donePost: x.done ? ' ' + cur() + ' · ' + mdf(x.bd) : '',
+      last: lb ? { pre: '🕘 ' + X('آخر شراء', 'Last bought') + ': ', p: fm(lb.last.p), post: ' ' + cur() + ' · ' + mdf(lb.last.d), rows: lb.all.slice().reverse().slice(0, 6).map(y => ({ d: mdf(y.d), p: fm(y.p), s: y.s || null })) } : null,
+      editAria: X('تعديل', 'Edit'), delAria: X('حذف', 'Delete')
+    };
+  }
+  function mxListBoxVM(l) {
+    const all = itemsSum(l.items), ck = itemsSum(l.items.filter(i => i.ck)), nck = l.items.filter(i => i.ck).length;
+    return {
+      id: l.id, title: l.title, chip: catIcon(l.cat) + ' ' + catName(l.cat), delAria: X('حذف القائمة', 'Delete list'),
+      rows: l.items.map(i => ({ id: i.id, key: l.id + '|' + i.id, ck: !!i.ck, n: i.n, q: i.q == null ? 1 : i.q, p: i.p || '', boughtAria: X('اشتريته', 'Bought'), qtyAria: X('الكمية', 'Qty'), pricePh: X('سعر', 'price'), unitAria: X('سعر الوحدة', 'Unit price'), delAria: X('حذف', 'Delete') })),
+      newPh: X('صنف جديد', 'New item'), qtyPh: X('كمية', 'qty'), pricePh: X('سعر', 'price'),
+      estPre: X('التقدير', 'Estimate') + ': ', est: fm(all),
+      ckPre: ' · ' + X('المعلّم', 'Checked') + ': ', ck: fm(ck), cur: cur(),
+      buy: nck ? '✅ ' + X('سجّل المعلّم كمشتريات', 'Record checked as purchase') + ' (' + nck + ')' : null
+    };
+  }
+  function mxListsData() {
+    const e = ex(), l = erq(), f = mx.ef || {};
+    const cats = allCats().map(k => ({ v: k, label: catIcon(k) + ' ' + catName(k), on: k === 'food' }));
+    const whos = [...new Set(l.map(x => x.who).filter(Boolean))];
+    const v = l.filter(x => (!f.s || (f.s === 'open' ? !x.done : x.done)) && (!f.w || x.who === f.w) && (!f.t || x.store === f.t)).sort((a, b) => (a.done - b.done) || (ePrioRank(a) - ePrioRank(b)) || (a.d < b.d ? 1 : -1));
+    const open = l.filter(x => !x.done).length; const k = mkey(now()), hs = hhSpent(k), hb = mn(e.hhBudget);
+    const perWho = whos.map(w => [w, r2(l.filter(x => x.who === w && x.done).reduce((s, x) => s + lineTot(x), 0))]).filter(p => p[1] > 0);
+    const groups = STORES.map(s => [s, v.filter(x => (x.store || 'ot') === s[0])]).filter(g => g[1].length);
+    const tpl = e.errTpl || [];
+    const chips = [{ k: 'all', a: 's|', label: X('الكل', 'All') + ' (' + l.length + ')', on: !f.s }, { k: 'open', a: 's|open', label: X('لسه متشتراش', 'Not bought') + ' (' + open + ')', on: f.s === 'open' }, { k: 'done', a: 's|done', label: X('اتشترى', 'Bought') + ' (' + (l.length - open) + ')', on: f.s === 'done' }]
+      .concat(STORES.map(s => ({ k: 'st' + s[0], a: 't|' + (f.t === s[0] ? '' : s[0]), label: s[1] + ' ' + X(s[2], s[3]), on: f.t === s[0] })))
+      .concat(whos.map(w => ({ k: 'w' + w, a: 'w|' + (f.w === w ? '' : w), label: '👤 ' + w, on: f.w === w })));
+    return {
+      newList: {
+        label: X('قائمة جديدة', 'New list'), ph: X('اسم القائمة (مثلاً: بقالة الأسبوع)', 'List name (e.g. weekly groceries)'), create: X('إنشاء', 'Create'), cats,
+        chips: [{ v: 'food', label: '🛒 ' + X('بقالة', 'Groceries') }, { v: 'med', label: '💊 ' + X('علاج', 'Medicine') }, { v: 'tel', label: '📱 ' + X('باقات وتجديدات', 'Plan renewals') }]
+      },
+      errands: {
+        title: X('طلبات الأسرة', 'Family errands'), hhLabel: X('ميزانية مشتريات البيت الشهرية', 'Monthly household shopping budget'), hhBtn: hb > 0 ? '✏️' : X('حددها', 'Set'),
+        hasBudget: hb > 0, barStyle: 'width:' + Math.min(100, Math.round(hs / hb * 100)) + '%;' + (hs >= hb ? 'background:var(--bad)' : hs >= hb * .8 ? 'background:var(--warn)' : ''),
+        spentPre: X('اتصرف الشهر ده', 'Spent this month') + ' ', spent: fm(hs), budget: fm(hb), pctPost: ' ' + cur() + ' (' + Math.round(hs / hb * 100) + '%)',
+        hint: X('بتتحسب من مشتريات القوائم والطلبات.', 'Counts purchases from lists and errands.'),
+        nPh: X('الصنف (مثلاً: دوا للبابا)', 'Item (e.g. medicine for dad)'), qPh: X('كمية', 'qty'),
+        catAria: X('التصنيف', 'Category'), storeAria: X('نوع المكان', 'Store type'), prioAria: X('الأولوية', 'Priority'),
+        cats, stores: STORES.map(s => ({ v: s[0], label: s[1] + ' ' + X(s[2], s[3]) })),
+        prios: [{ v: 'n', label: X('عادي', 'Normal'), on: true }, { v: 'u', label: X('مستعجل', 'Urgent'), on: false }],
+        monthlyPre: ' 🔁 ' + X('كل شهر', 'Every month'),
+        whoPh: X('مين طلبه؟ (ماما، مراتي…)', 'Who asked? (mom, wife…)'), whos,
+        add: '＋ ' + X('سجّل الطلب', 'Add request'),
+        hasList: !!l.length, chips,
+        groups: groups.map(([s, g]) => ({ k: s[0], label: s[1] + ' ' + X(s[2], s[3]), count: '(' + g.filter(x => !x.done).length + '/' + g.length + ')', rows: g.map(mxErrRowVM) })),
+        noneText: l.length ? X('مفيش نتايج للفلتر ده.', 'Nothing matches this filter.') : X('مفيش طلبات. سجّل اللي الأسرة طلبته منك وعلّم عليه لما تشتريه، والسعر بيتخصم من المرتب.', 'No requests yet. Log what family asked you to buy, tick it when bought, and the price is deducted from your salary.'),
+        perWhoPre: X('اشتريت لـ', 'Bought for') + ': ', perWho: perWho.map(p => ({ name: p[0], amt: fm(p[1]) })),
+        tplTitle: '🔁 ' + X('طلبات متكررة كل شهر', 'Monthly recurring requests') + ' (' + tpl.length + ')',
+        tpl: tpl.map(t => ({ id: t.id, n: t.n, meta: catIcon(t.cat) + ' ' + catName(t.cat) + ' · ' + stName(t.store) + (t.who ? ' · 👤 ' + t.who : '') + (t.prio === 'u' ? ' · 🔥' : '') })),
+        tplDelAria: X('إلغاء التكرار', 'Stop repeating'),
+        tplHint: X('بتتضاف لوحدها أول ما تفتح التطبيق في كل شهر جديد.', 'Added automatically the first time you open the app in each new month.')
+      },
+      listsTitle: X('قوائم الشراء', 'Shopping lists'),
+      lists: e.lists.map(mxListBoxVM),
+      fixed: {
+        title: X('مصروفات ثابتة (باقات، إنترنت، خطوط)', 'Fixed monthly (plans, internet, lines)'),
+        rows: e.fixed.map(x => { const nd = nextDue(x), dl = C.daysLeft(nd, now()); return { id: x.id, n: x.n, chip: catIcon(x.cat) + ' ' + catName(x.cat), amt: fm(x.amt), meta: ' ' + cur() + ' · ' + X('يوم', 'day') + ' ' + x.day + ' · ' + (dl === 0 ? X('بيتجدد النهارده', 'renews today') : X('التجديد الجاي بعد', 'next in') + ' ' + dl + ' ' + X('يوم', 'days')), editAria: X('تعديل', 'Edit'), delAria: X('حذف', 'Delete') }; }),
+        none: X('مفيش مصروفات ثابتة. ضيف الإنترنت وباقات الخطوط وغيرهم.', 'None yet. Add internet, phone plans and so on.'),
+        add: '＋ ' + X('مصروف ثابت', 'Fixed expense')
+      }
+    };
+  }
+  // View-model for the Money scan (receipt) tab: mirrors mxScan()/mxDraft() exactly.
+  function mxScanData() {
+    const d = mx.draft;
+    return {
+      title: X('قراءة فاتورة بالكاميرا (تجريبي)', 'Read a receipt photo (experimental)'),
+      desc: X('بتحتاج إنترنت (بتنزّل محرك قراءة النصوص أول مرة، حوالي ٤٠ ميجا مع العربي) ودقتها مع الفواتير العربي مش مضمونة. هتراجع النتيجة قبل الحفظ.', 'Needs internet (downloads a text-recognition engine the first time, roughly 40 MB with Arabic) and accuracy on Arabic receipts is not guaranteed. You review the result before saving.'),
+      photoLabel: '📷 ' + X('صوّر أو اختار صورة', 'Take or choose a photo'), st: mx.st || '',
+      pasteTitle: X('الصق الأصناف', 'Paste line items'),
+      pasteDesc: X('سطر لكل صنف. أمثلة: "لبن 2 × 35" أو "رز - 48" أو "زيت, 2, 60" (الاسم، الكمية، سعر الوحدة). سطر فيه "الإجمالي" بيتقرأ كإجمالي الفاتورة.', 'One line per item. Examples: "Milk 2 x 35", "Rice - 48" or "Oil, 2, 60" (name, qty, unit price). A line with "Total" is read as the receipt total.'),
+      pastePh: X('لبن 2 × 35\nرز - 48\nالإجمالي 118', 'Milk 2 x 35\nRice - 48\nTotal 118'),
+      pasteVal: mx.pasteTxt || '', parse: X('حلّل النص', 'Parse text'),
+      jsonTitle: X('استيراد JSON (من الفاتورة اللي أقرأها لك)', 'Import JSON'),
+      jsonDesc: X('ابعت صورة الفاتورة لمساعدك في الواتساب، وهو يرجّعلك نص JSON. الصقه هنا.', 'Send the receipt photo to your assistant on WhatsApp and paste the JSON it returns here.'),
+      fmtTitle: X('الشكل المطلوب', 'Expected format'),
+      fmtPre: '{"date":"2026-11-26","store":"Carrefour","cat":"food","total":118,\n "items":[{"n":"لبن","q":2,"p":35},{"n":"رز","q":1,"p":48}]}',
+      fmtPost: 'n = ' + X('الاسم', 'name') + ' · q = ' + X('الكمية', 'qty') + ' · p = ' + X('سعر الوحدة', 'unit price') + ' (' + X('أو t = مجموع السطر', 'or t = line total') + ') · cat: food, med, tel, bills, home, trans, kids, cloth, edu, fun, other',
+      jsonVal: mx.jsonTxt || '', imp: X('استيراد', 'Import'),
+      draft: d ? {
+        title: X('راجع قبل الحفظ', 'Review before saving'),
+        desc: d.src === 'ocr' ? X('القراءة الآلية ممكن تغلط، راجع كل اسم ورقم بعينك.', 'Automatic reading can be wrong. Check every name and number yourself.') : X('راجع الأصناف والأسعار وعدّلها لو لازم.', 'Check the items and prices and fix them if needed.'),
+        dateLabel: X('التاريخ', 'Date'), storeLabel: X('المحل', 'Store'), catLabel: X('التصنيف', 'Category'),
+        dstr: d.d, store: d.store, cats: allCats().map(k => ({ v: k, label: catIcon(k) + ' ' + catName(k), on: k === d.cat })),
+        head: [X('الصنف', 'Item'), X('كمية', 'Qty'), X('سعر الوحدة', 'Unit'), X('المجموع', 'Line'), ''],
+        rows: d.items.map((i, x) => ({ x, n: i.n, q: i.q, p: i.p, line: fm(lineTot(i)), nameAria: X('اسم الصنف', 'Item name'), qtyAria: X('الكمية', 'Qty'), unitAria: X('سعر الوحدة', 'Unit price'), delAria: X('حذف', 'Delete') })),
+        add: '＋ ' + X('صنف', 'Item'), totalPre: X('الإجمالي', 'Total') + ': ',
+        save: d.editId ? X('حفظ التعديل', 'Save changes') : X('حفظ كمشتريات (يتخصم من المرتب)', 'Save as purchase (deducted from salary)'),
+        cancel: X('إلغاء', 'Cancel')
+      } : null
+    };
+  }
+  // View-model for the Money items tab: mirrors mxItems() exactly.
+  function mxItemsData() {
+    const per = mx.ip == null ? 90 : mx.ip, srt = mx.is || 'times';
+    const h = itemStats(per).sort((a, b) => srt === 'spent' ? b.spent - a.spent : (b.times - a.times) || (b.spent - a.spent)).slice(0, 25);
+    return {
+      perAria: X('الفترة', 'Period'), sortAria: X('الترتيب', 'Sort'),
+      periods: [[30, X('٣٠ يوم', '30 days')], [90, X('٣ شهور', '3 months')], [365, X('سنة', 'Year')], [0, X('الكل', 'All')]].map(p => ({ v: p[0], label: p[1], on: per === p[0] })),
+      sorts: [['times', X('الأكتر مرات', 'Most often')], ['spent', X('الأكتر فلوس', 'Most money')]].map(p => ({ v: p[0], label: p[1], on: srt === p[0] })),
+      rows: h.map((o, ix) => ({
+        key: ix, n: o.n, u: o.u || null,
+        line1pre: X('اشتريته', 'Bought') + ' ' + o.times + ' ' + X('مرة', 'times') + ' · ' + X('الكمية', 'Qty') + ' ',
+        qty: fm(o.qty),
+        line1mid: (o.u ? ' ' + o.u : '') + ' · ' + X('صرفت', 'Spent') + ' ',
+        spent: fm(o.spent),
+        line1post: ' ' + cur() + ' · ' + X('متوسط السعر', 'Avg price') + ' ',
+        avg: fm(o.avgP),
+        hasGap: o.gap != null,
+        gapPre: '⏱ ' + X('بيكفّي حوالي', 'Lasts about') + ' ',
+        gap: o.gap != null ? fm(Math.round(o.gap * 10) / 10) : '',
+        gapMid: ' ' + X('يوم', 'days') + (o.perDay > 0 ? ' · ' + X('بتستهلك', 'Use') + ' ' : ''),
+        perDay: o.perDay > 0 ? fm(Math.round(o.perDay * 100) / 100) : null,
+        gapTail: (o.perDay > 0 ? ' ' + (o.u ? o.u + ' ' : '') + X('في اليوم', 'per day') : '') + ' · ' + X('آخر شراء', 'Last') + ' ' + mdf(o.last) + ' · ' + X('الشراء الجاي تقريباً', 'Next about') + ' ' + mdf(o.next),
+        noGap: X('محتاج شراءتين على الأقل في أيام مختلفة عشان نحسب بيكفّي كام يوم', 'Needs at least two purchases on different days to estimate how long it lasts')
+      })),
+      emptyText: X('لسه مفيش أصناف. سجّل مشتريات واكتب اسم الصنف والكمية والوحدة (أو سجّل فاتورة بالأصناف).', 'No items yet. Record a purchase with the item name, quantity and unit (or record a receipt with items).'),
+      hint: X('الحساب بيقارن بس نفس الصنف بنفس الوحدة، ومبني على الفرق بين أيام الشراء. تقدير مش أكيد: لو خزّنت أو اشتريت من مكان تاني بيبان غلط.', 'Only the same item in the same unit is compared, based on the days between purchases. It is an estimate: stocking up or buying elsewhere makes it inaccurate.')
+    };
+  }
   const normN = s => String(s || '').toLowerCase().replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
   const addMonths = (s, n) => { const d = C.parse(s); const t = new Date(d.getFullYear(), d.getMonth() + n, 1, 12); const dim = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); t.setDate(Math.min(d.getDate(), dim)); return C.ymd(t); };
   const dimOf = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m, 0).getDate(); };
@@ -610,6 +1224,15 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function txRow(t) {
     const its = t.items && t.items.length ? t.items : null;
     return `<div class="row" style="align-items:flex-start"><div class="t"><b>${money(t.amt)}</b> <span class="chip">${catIcon(t.cat)} ${esc(catName(t.cat))}</span>${t.fx ? ` <span class="chip ac">${X('ثابت', 'Fixed')}</span>` : ''}${its ? `<div class="itn"><b>${its.slice(0, 2).map(i => esc(i.n) + (its.length === 1 && (mn(i.q || 1) !== 1 || i.u) ? ' <span style="font-weight:400;opacity:.65;white-space:nowrap">· ' + fm(mn(i.q || 1)) + (i.u ? ' ' + esc(i.u) : '') + '</span>' : '')).join('، ')}${its.length > 2 ? ' +' + (its.length - 2) : ''}</b></div>` : ''}<span class="muted">${mdf(t.d)}${t.note ? ' · ' + esc(t.note) : ''}${its && its.length > 1 ? ' · ' + its.length + ' ' + X('صنف', 'items') : ''}</span>${its && its.length > 1 ? `<details><summary class="muted">${X('الأصناف', 'Items')}</summary>${its.map(i => `<div class="muted">${esc(i.n)} · ${fm(mn(i.q || 1))} × ${fm(mn(i.p))} = <bdi>${fm(lineTot(i))}</bdi></div>`).join('')}</details>` : ''}</div>${ra2('tx', t.id)}</div>`;
+  }
+  function txVM(t) {
+    const its = t.items && t.items.length ? t.items : null;
+    return {
+      id: t.id, amt: { v: fm(t.amt), c: cur() }, chip: catIcon(t.cat) + ' ' + catName(t.cat), fx: !!t.fx,
+      items: its ? { parts: its.slice(0, 2).map(i => ({ n: i.n, qtyText: (its.length === 1 && (mn(i.q || 1) !== 1 || i.u)) ? '· ' + fm(mn(i.q || 1)) + (i.u ? ' ' + i.u : '') : null })), more: its.length > 2 ? ' +' + (its.length - 2) : '' } : null,
+      muted: mdf(t.d) + (t.note ? ' · ' + t.note : '') + (its && its.length > 1 ? ' · ' + its.length + ' ' + X('صنف', 'items') : ''),
+      details: (its && its.length > 1) ? its.map(i => ({ n: i.n, q: fm(mn(i.q || 1)), p: fm(mn(i.p)), tot: fm(lineTot(i)) })) : null
+    };
   }
   function mxBuyResults() {
     const e = ex(), k = curM(); const cats = [...new Set(e.tx.filter(t => String(t.d).slice(0, 7) === k).map(t => t.cat))];
@@ -1011,10 +1634,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   /*ENDMONEY*/
   /*EXTRAS*/
   // ---------- monthly report ----------
-  const { rp, rpK, reportData, reportText, reportPage } = createReport({
+  const { rp, rpK, reportData, reportText, reportPage, reportPageData } = createReport({
     S: () => state, ex: () => ex(), isFin: it => isFin(it), mxCalc: k => mxCalc(k), erq: () => erq(),
     X: (a, e2) => X(a, e2), isEn: () => isEn(), mlabel: k => mlabel(k), mkey: d => mkey(d), cur: () => cur(),
-    catName: k => catName(k), catIcon: k => catIcon(k), money: n => money(n), txRow: t => txRow(t)
+    catName: k => catName(k), catIcon: k => catIcon(k), money: n => money(n), txRow: t => txRow(t), txVM: t => txVM(t)
   });
   // ---------- global search extension ----------
   function mxSearch(q) {
@@ -1045,7 +1668,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function installBox() {
     const web = /^https?:$/.test(location.protocol);
     const st = !web ? X('مفتوح كملف على الجهاز (file://): التثبيت وخدمة العمل بدون نت مش متاحين بالشكل ده.', 'Opened as a local file (file://): install and the offline service are not available this way.') : pw.sw === 'ready' ? X('✓ جاهز للعمل بدون نت وللتثبيت.', '✓ Ready for offline use and install.') : pw.sw === 'fail' ? X('ملف sw.js مش موجود جنب الصفحة على السيرفر، فالتخزين للعمل بدون نت مش شغال. ارفعه جنبها.', 'sw.js was not found next to this page on the server, so offline caching is off. Upload it next to the page.') : X('بيتجهّز…', 'Setting up…');
-    return `<h2>📲 ${X('التثبيت والعمل بدون نت', 'Install and offline')}</h2><div class="box"><p class="muted">${X('الملف نفسه شغال بدون نت لأنه ملف واحد والبيانات على جهازك. الاستثناءات: قراءة الفاتورة بالكاميرا وأغلفة الكتب من النت بتحتاج اتصال. التثبيت كأيقونة على الشاشة الرئيسية بيحتاج إن الصفحة تكون مرفوعة على رابط https مع ملف sw.js جنبها، ومينفعش من ملف محلي.', 'The file itself works offline because it is one file and the data lives on your device. Exceptions: camera receipt reading and book covers need internet. Installing as a home-screen icon needs the page to be hosted at an https link with sw.js next to it, it cannot work from a local file.')}</p><p class="muted">${st}</p>
+    return `<h2>📲 ${X('التثبيت والعمل بدون نت', 'Install and offline')}</h2><div class="box"><p class="muted">${X('الملف نفسه شغال بدون نت لأنه ملف واحد والبيانات على جهازك. الاستثناءات: قراءة الفاتورة بالكاميرا وأغلفة الكتب من النت بتحتاج اتصال. التثبيت كأيقونة على الشاشة الرئيسية بيحتاج إن الصفحة تكون مرفوعة على رابط https مع ملف sw.js جنبها، ومينفعش من ملف محلي.', 'The file itself works offline because it is one file and the data lives on your device. Exceptions: camera receipt reading and book covers from the net need a connection. Installing as a home-screen icon needs the page to be hosted at an https link with sw.js next to it, it cannot work from a local file.')}</p><p class="muted">${st}</p>
     <div class="big-btns">${pw.prompt ? `<button class="btn pri" data-mx="pwainstall">📲 ${X('ثبّت التطبيق', 'Install app')}</button>` : ''}<button class="btn" data-mx="swdl">⬇️ ${X('نزّل ملف sw.js', 'Download sw.js')}</button></div></div>`;
   }
   function dlText(name, txt, type) { const a = document.createElement('a'), url = URL.createObjectURL(new Blob([txt], { type: type || 'text/plain' })); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); }
@@ -1206,12 +1829,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   const gRow = g => { const r = gProg(g); const pc = Math.round(r.p * 100); return `<div class="box" style="margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">🎯 ${esc(g.title)} <small class="muted">${esc(g.year || '')}</small></b><span class="chip ${pc >= 100 ? 'ok' : 'ac'}">${r.txt ? r.txt + ' · ' : ''}${pc}%</span><span class="ra"><button class="ib2" data-act="gedit" data-id="${g.id}" aria-label="تعديل">✏️</button><button class="ib2" data-act="gdel" data-id="${g.id}" aria-label="حذف">🗑</button></span></div><div class="bar ${pc >= 100 ? 'ok' : ''}"><i style="width:${pc}%"></i></div></div>`; };
   const goalsList = () => (state.settings.goals || []);
+  const sortedGoals = () => goalsList().slice().sort((a, b) => String(b.year).localeCompare(String(a.year)));
+  const goalRowData = g => { const r = gProg(g); return { id: g.id, title: g.title, year: g.year || '', pc: Math.round(r.p * 100), txt: r.txt }; };
   function goalsBox() {
     const gs = goalsList().filter(g => String(g.year) === String(now().getFullYear())); if (!gs.length) return `<h2>🎯 أهداف السنة <small><a href="#/goals">＋ هدف جديد</a></small></h2>`;
     return `<h2>🎯 أهداف السنة <small><a href="#/goals">الكل</a></small></h2><div>${gs.slice(0, 4).map(gRow).join('')}</div>`;
   }
   function goalsPage() {
-    const gs = goalsList().slice().sort((a, b) => String(b.year).localeCompare(String(a.year)));
+    const gs = sortedGoals();
     return `<div class="hrow"><h1>🎯 أهداف السنة</h1><button class="btn pri" data-act="gedit" data-id="">＋ هدف جديد</button></div>
     <p class="muted">التقدم بيتحسب تلقائي من الكتب والكورسات والمهام المرتبطة. لأهداف العدد، بيتحسب اللي تخلصه بعد إنشاء الهدف مع رقم تبدأ بيه.</p>
     ${gs.length ? gs.map(gRow).join('') : '<div class="empty"><b>🎯</b>مفيش أهداف لسه. اضغط هدف جديد</div>'}`;
@@ -1313,6 +1938,21 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const dt = it.type === 'cert' ? it.date : it.edate; const dl = it.type === 'cert' ? it.date : it.edate;
     return `<div class="row" style="flex-wrap:wrap"><a href="#/item/${it.id}" style="display:flex;gap:8px;align-items:center;flex:1 1 100%;min-width:0"><div style="width:36px;flex:none">${coverEl(it)}</div><div class="t"><b>${esc(it.title)}</b><span class="muted">${sub(it)}</span><div style="margin-top:4px">${bar(it)}</div></div></a>${dt ? `<span class="chip">${qOf(dt)} · ${dfmt(dt)}</span>` : ''}<span class="chip ${isFin(it) ? 'ok' : ''}">${esc(statusLabel(it))}</span>${it.py === String(y) ? `<button class="ib2" data-act="ypdel" data-id="${it.id}" aria-label="شيل من الخطة">✕</button>` : ''}</div>`;
   }
+  function yearPlanData() {
+    const y = yp.y || String(now().getFullYear()); yp.y = y;
+    const cs = ofType('playlist').filter(i => inPlan(i, y)).sort((a, b) => (a.edate || '9') < (b.edate || '9') ? -1 : 1);
+    const bk = ofType('book').filter(i => i.py === String(y));
+    const ex = ofType('cert').filter(i => inPlan(i, y)).sort((a, b) => (a.date || '9') < (b.date || '9') ? -1 : 1);
+    const all = cs.concat(bk, ex); const tot = all.length ? Math.round(all.reduce((a, x) => a + C.progress(x), 0) / all.length * 100) : 0;
+    const dn = all.filter(isFin).length;
+    const rowVM = i => { const dt = i.type === 'cert' ? i.date : i.edate; return Object.assign(itemVM(i), { dtChip: dt ? qOf(dt) + ' · ' + dfmt(dt) : null, fin: isFin(i), canDel: i.py === String(y) }); };
+    const sec = (t, arr, empty) => ({ title: t, counts: arr.filter(isFin).length + '/' + arr.length, items: arr.map(rowVM), empty });
+    return {
+      y, prevArrow: isEn() ? '←' : '→', nextArrow: isEn() ? '→' : '←',
+      counts: dn + '/' + all.length, progressText: 'خلصت من الخطة · ' + tot + '%', tot,
+      sections: [sec('🎓 كورسات للإنجاز', cs, 'مفيش كورسات في خطة السنة دي. اضغط ضيف للخطة'), sec('📚 كتب للقراءة', bk, 'مفيش كتب في خطة السنة دي'), sec('🏅 امتحانات شهادات', ex, 'مفيش امتحانات في خطة السنة دي')]
+    };
+  }
   function yearPlan() {
     const y = yp.y || String(now().getFullYear()); yp.y = y;
     const cs = ofType('playlist').filter(i => inPlan(i, y)).sort((a, b) => (a.edate || '9') < (b.edate || '9') ? -1 : 1);
@@ -1355,31 +1995,47 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
+  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()), '#/settings': () => mountSettings($('#view'), settingsData()) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); unmountMoney(); unmountSettings(); }
+  // A React mount that throws would leave the screen blank because the router renders nothing for this route.
+  // forceOld makes the next pass use the old string templates instead.
+  let forceOld = false;
+  const reactOK = () => !forceOld && !!(window.React && window.ReactDOM && window.htm);
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
     const h = location.hash || '#/'; const m = h.match(/^#\/item\/(.+)$/);
     let html, cur = h;
-    if (m) html = detail(m[1]);
-    else if (h === '#/tasks') html = tasks();
-    else if (h === '#/habits') html = habits();
-    else if (h === '#/week') html = week();
-    else if (h === '#/more') html = morePage();
-    else if (h === '#/inbox') html = (window.React && window.ReactDOM && window.htm) ? null : inboxPage(); // React trial: js/inbox-react.js
-    else if (h === '#/review') html = reviewPage();
-    else if (h === '#/books') html = collection(['book'], 'الكتب', '📚');
-    else if (h === '#/movies') html = collection(['movie'], 'الأفلام والمسلسلات', '🎬');
-    else if (h === '#/learning') html = englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓');
-    else if (h === '#/plans') html = collection(['plan'], 'الخطط والإجازات', '🗺️');
-    else if (h === '#/calendar') html = calendar();
-    else if (h === '#/day') html = dayView();
-    else if (h === '#/goals') html = goalsPage();
-    else if (h === '#/yearplan') html = yearPlan();
-    else if (h === '#/money') html = money_();
-    else if (h === '#/report') html = reportPage();
-    else if (h === '#/settings') html = settings();
-    else { html = dashboard() + mxMini(); cur = '#/'; }
-    if (html === null) { mountInbox($('#view'), inboxItems(), dfmt); } else { unmountInbox(); $('#view').innerHTML = html; }
+    let reactFn = null;
+    if (m) { html = (reactOK()) ? null : detail(m[1]); if (html === null) reactFn = () => mountDetail($('#view'), detailData(m[1])); } // React: js/detail-react.js
+    else if (h === '#/tasks') html = (reactOK()) ? null : tasks(); // React: js/tasks-react.js
+    else if (h === '#/habits') html = (reactOK()) ? null : habits(); // React: js/habits-react.js
+    else if (h === '#/week') html = (reactOK()) ? null : week(); // React: js/week-react.js
+    else if (h === '#/more') html = (reactOK()) ? null : morePage(); // React: js/more-react.js
+    else if (h === '#/inbox') html = (reactOK()) ? null : inboxPage(); // React trial: js/inbox-react.js
+    else if (h === '#/review') html = (reactOK()) ? null : reviewPage(); // React: js/review-react.js
+    else if (h === '#/books') html = (reactOK()) ? null : collection(['book'], 'الكتب', '📚'); // React: js/collection-react.js
+    else if (h === '#/movies') html = (reactOK()) ? null : collection(['movie'], 'الأفلام والمسلسلات', '🎬'); // React: js/collection-react.js
+    else if (h === '#/learning') html = (reactOK()) ? null : englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓'); // React: js/learning-react.js
+    else if (h === '#/plans') html = (reactOK()) ? null : collection(['plan'], 'الخطط والإجازات', '🗺️'); // React: js/collection-react.js
+    else if (h === '#/calendar') html = (reactOK()) ? null : calendar(); // React: js/calendar-react.js
+    else if (h === '#/day') html = (reactOK()) ? null : dayView(); // React: js/day-react.js
+    else if (h === '#/goals') html = (reactOK()) ? null : goalsPage(); // React: js/goals-react.js
+    else if (h === '#/yearplan') html = (reactOK()) ? null : yearPlan(); // React: js/yearplan-react.js
+    else if (h === '#/money') html = (reactOK() && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists' || mx.tab === 'scan' || mx.tab === 'items')) ? null : money_(); // React: js/money-react.js (every money tab; money_() kept as the fallback when React is unavailable)
+    else if (h === '#/report') html = (reactOK()) ? null : reportPage(); // React: js/report-react.js
+    else if (h === '#/settings') html = (reactOK()) ? null : settings(); // React: js/settings-react.js
+    else { html = (reactOK()) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
+    if (html === null) {
+      unmountReactPages();
+      try { (reactFn || REACT_MOUNT[h])(); }
+      catch (err) {
+        console.error('React mount failed, falling back to the old templates', err);
+        forceOld = true;
+        try { renderInner(); } finally { forceOld = false; }
+        return;
+      }
+    } else { unmountReactPages(); $('#view').innerHTML = html; }
     if (h === '#/money') updDraft();
     if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));

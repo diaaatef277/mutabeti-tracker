@@ -1,0 +1,21 @@
+/* Shared helper for the React-rendered screens (same vendored UMD + htm setup as js/inbox-react.js, no build step). makePage() returns an htm tag plus mount/unmount for one screen. React serializes inline styles through the CSSOM (which appends a trailing ";"), while the old string templates keep their authored style text; mount() rewrites style attributes back to the authored form so the resulting markup is identical, and removes any leftover .fab the old innerHTML swap would have cleared. */
+export function makePage() {
+  const h = htm.bind(React.createElement);
+  let root = null, nonce = 0;
+  const styled = new WeakSet();
+  return {
+    h,
+    // st writes the authored style string verbatim; pass first=true when the old template puts style after class but before other attributes (refs normally run last); class keeps its leading spot, only the other attrs move after style
+    st: (s, first) => el => { if (!el) return; styled.add(el); if (first) { const attrs = el.getAttributeNames().filter(a => a !== 'style' && a !== 'class').map(a => [a, el.getAttribute(a)]); el.setAttribute('style', s); attrs.forEach(([a, v]) => { el.removeAttribute(a); el.setAttribute(a, v); }); } else el.setAttribute('style', s); },
+    // ord reorders an element's attributes into the old template's order (React moves value/defaultValue to the end; the old markup often has value mid-list). Unlisted attributes keep their relative order after the listed ones.
+    ord: (...order) => el => { if (!el) return; const attrs = {}; el.getAttributeNames().forEach(a => { attrs[a] = el.getAttribute(a); }); const seq = order.filter(a => a in attrs).concat(Object.keys(attrs).filter(a => !order.includes(a))); seq.forEach(a => el.removeAttribute(a)); seq.forEach(a => el.setAttribute(a, attrs[a])); },
+    mount(view, element) {
+      view.querySelectorAll(':scope > .fab').forEach(x => x.remove());
+      if (!root) root = ReactDOM.createRoot(view);
+      const n = ++nonce;
+      ReactDOM.flushSync(() => { root.render(element(n)); });
+      view.querySelectorAll('[style]').forEach(el => { if (styled.has(el)) return; const s = el.getAttribute('style'); if (/;$/.test(s)) el.setAttribute('style', s.replace(/;+$/, '')); });
+    },
+    unmount() { if (root) { root.unmount(); root = null; } }
+  };
+}
