@@ -22,6 +22,7 @@ import { mountYearPlan, unmountYearPlan } from './yearplan-react.js';
 import { mountDashboard, unmountDashboard } from './dashboard-react.js';
 import { mountReport, unmountReport } from './report-react.js';
 import { mountMoney, unmountMoney } from './money-react.js';
+import { mountSettings, unmountSettings } from './settings-react.js';
 import { mountDetail, unmountDetail } from './detail-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
@@ -812,6 +813,53 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     <p class="muted" style="margin-top:20px">سبيلي v8 · ${state.items.length} عنصر</p>`;
   }
 
+  // View-model for the settings screen (js/settings-react.js): mirrors settings()/cloudBox()/lockSettingsBox()/installBox() exactly.
+  function settingsData() {
+    const th = document.documentElement.getAttribute('data-theme') || 'auto', ac = document.documentElement.getAttribute('data-accent') || 'green';
+    const has = !!pinRec(), web = /^https?:$/.test(location.protocol);
+    const sw = !web ? X('مفتوح كملف على الجهاز (file://): التثبيت وخدمة العمل بدون نت مش متاحين بالشكل ده.', 'Opened as a local file (file://): install and the offline service are not available this way.') : pw.sw === 'ready' ? X('✓ جاهز للعمل بدون نت وللتثبيت.', '✓ Ready for offline use and install.') : pw.sw === 'fail' ? X('ملف sw.js مش موجود جنب الصفحة على السيرفر، فالتخزين للعمل بدون نت مش شغال. ارفعه جنبها.', 'sw.js was not found next to this page on the server, so offline caching is off. Upload it next to the page.') : X('بيتجهّز…', 'Setting up…');
+    return {
+      title: '⚙️ الإعدادات',
+      nameLabel: 'اسمك (يظهر في الترحيب)', name: state.settings.name || '',
+      langLabel: 'اللغة / Language', langs: [{ v: 'ar', l: 'العربية', on: state.settings.lang !== 'en' }, { v: 'en', l: 'English', on: state.settings.lang === 'en' }],
+      themeLabel: 'المظهر', themes: [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']].map(p => ({ v: p[0], l: p[1], on: th === p[0] })),
+      accentLabel: 'لون التطبيق',
+      accents: [['green', 'أخضر', '#287b6c'], ['blue', 'أزرق', '#2f6fb5'], ['purple', 'بنفسجي', '#7b4fb8'], ['orange', 'برتقالي', '#c4661a'], ['rose', 'وردي', '#c24569'], ['teal', 'تركواز', '#1f8a9a']].map(p => ({ v: p[0], l: p[1], c: p[2], on: ac === p[0], pressed: ac === p[0] ? 'true' : 'false' })),
+      catsTitle: '🏷️ التصنيفات',
+      catsDesc: 'أضف وعدّل واحذف التصنيفات اللي بتختار منها. التعديل بيتطبق على العناصر القديمة. الحذف بيشيل التصنيف من القائمة بس، والعناصر اللي عليه بتفضل محتفظة بيه.',
+      groups: ['book', 'movie', 'course', 'platform'].map(g => ({ g, label: CAT_LABEL[g], cats: catList(g).map((c, i) => ({ i, c })), ph: 'تصنيف جديد واضغط Enter', add: 'إضافة', reset: 'رجوع للقائمة الأصلية', editAria: 'تعديل التصنيف', delAria: 'حذف' })),
+      cloud: {
+        title: X('الحفظ السحابي', 'Cloud sync'),
+        signedIn: !!sbSess, email: sbSess ? (sbSess.email || '') : '', stat: sbSess ? sbStatText() : '',
+        signedAs: X('متصل بحساب', 'Signed in as'),
+        now: X('زامن دلوقتي', 'Sync now'), out: X('تسجيل الخروج', 'Sign out'), hist: X('استرجاع نسخة قديمة', 'Restore an older version'),
+        desc: X('سجّل دخول عشان بياناتك تتحفظ على السحابة وتظهر على كل أجهزتك. التطبيق بيفضل شغال على الجهاز حتى من غير نت.', 'Sign in to save your data in the cloud and see it on all your devices. The app keeps working on this device even offline.'),
+        emailLabel: X('الإيميل', 'Email'), pwLabel: X('الباسورد', 'Password'), signIn: X('تسجيل الدخول', 'Sign in')
+      },
+      backupTitle: '💾 النسخة الاحتياطية',
+      backupPre: sbSess ? X('البيانات محفوظة على جهازك وعلى حسابك السحابي. ', 'Your data is saved on this device and in your cloud account. ') : 'البيانات محفوظة على جهازك فقط. ',
+      backupTail: 'اعمل نسخة احتياطية من وقت للتاني.',
+      exportBtn: 'تصدير ملف', jsonBtn: 'عرض النص للنسخ', importBtn: 'استيراد ملف',
+      restoreBtn: hasPrev() ? 'استرجاع نسخة ما قبل الاستيراد' : null, rawBtn: hasRawBk() ? 'تنزيل نسخة الاسترجاع' : null,
+      dataTitle: '🧪 بيانات', demoBtn: 'إضافة بيانات تجريبية',
+      wipeBtn: wipeSignedIn() ? 'مسح كل البيانات (والسحابة)' : 'مسح كل البيانات',
+      wipeWarn: wipeSignedIn() ? 'أنت مسجل دخول: المسح هيمسح نسختك على السحابة وعلى كل أجهزتك كمان. لو غلطت تقدر ترجّع نسخة قديمة من الإعدادات (آخر 40 نسخة).' : null,
+      lock: {
+        title: '🔒 ' + X('قفل التطبيق', 'App lock'), has,
+        desc: X('رقم سري بيتطلب عند فتح التطبيق وبعد ما تغيب عنه ٥ دقايق أو أكتر. ده قفل شاشة بس: البيانات نفسها مش متشفّرة، ومحدش يقدر يفتح التطبيق من غير الرقم، لكن اللي معاه جهازك ومعاه خبرة ممكن يوصلها من المتصفح. لو نسيت الرقم لازم تمسح البيانات.', 'A PIN is required when the app opens and after you have been away for 5 minutes or more. This is a screen lock only: the data is not encrypted. If you forget the PIN you must erase the data.'),
+        l1: has ? X('رقم جديد (٤ إلى ١٢ رقم)', 'New PIN (4 to 12 digits)') : X('الرقم السري (٤ إلى ١٢ رقم)', 'PIN (4 to 12 digits)'),
+        l2: X('أكّد الرقم', 'Confirm PIN'), l0: X('الرقم الحالي', 'Current PIN'),
+        set: has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock'), off: has ? X('إلغاء القفل', 'Turn off lock') : null
+      },
+      install: {
+        title: '📲 ' + X('التثبيت والعمل بدون نت', 'Install and offline'),
+        desc: X('الملف نفسه شغال بدون نت لأنه ملف واحد والبيانات على جهازك. الاستثناءات: قراءة الفاتورة بالكاميرا وأغلفة الكتب من النت بتحتاج اتصال. التثبيت كأيقونة على الشاشة الرئيسية بيحتاج إن الصفحة تكون مرفوعة على رابط https مع ملف sw.js جنبها، ومينفعش من ملف محلي.', 'The file itself works offline because it is one file and the data lives on your device. Exceptions: camera receipt reading and book covers from the net need a connection. Installing as a home-screen icon needs the page to be hosted at an https link with sw.js next to it, it cannot work from a local file.'),
+        st: sw, prompt: !!pw.prompt, install: '📲 ' + X('ثبّت التطبيق', 'Install app'), dl: '⬇️ ' + X('نزّل ملف sw.js', 'Download sw.js')
+      },
+      reportLink: '📈 التقرير الشهري',
+      version: 'سبيلي v8 · ' + state.items.length + ' عنصر'
+    };
+  }
   // ---------- quick capture, more menu and weekly reflection ----------
   function inboxItems() { state.settings.inbox = Array.isArray(state.settings.inbox) ? state.settings.inbox : []; return state.settings.inbox; }
   function morePage() {
@@ -1620,7 +1668,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function installBox() {
     const web = /^https?:$/.test(location.protocol);
     const st = !web ? X('مفتوح كملف على الجهاز (file://): التثبيت وخدمة العمل بدون نت مش متاحين بالشكل ده.', 'Opened as a local file (file://): install and the offline service are not available this way.') : pw.sw === 'ready' ? X('✓ جاهز للعمل بدون نت وللتثبيت.', '✓ Ready for offline use and install.') : pw.sw === 'fail' ? X('ملف sw.js مش موجود جنب الصفحة على السيرفر، فالتخزين للعمل بدون نت مش شغال. ارفعه جنبها.', 'sw.js was not found next to this page on the server, so offline caching is off. Upload it next to the page.') : X('بيتجهّز…', 'Setting up…');
-    return `<h2>📲 ${X('التثبيت والعمل بدون نت', 'Install and offline')}</h2><div class="box"><p class="muted">${X('الملف نفسه شغال بدون نت لأنه ملف واحد والبيانات على جهازك. الاستثناءات: قراءة الفاتورة بالكاميرا وأغلفة الكتب من النت بتحتاج اتصال. التثبيت كأيقونة على الشاشة الرئيسية بيحتاج إن الصفحة تكون مرفوعة على رابط https مع ملف sw.js جنبها، ومينفعش من ملف محلي.', 'The file itself works offline because it is one file and the data lives on your device. Exceptions: camera receipt reading and book covers need internet. Installing as a home-screen icon needs the page to be hosted at an https link with sw.js next to it, it cannot work from a local file.')}</p><p class="muted">${st}</p>
+    return `<h2>📲 ${X('التثبيت والعمل بدون نت', 'Install and offline')}</h2><div class="box"><p class="muted">${X('الملف نفسه شغال بدون نت لأنه ملف واحد والبيانات على جهازك. الاستثناءات: قراءة الفاتورة بالكاميرا وأغلفة الكتب من النت بتحتاج اتصال. التثبيت كأيقونة على الشاشة الرئيسية بيحتاج إن الصفحة تكون مرفوعة على رابط https مع ملف sw.js جنبها، ومينفعش من ملف محلي.', 'The file itself works offline because it is one file and the data lives on your device. Exceptions: camera receipt reading and book covers from the net need a connection. Installing as a home-screen icon needs the page to be hosted at an https link with sw.js next to it, it cannot work from a local file.')}</p><p class="muted">${st}</p>
     <div class="big-btns">${pw.prompt ? `<button class="btn pri" data-mx="pwainstall">📲 ${X('ثبّت التطبيق', 'Install app')}</button>` : ''}<button class="btn" data-mx="swdl">⬇️ ${X('نزّل ملف sw.js', 'Download sw.js')}</button></div></div>`;
   }
   function dlText(name, txt, type) { const a = document.createElement('a'), url = URL.createObjectURL(new Blob([txt], { type: type || 'text/plain' })); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); }
@@ -1947,8 +1995,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); unmountMoney(); }
+  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()), '#/settings': () => mountSettings($('#view'), settingsData()) };
+  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); unmountMoney(); unmountSettings(); }
   // A React mount that throws would leave the screen blank because the router renders nothing for this route.
   // forceOld makes the next pass use the old string templates instead.
   let forceOld = false;
@@ -1976,7 +2024,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (h === '#/yearplan') html = (reactOK()) ? null : yearPlan(); // React: js/yearplan-react.js
     else if (h === '#/money') html = (reactOK() && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists' || mx.tab === 'scan' || mx.tab === 'items')) ? null : money_(); // React: js/money-react.js (every money tab; money_() kept as the fallback when React is unavailable)
     else if (h === '#/report') html = (reactOK()) ? null : reportPage(); // React: js/report-react.js
-    else if (h === '#/settings') html = settings();
+    else if (h === '#/settings') html = (reactOK()) ? null : settings(); // React: js/settings-react.js
     else { html = (reactOK()) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
     if (html === null) {
       unmountReactPages();
