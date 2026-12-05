@@ -1949,32 +1949,45 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()) };
   function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); unmountMoney(); }
+  // A React mount that throws would leave the screen blank because the router renders nothing for this route.
+  // forceOld makes the next pass use the old string templates instead.
+  let forceOld = false;
+  const reactOK = () => !forceOld && !!(window.React && window.ReactDOM && window.htm);
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { autoLog(); genRecurring(); }
     const h = location.hash || '#/'; const m = h.match(/^#\/item\/(.+)$/);
     let html, cur = h;
     let reactFn = null;
-    if (m) { html = (window.React && window.ReactDOM && window.htm) ? null : detail(m[1]); if (html === null) reactFn = () => mountDetail($('#view'), detailData(m[1])); } // React: js/detail-react.js
-    else if (h === '#/tasks') html = (window.React && window.ReactDOM && window.htm) ? null : tasks(); // React: js/tasks-react.js
-    else if (h === '#/habits') html = (window.React && window.ReactDOM && window.htm) ? null : habits(); // React: js/habits-react.js
-    else if (h === '#/week') html = (window.React && window.ReactDOM && window.htm) ? null : week(); // React: js/week-react.js
-    else if (h === '#/more') html = (window.React && window.ReactDOM && window.htm) ? null : morePage(); // React: js/more-react.js
-    else if (h === '#/inbox') html = (window.React && window.ReactDOM && window.htm) ? null : inboxPage(); // React trial: js/inbox-react.js
-    else if (h === '#/review') html = (window.React && window.ReactDOM && window.htm) ? null : reviewPage(); // React: js/review-react.js
-    else if (h === '#/books') html = (window.React && window.ReactDOM && window.htm) ? null : collection(['book'], 'الكتب', '📚'); // React: js/collection-react.js
-    else if (h === '#/movies') html = (window.React && window.ReactDOM && window.htm) ? null : collection(['movie'], 'الأفلام والمسلسلات', '🎬'); // React: js/collection-react.js
-    else if (h === '#/learning') html = (window.React && window.ReactDOM && window.htm) ? null : englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓'); // React: js/learning-react.js
-    else if (h === '#/plans') html = (window.React && window.ReactDOM && window.htm) ? null : collection(['plan'], 'الخطط والإجازات', '🗺️'); // React: js/collection-react.js
-    else if (h === '#/calendar') html = (window.React && window.ReactDOM && window.htm) ? null : calendar(); // React: js/calendar-react.js
-    else if (h === '#/day') html = (window.React && window.ReactDOM && window.htm) ? null : dayView(); // React: js/day-react.js
-    else if (h === '#/goals') html = (window.React && window.ReactDOM && window.htm) ? null : goalsPage(); // React: js/goals-react.js
-    else if (h === '#/yearplan') html = (window.React && window.ReactDOM && window.htm) ? null : yearPlan(); // React: js/yearplan-react.js
-    else if (h === '#/money') html = (window.React && window.ReactDOM && window.htm && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists' || mx.tab === 'scan' || mx.tab === 'items')) ? null : money_(); // React: js/money-react.js (every money tab; money_() kept as the fallback when React is unavailable)
-    else if (h === '#/report') html = (window.React && window.ReactDOM && window.htm) ? null : reportPage(); // React: js/report-react.js
+    if (m) { html = (reactOK()) ? null : detail(m[1]); if (html === null) reactFn = () => mountDetail($('#view'), detailData(m[1])); } // React: js/detail-react.js
+    else if (h === '#/tasks') html = (reactOK()) ? null : tasks(); // React: js/tasks-react.js
+    else if (h === '#/habits') html = (reactOK()) ? null : habits(); // React: js/habits-react.js
+    else if (h === '#/week') html = (reactOK()) ? null : week(); // React: js/week-react.js
+    else if (h === '#/more') html = (reactOK()) ? null : morePage(); // React: js/more-react.js
+    else if (h === '#/inbox') html = (reactOK()) ? null : inboxPage(); // React trial: js/inbox-react.js
+    else if (h === '#/review') html = (reactOK()) ? null : reviewPage(); // React: js/review-react.js
+    else if (h === '#/books') html = (reactOK()) ? null : collection(['book'], 'الكتب', '📚'); // React: js/collection-react.js
+    else if (h === '#/movies') html = (reactOK()) ? null : collection(['movie'], 'الأفلام والمسلسلات', '🎬'); // React: js/collection-react.js
+    else if (h === '#/learning') html = (reactOK()) ? null : englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓'); // React: js/learning-react.js
+    else if (h === '#/plans') html = (reactOK()) ? null : collection(['plan'], 'الخطط والإجازات', '🗺️'); // React: js/collection-react.js
+    else if (h === '#/calendar') html = (reactOK()) ? null : calendar(); // React: js/calendar-react.js
+    else if (h === '#/day') html = (reactOK()) ? null : dayView(); // React: js/day-react.js
+    else if (h === '#/goals') html = (reactOK()) ? null : goalsPage(); // React: js/goals-react.js
+    else if (h === '#/yearplan') html = (reactOK()) ? null : yearPlan(); // React: js/yearplan-react.js
+    else if (h === '#/money') html = (reactOK() && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists' || mx.tab === 'scan' || mx.tab === 'items')) ? null : money_(); // React: js/money-react.js (every money tab; money_() kept as the fallback when React is unavailable)
+    else if (h === '#/report') html = (reactOK()) ? null : reportPage(); // React: js/report-react.js
     else if (h === '#/settings') html = settings();
-    else { html = (window.React && window.ReactDOM && window.htm) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
-    if (html === null) { unmountReactPages(); (reactFn || REACT_MOUNT[h])(); } else { unmountReactPages(); $('#view').innerHTML = html; }
+    else { html = (reactOK()) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
+    if (html === null) {
+      unmountReactPages();
+      try { (reactFn || REACT_MOUNT[h])(); }
+      catch (err) {
+        console.error('React mount failed, falling back to the old templates', err);
+        forceOld = true;
+        try { renderInner(); } finally { forceOld = false; }
+        return;
+      }
+    } else { unmountReactPages(); $('#view').innerHTML = html; }
     if (h === '#/money') updDraft();
     if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
