@@ -42,7 +42,7 @@
     const calls = []; window.__calls = calls; window.__handler = handler || (() => ({ status: 500, body: { error: 'unmocked' } }));
     const pre = `<script>(function(){localStorage.clear();var s=${j(seed)};for(var k in s)localStorage.setItem(k,s[k]);
       window.prompt=function(){return null};window.confirm=function(){return false};
-      window.fetch=function(u,o){o=o||{};var c={url:String(u),method:o.method||'GET',body:o.body?JSON.parse(o.body):null};parent.__calls.push(c);
+      window.fetch=function(u,o){o=o||{};var c={url:String(u),method:o.method||'GET',body:(o.body&&typeof o.body==='string')?JSON.parse(o.body):(o.body&&o.body.size!==undefined?{blob:o.body.size,type:o.body.type}:null)};parent.__calls.push(c);
         var r=parent.__handler(c);return Promise.resolve(new Response(JSON.stringify(r.body===undefined?[]:r.body),{status:r.status||200,headers:{'content-type':'application/json'}}));};
     })();<\/script>`;
     const f = document.createElement('iframe'); f.style.cssText = 'width:390px;height:700px;border:1px solid #888'; f.srcdoc = appHtml.replace('<head>', '<head>' + pre);
@@ -591,7 +591,7 @@
   await T('T24 two tabs follow the session', async () => {
     const A = await boot(syncSeed([item('a', 'أ')], 1, false));
     const pre = `<script>(function(){window.prompt=function(){return null};window.confirm=function(){return false};
-      window.fetch=function(u,o){o=o||{};var c={url:String(u),method:o.method||'GET',body:o.body?JSON.parse(o.body):null};parent.__calls.push(c);
+      window.fetch=function(u,o){o=o||{};var c={url:String(u),method:o.method||'GET',body:(o.body&&typeof o.body==='string')?JSON.parse(o.body):(o.body&&o.body.size!==undefined?{blob:o.body.size,type:o.body.type}:null)};parent.__calls.push(c);
         var r=parent.__handler(c);return Promise.resolve(new Response(JSON.stringify(r.body===undefined?[]:r.body),{status:r.status||200,headers:{'content-type':'application/json'}}));};
     })();<\/script>`;
     const f2 = document.createElement('iframe'); f2.style.cssText = 'width:390px;height:700px;border:1px solid #888'; f2.srcdoc = appHtml.replace('<head>', '<head>' + pre);
@@ -843,6 +843,157 @@
     w.location.hash = '#/money'; w.__app.render(); await sleep(700);
     const hero = ((d.querySelector('.mxhero .mxbig') || {}).textContent || '');
     log(hero.indexOf('10,000') > -1, 'T33c last month is not carried into the start month', hero);
+  });
+
+  // Makes a receipt-looking photo in the page, so the downscale path runs on a real image.
+  const makePhoto = (w, d, px = 1600, py = 1200) => d.defaultView.eval(`(async()=>{
+    const cv=document.createElement('canvas'); cv.width=${px}; cv.height=${py};
+    const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,${px},${py});
+    cx.fillStyle='#000'; cx.font='bold 46px sans-serif';
+    for(let i=0;i<14;i++) cx.fillText('CARREFOUR  ITEM '+(i+1)+'   12.50', 60, 120+i*70);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.95));
+    return blob;
+  })()`);
+  const attachPhoto = async (w, d) => {
+    const blob = await makePhoto(w, d);
+    const file = new w.File([blob], 'receipt.jpg', { type: 'image/jpeg' });
+    const inp = d.getElementById('mx-photo');
+    if (!inp) return { ok: false, why: 'no input' };
+    const dt = new w.DataTransfer(); dt.items.add(file);
+    inp.files = dt.files;
+    inp.dispatchEvent(new w.Event('change', { bubbles: true }));
+    return { ok: true, bytes: file.size };
+  };
+
+  await T('T34 a receipt photo is kept with the purchase', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/money'; w.__app.render(); await sleep(600);
+    const sel = d.querySelector('select[data-fsel=mxtab]');
+    sel.value = 'scan'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+    const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35\nرز - 48\nالإجمالي 118';
+    ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    d.querySelector('[data-mx="parse"]').click();
+    await waitFor(() => d.getElementById('mxdraft'), 4000);
+    const before = (w.__app.state.exp.tx || []).length;
+    const shot = await attachPhoto(w, d);
+    const thumb = await waitFor(() => d.querySelector('.phthumb[src^="blob:"]'), 6000);
+    log(!!thumb, 'T34a the draft shows a thumbnail of the photo', shot.bytes + ' bytes in');
+    d.querySelector('[data-mx="dsave"]').click(); await sleep(700);
+    const tx = (w.__app.state.exp.tx || [])[0];
+    log((w.__app.state.exp.tx || []).length === before + 1 && !!tx && !!tx.ph, 'T34b the purchase is saved with a photo reference', tx ? j(tx.ph) : 'no tx');
+    log(!!tx && !!tx.ph && tx.ph.bytes > 0 && tx.ph.bytes < 400 * 1024, 'T34c the photo is shrunk before it is stored', tx && tx.ph ? tx.ph.bytes + ' bytes, ' + tx.ph.w + 'x' + tx.ph.h : '');
+    log(!!tx && !!tx.ph && tx.ph.w <= 1000 && tx.ph.h <= 1000, 'T34d the long edge is capped at 1000 px', tx && tx.ph ? tx.ph.w + 'x' + tx.ph.h : '');
+    log(!tx || !tx.ph || !('data' in tx.ph) && !('blob' in tx.ph), 'T34e the photo bytes are not inside the saved data', tx && tx.ph ? Object.keys(tx.ph).join(',') : '');
+    const sel2 = d.querySelector('select[data-fsel=mxtab]'); sel2.value = 'buy'; sel2.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(600);
+    const row = await waitFor(() => d.querySelector('.txph[data-a="' + (tx.ph ? tx.ph.id : '') + '"]'), 5000);
+    const rowImg = row && row.querySelector('img');
+    log(!!row && !!rowImg, 'T34f the purchase row carries a thumbnail');
+    if (row) row.click(); await sleep(600);
+    const sheetImg = d.querySelector('.phv img');
+    log(!!sheetImg, 'T34g tapping it opens the full photo');
+    const shown = await waitFor(() => { const i = d.querySelector('.phv img'); return i && i.src.indexOf('blob:') === 0 ? i.src : null; }, 5000);
+    log(!!shown, 'T34h the full photo is loaded from the device', shown ? 'blob url ok' : 'no blob url');
+    const del = d.querySelector('[data-mx="phdel"]');
+    log(!!del, 'T34i the photo can be deleted from the viewer');
+    if (del) { w.confirm = () => true; del.click(); await sleep(700); }
+    const tx2 = (w.__app.state.exp.tx || [])[0];
+    log(!!tx2 && !tx2.ph, 'T34j deleting the photo keeps the purchase itself', tx2 ? 'amt ' + tx2.amt : 'tx gone');
+  });
+
+  await T('T35 a photo that cannot be stored never costs the expense', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.indexedDB.open = () => { throw new Error('no-idb'); };
+    w.location.hash = '#/money'; w.__app.render(); await sleep(600);
+    const sel = d.querySelector('select[data-fsel=mxtab]'); sel.value = 'scan'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+    const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    d.querySelector('[data-mx="parse"]').click();
+    await waitFor(() => d.getElementById('mxdraft'), 4000);
+    await attachPhoto(w, d); await sleep(900);
+    const thumb = d.querySelector('.phthumb');
+    log(!thumb, 'T35a no thumbnail when the device refuses to store the photo');
+    d.querySelector('[data-mx="dsave"]').click(); await sleep(700);
+    const tx = (w.__app.state.exp.tx || [])[0];
+    log(!!tx && tx.amt === 70, 'T35b the purchase is still saved with its amount', tx ? String(tx.amt) : 'no tx');
+    log(!!tx && !tx.ph, 'T35c the purchase carries no photo reference', tx ? j(tx.ph || null) : '');
+  });
+
+  await T('T36 a photo upload that fails leaves everything on the device and retries', async () => {
+    let storageOk = false; const storageCalls = [];
+    const remote = baseState([]);
+    const seed = { mutabeti_v2: j(baseState([])), mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(4, false)) };
+    const { w, d, calls } = await boot(seed, c => {
+      if (c.url.includes('/auth/v1/token')) return { body: { access_token: 'at', refresh_token: 'rt', expires_in: 3600, user: { id: 'test-uid', email: 'test@example.com' } } };
+      if (c.url.includes('/rest/v1/app_state') && c.method === 'GET') return { body: [{ data: remote, rev: 4 }] };
+      if (c.url.includes('/rest/v1/app_state') && c.method === 'PATCH') return { body: [{ rev: 5 }] };
+      if (c.url.includes('/storage/v1/object')) { storageCalls.push(c.url); return storageOk ? { body: { Key: 'k' } } : { status: 403, body: { message: 'quota' } }; }
+      return { status: 500 };
+    });
+    w.location.hash = '#/money'; w.__app.render(); await sleep(700);
+    const sel = d.querySelector('select[data-fsel=mxtab]'); sel.value = 'scan'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+    const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    d.querySelector('[data-mx="parse"]').click();
+    await waitFor(() => d.getElementById('mxdraft'), 4000);
+    await attachPhoto(w, d);
+    await waitFor(() => d.querySelector('.phthumb'), 6000);
+    d.querySelector('[data-mx="dsave"]').click(); await sleep(700);
+    const tx = (w.__app.state.exp.tx || [])[0];
+    log(!!tx && !!tx.ph, 'T36a the purchase keeps its photo reference before any upload', tx ? j(tx.ph) : '');
+    w.__app.state.settings.photoCloud = { on: true, bucket: 'receipts' };
+    const n1 = await w.__app.photoFlush(); await sleep(300);
+    const tx1 = (w.__app.state.exp.tx || [])[0];
+    log(n1 === 0 && !!tx1 && !!tx1.ph && !tx1.ph.up, 'T36b a refused upload (quota or policy) leaves the photo on the device', 'flushed ' + n1 + ' up ' + (tx1 && tx1.ph ? tx1.ph.up : '?'));
+    log(!!tx1 && tx1.amt === 70, 'T36c the expense is untouched by the failed upload', tx1 ? String(tx1.amt) : '');
+    storageOk = true;
+    const n2 = await w.__app.photoFlush(); await sleep(400);
+    const tx2 = (w.__app.state.exp.tx || [])[0];
+    log(n2 === 1 && !!tx2 && !!tx2.ph && tx2.ph.up === 1, 'T36d the retry uploads it and marks the photo as sent', 'flushed ' + n2 + ' up ' + (tx2 && tx2.ph ? tx2.ph.up : '?'));
+    log(storageCalls.length >= 2 && storageCalls[0].indexOf('/storage/v1/object/receipts/') > -1, 'T36e the upload goes to the configured bucket and nowhere else', storageCalls.map(u => u.split('/storage/v1')[1]).join(' | ').slice(0, 120));
+  });
+
+  await T('T37 a pasted link becomes a saved item with a guessed type', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/inbox'; w.__app.render(); await sleep(700);
+    const addLink = async (text) => {
+      w.location.hash = '#/inbox'; w.__app.render(); await sleep(500);
+      const inp = d.getElementById('inbox-input'); inp.value = text;
+      d.querySelector('[data-act="inboxAdd"]').click(); await sleep(600);
+      const sheet = d.getElementById('sheet');
+      return sheet && sheet.querySelector('#mxlk-t') ? sheet : null;
+    };
+    const s1 = await addLink('https://www.youtube.com/playlist?list=PL1234567890');
+    log(!!s1, 'T37a pasting a link opens the save sheet instead of dumping raw text');
+    log(!!s1 && s1.querySelector('#mxlk-k').value === 'playlist', 'T37b a youtube playlist is guessed as a course', s1 ? s1.querySelector('#mxlk-k').value : '');
+    log(!!s1 && s1.querySelector('#mxlk-t').value.trim().length > 2, 'T37c the sheet is prefilled with a title', s1 ? s1.querySelector('#mxlk-t').value : '');
+    if (s1) { s1.querySelector('#mxlk-t').value = 'كورس الشبكات'; s1.querySelector('[data-act="linkSave"]').click(); await sleep(800); }
+    const pl = (w.__app.state.items || []).find(x => x.type === 'playlist');
+    log(!!pl && pl.title === 'كورس الشبكات' && pl.url === 'https://www.youtube.com/playlist?list=PL1234567890', 'T37d it is saved as a course item with the link', pl ? j({ t: pl.title, u: pl.url }) : 'no item');
+    const s2 = await addLink('https://www.goodreads.com/book/show/12345-the-pragmatic-programmer');
+    log(!!s2 && s2.querySelector('#mxlk-k').value === 'book', 'T37e a goodreads link is guessed as a book', s2 ? s2.querySelector('#mxlk-k').value : '');
+    log(!!s2 && /pragmatic programmer/i.test(s2.querySelector('#mxlk-t').value), 'T37f the title comes from the link when there is nothing else', s2 ? s2.querySelector('#mxlk-t').value : '');
+    if (s2) s2.querySelector('[data-act="linkSave"]').click(); await sleep(800);
+    const bk = (w.__app.state.items || []).find(x => x.type === 'book');
+    log(!!bk && /goodreads/.test(bk.link || ''), 'T37g a book keeps the link on the item', bk ? j({ t: bk.title, l: bk.link }) : 'no book');
+    const s3 = await addLink('اشتري لبن');
+    log(!s3, 'T37h plain text still goes straight into the inbox, no sheet');
+    const inbox = w.__app.state.settings.inbox || [];
+    log(inbox.some(x => x.text === 'اشتري لبن'), 'T37i the plain note is in the inbox', String(inbox.length));
+    const s4 = await addLink('https://example.com/some/interesting-article');
+    if (s4) { s4.querySelector('#mxlk-k').value = 'note'; s4.querySelector('[data-act="linkSave"]').click(); await sleep(800); }
+    const note = (w.__app.state.settings.inbox || []).find(x => x.url);
+    log(!!note && note.kind === 'note' && /interesting article/.test(note.text), 'T37j a link saved as a note keeps title and url in the inbox', note ? j({ t: note.text, u: note.url }) : 'no link note');
+    w.location.hash = '#/inbox'; w.__app.render(); await sleep(700);
+    const linkRow = d.querySelector('#view a[href^="https://example.com"]');
+    log(!!linkRow, 'T37k the inbox shows the saved link as a link', linkRow ? linkRow.getAttribute('href') : 'none');
+    w.location.hash = '#/'; w.__app.render(); await sleep(600);
+    const q = d.getElementById('inbox-quick');
+    q.value = 'https://www.imdb.com/title/tt0133093/';
+    d.querySelector('[data-act="inboxAddQuick"]').click(); await sleep(600);
+    const s5 = d.getElementById('sheet');
+    log(!!s5 && !!s5.querySelector('#mxlk-k'), 'T37l the dashboard quick box takes a link the same way');
+    log(!!s5 && s5.querySelector('#mxlk-k').value === 'movie', 'T37m an imdb link is guessed as a movie', s5 ? s5.querySelector('#mxlk-k').value : '');
+    if (s5) s5.querySelector('[data-act="linkSave"]').click(); await sleep(800);
+    const mv = (w.__app.state.items || []).find(x => x.type === 'movie');
+    log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
   const failed = results.filter(x => !x).length;

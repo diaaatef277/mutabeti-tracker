@@ -119,6 +119,8 @@ function MxDraft(props) {
     ${d.rows.map(r => mxH`<div class="mxdr" key=${r.x}><input data-mxi=${'dn|' + r.x} defaultValue=${r.n} aria-label=${r.nameAria} ref=${mxOrd('data-mxi', 'value', 'aria-label')} /><input inputMode="decimal" data-mxi=${'dq|' + r.x} defaultValue=${r.q} aria-label=${r.qtyAria} ref=${mxOrd('inputmode', 'data-mxi', 'value', 'aria-label')} /><input inputMode="decimal" data-mxi=${'dp|' + r.x} defaultValue=${r.p} aria-label=${r.unitAria} ref=${mxOrd('inputmode', 'data-mxi', 'value', 'aria-label')} /><span id=${'mx-dl-' + r.x}><bdi>${r.line}</bdi></span><button class="ib2" data-mx="drow" data-a=${r.x} aria-label=${r.delAria}>✕</button></div>`)}
     <button class="btn sm" data-mx="dadd">${d.add}</button>
     <div ref=${mxSt('margin-top:10px')}><b>${d.totalPre}<span id="mx-dsum"></span></b><div id="mx-dwarn"></div></div>
+    <div class="phrow" ref=${mxSt('margin-top:10px')}>${d.photo ? [mxH`<img class="phthumb" data-ph=${d.photo.id} alt=${d.photoAlt} key="t" />`, mxH`<span class="muted" key="s">${d.photo.size}</span>`, mxH`<button class="btn sm" data-mx="phadd" key="c">${d.photoChange}</button>`, mxH`<button class="ib2" data-mx="phdrop" aria-label=${d.photoDropAria} key="x">✕</button>`] : [mxH`<button class="btn sm" data-mx="phadd" key="a">${d.photoAdd}</button>`, mxH`<span class="muted" key="h">${d.photoHint}</span>`]}</div>
+    <input type="file" id="mx-photo" accept="image/*" ref=${mxSt('display:none')} />
     <div class="big-btns" ref=${mxSt('margin-top:8px')}><button class="btn pri" data-mx="dsave">${d.save}</button><button class="btn" data-mx="dcancel">${d.cancel}</button></div></div>`;
 }
 

@@ -7,6 +7,7 @@ import { SWSRC, PREFETCH } from './pwa.js';
 import { createReport } from './report.js';
 import { createLockUI } from './lockui.js';
 import { createOcr } from './ocr.js';
+import { phSave, phDel, phGet, phAll, phPending, phMarkUp, phObjectUrl, phFmtBytes, phShrink, PH_MAX_EDGE } from './photos.js';
 import { mountInbox, unmountInbox } from './inbox-react.js';
 import { mountMore, unmountMore } from './more-react.js';
 import { mountReview, unmountReview } from './review-react.js';
@@ -898,7 +899,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function inboxPage() {
     const items = inboxItems();
-    return `<div class="hrow"><h1>📥 صندوق الوارد</h1><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? items.slice().reverse().map(x => `<div class="row"><div class="t"><b>${esc(x.text)}</b><span class="muted">${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف">🗑</button></div>`).join('') : '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div>'}</div>`;
+    return `<div class="hrow"><h1>📥 صندوق الوارد</h1><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? items.slice().reverse().map(x => `<div class="row"><div class="t"><b>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.text)}</a>` : esc(x.text)}</b><span class="muted">${x.url ? '🔗 ' + esc(linkHost(x.url)) + ' · ' : ''}${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف">🗑</button></div>`).join('') : '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div>'}</div>`;
   }
   function reviewData() {
     const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
@@ -1125,7 +1126,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return {
       searchVal: mx.buyq || '', searchPh: X('ابحث في مشتريات الشهر…', 'Search this month’s purchases…'), searchAria: X('بحث في المشتريات', 'Search purchases'),
       chips: cats.length > 1 ? [{ v: '', label: X('الكل', 'All'), on: !mx.fcat }].concat(cats.map(c => ({ v: c, label: catIcon(c) + ' ' + catName(c), on: mx.fcat === c }))) : null,
-      rows: l.map(txVM), tot: fm(tot), cur: cur(), totLabel: X('الإجمالي', 'Total'), emptyText: X('مفيش مشتريات في الشهر ده. اضغط ＋ أو سجّل فاتورة.', 'No purchases this month. Tap ＋ or record a receipt.'),
+      rows: l.map(t => Object.assign(txVM(t), { ph: t.ph ? t.ph.id : null, phAria: X('صورة الفاتورة', 'Receipt photo') })), tot: fm(tot), cur: cur(), totLabel: X('الإجمالي', 'Total'), emptyText: X('مفيش مشتريات في الشهر ده. اضغط ＋ أو سجّل فاتورة.', 'No purchases this month. Tap ＋ or record a receipt.'),
       labels: { fixed: X('ثابت', 'Fixed'), itemsSummary: X('الأصناف', 'Items'), edit: X('تعديل', 'Edit'), del: X('حذف', 'Delete') },
       cmp: { title: X('مقارنة أسعار نفس الصنف', 'Price comparison'), searchVal: mx.cq || '', searchPh: X('دوّر على صنف…', 'Search an item…'), rows: hist, emptyText: X('بتظهر هنا الأصناف اللي اتسجلت في فاتورتين أو أكتر بأسعار (سجّل الأصناف من الفواتير أو القوائم).', 'Items bought at least twice with prices show up here (record items from receipts or lists).') }
     };
@@ -1269,6 +1270,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         head: [X('الصنف', 'Item'), X('كمية', 'Qty'), X('سعر الوحدة', 'Unit'), X('المجموع', 'Line'), ''],
         rows: d.items.map((i, x) => ({ x, n: i.n, q: i.q, p: i.p, line: fm(lineTot(i)), nameAria: X('اسم الصنف', 'Item name'), qtyAria: X('الكمية', 'Qty'), unitAria: X('سعر الوحدة', 'Unit price'), delAria: X('حذف', 'Delete') })),
         add: '＋ ' + X('صنف', 'Item'), totalPre: X('الإجمالي', 'Total') + ': ',
+        photo: d.photo ? { id: d.photo.id, size: phFmtBytes(d.photo.bytes) } : null,
+        photoAlt: X('صورة الفاتورة', 'Receipt photo'), photoAdd: '📷 ' + X('ضيف صورة الفاتورة', 'Add receipt photo'), photoChange: X('تغيير الصورة', 'Change photo'), photoHint: X('اختياري، بتتخزن على الجهاز', 'optional, kept on this device'), photoDropAria: X('شيل الصورة', 'Remove photo'),
         save: d.editId ? X('حفظ التعديل', 'Save changes') : X('حفظ كمشتريات (يتخصم من المرتب)', 'Save as purchase (deducted from salary)'),
         cancel: X('إلغاء', 'Cancel')
       } : null
@@ -1306,9 +1309,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const addMonths = (s, n) => { const d = C.parse(s); const t = new Date(d.getFullYear(), d.getMonth() + n, 1, 12); const dim = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); t.setDate(Math.min(d.getDate(), dim)); return C.ymd(t); };
   const dimOf = k => { const [y, m] = k.split('-').map(Number); return new Date(y, m, 0).getDate(); };
   const ra2 = (a, id, l1, l2) => `<span class="ra"><button class="ib2" data-mx="${a}edit" data-a="${id}" aria-label="${X('تعديل', 'Edit')}">✏️</button><button class="ib2" data-mx="${a}del" data-a="${id}" aria-label="${X('حذف', 'Delete')}">🗑</button></span>`;
-  function txRow(t) {
+  function txRow(t, withPh) {
     const its = t.items && t.items.length ? t.items : null;
-    return `<div class="row" style="align-items:flex-start"><div class="t"><b>${money(t.amt)}</b> <span class="chip">${catIcon(t.cat)} ${esc(catName(t.cat))}</span>${t.fx ? ` <span class="chip ac">${X('ثابت', 'Fixed')}</span>` : ''}${its ? `<div class="itn"><b>${its.slice(0, 2).map(i => esc(i.n) + (its.length === 1 && (mn(i.q || 1) !== 1 || i.u) ? ' <span style="font-weight:400;opacity:.65;white-space:nowrap">· ' + fm(mn(i.q || 1)) + (i.u ? ' ' + esc(i.u) : '') + '</span>' : '')).join('، ')}${its.length > 2 ? ' +' + (its.length - 2) : ''}</b></div>` : ''}<span class="muted">${mdf(t.d)}${t.note ? ' · ' + esc(t.note) : ''}${its && its.length > 1 ? ' · ' + its.length + ' ' + X('صنف', 'items') : ''}</span>${its && its.length > 1 ? `<details><summary class="muted">${X('الأصناف', 'Items')}</summary>${its.map(i => `<div class="muted">${esc(i.n)} · ${fm(mn(i.q || 1))} × ${fm(mn(i.p))} = <bdi>${fm(lineTot(i))}</bdi></div>`).join('')}</details>` : ''}</div>${ra2('tx', t.id)}</div>`;
+    return `<div class="row" style="align-items:flex-start"><div class="t"><b>${money(t.amt)}</b> <span class="chip">${catIcon(t.cat)} ${esc(catName(t.cat))}</span>${t.fx ? ` <span class="chip ac">${X('ثابت', 'Fixed')}</span>` : ''}${its ? `<div class="itn"><b>${its.slice(0, 2).map(i => esc(i.n) + (its.length === 1 && (mn(i.q || 1) !== 1 || i.u) ? ' <span style="font-weight:400;opacity:.65;white-space:nowrap">· ' + fm(mn(i.q || 1)) + (i.u ? ' ' + esc(i.u) : '') + '</span>' : '')).join('، ')}${its.length > 2 ? ' +' + (its.length - 2) : ''}</b></div>` : ''}<span class="muted">${mdf(t.d)}${t.note ? ' · ' + esc(t.note) : ''}${its && its.length > 1 ? ' · ' + its.length + ' ' + X('صنف', 'items') : ''}</span>${withPh && t.ph ? `<button class="txph" data-mx="phview" data-a="${esc(t.ph.id)}" aria-label="${X('صورة الفاتورة', 'Receipt photo')}"><img data-ph="${esc(t.ph.id)}" alt=""></button>` : ''}${its && its.length > 1 ? `<details><summary class="muted">${X('الأصناف', 'Items')}</summary>${its.map(i => `<div class="muted">${esc(i.n)} · ${fm(mn(i.q || 1))} × ${fm(mn(i.p))} = <bdi>${fm(lineTot(i))}</bdi></div>`).join('')}</details>` : ''}</div>${ra2('tx', t.id)}</div>`;
   }
   function txVM(t) {
     const its = t.items && t.items.length ? t.items : null;
@@ -1325,7 +1328,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const query = normN(mx.buyq || '');
     l = l.filter(t => !query || normN([t.note, catName(t.cat), ...(t.items || []).map(i => i.n)].join(' ')).includes(query));
     const tot = r2(l.reduce((sum, t) => sum + mn(t.amt), 0));
-    return `${cats.length > 1 ? `<div class="chips"><button class="${!mx.fcat ? 'on' : ''}" data-mx="fcat" data-a="">${X('الكل', 'All')}</button>${cats.map(c => `<button class="${mx.fcat === c ? 'on' : ''}" data-mx="fcat" data-a="${esc(c)}">${catIcon(c)} ${esc(catName(c))}</button>`).join('')}</div>` : ''}<div class="box">${l.length ? l.map(txRow).join('') + `<div class="row"><div class="t"><b>${X('الإجمالي', 'Total')}: ${money(tot)}</b></div></div>` : `<p class="muted">${X('مفيش مشتريات في الشهر ده. اضغط ＋ أو سجّل فاتورة.', 'No purchases this month. Tap ＋ or record a receipt.')}</p>`}</div>`;
+    return `${cats.length > 1 ? `<div class="chips"><button class="${!mx.fcat ? 'on' : ''}" data-mx="fcat" data-a="">${X('الكل', 'All')}</button>${cats.map(c => `<button class="${mx.fcat === c ? 'on' : ''}" data-mx="fcat" data-a="${esc(c)}">${catIcon(c)} ${esc(catName(c))}</button>`).join('')}</div>` : ''}<div class="box">${l.length ? l.map(t => txRow(t, true)).join('') + `<div class="row"><div class="t"><b>${X('الإجمالي', 'Total')}: ${money(tot)}</b></div></div>` : `<p class="muted">${X('مفيش مشتريات في الشهر ده. اضغط ＋ أو سجّل فاتورة.', 'No purchases this month. Tap ＋ or record a receipt.')}</p>`}</div>`;
   }
   function mxBuy() {
     return `<div class="tool"><input type="search" data-mxi="buyq" value="${esc(mx.buyq || '')}" placeholder="${X('ابحث في مشتريات الشهر…', 'Search this month’s purchases…')}" aria-label="${X('بحث في المشتريات', 'Search purchases')}"><button class="btn sm" data-mx="csv">⬇ CSV</button></div><div id="buy-results">${mxBuyResults()}</div>${mxCompare()}`;
@@ -1506,6 +1509,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     ${d.items.map((i, x) => `<div class="mxdr"><input data-mxi="dn|${x}" value="${esc(i.n)}" aria-label="${X('اسم الصنف', 'Item name')}"><input inputmode="decimal" data-mxi="dq|${x}" value="${i.q}" aria-label="${X('الكمية', 'Qty')}"><input inputmode="decimal" data-mxi="dp|${x}" value="${i.p}" aria-label="${X('سعر الوحدة', 'Unit price')}"><span id="mx-dl-${x}"><bdi>${fm(lineTot(i))}</bdi></span><button class="ib2" data-mx="drow" data-a="${x}" aria-label="${X('حذف', 'Delete')}">✕</button></div>`).join('')}
     <button class="btn sm" data-mx="dadd">＋ ${X('صنف', 'Item')}</button>
     <div style="margin-top:10px"><b>${X('الإجمالي', 'Total')}: <span id="mx-dsum"></span></b><div id="mx-dwarn"></div></div>
+    <div class="phrow" style="margin-top:10px">${d.photo ? `<img class="phthumb" data-ph="${esc(d.photo.id)}" alt="${X('صورة الفاتورة', 'Receipt photo')}"><span class="muted">${phFmtBytes(d.photo.bytes)}</span><button class="btn sm" data-mx="phadd">${X('تغيير الصورة', 'Change photo')}</button><button class="ib2" data-mx="phdrop" aria-label="${X('شيل الصورة', 'Remove photo')}">✕</button>` : `<button class="btn sm" data-mx="phadd">📷 ${X('ضيف صورة الفاتورة', 'Add receipt photo')}</button><span class="muted">${X('اختياري، بتتخزن على الجهاز', 'optional, kept on this device')}</span>`}</div>
+    <input type="file" id="mx-photo" accept="image/*" style="display:none">
     <div class="big-btns" style="margin-top:8px"><button class="btn pri" data-mx="dsave">${d.editId ? X('حفظ التعديل', 'Save changes') : X('حفظ كمشتريات (يتخصم من المرتب)', 'Save as purchase (deducted from salary)')}</button><button class="btn" data-mx="dcancel">${X('إلغاء', 'Cancel')}</button></div></div>`;
   }
   function updDraft() {
@@ -1518,7 +1523,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const d = mx.draft; const items = d.items.filter(i => String(i.n).trim() && mn(i.p) > 0).map(i => ({ n: String(i.n).trim(), q: mn(i.q) > 0 ? mn(i.q) : 1, p: mn(i.p) })); const amt = itemsSum(items);
     if (!items.length || !(amt > 0)) { toast(X('مفيش أصناف بأسعار', 'No items with prices')); return; }
     const e = ex(); const o = { d: d.d || today(), amt, cat: d.cat, note: d.store, items, src: d.src };
-    if (d.editId) { const t = e.tx.find(x => x.id === d.editId); if (t) Object.assign(t, o); } else e.tx.push(Object.assign({ id: uid() }, o));
+    const ph = d.photo ? { id: d.photo.id, w: d.photo.w, h: d.photo.h, bytes: d.photo.bytes, up: d.photo.up ? 1 : 0 } : null;
+    if (d.editId) { const t = e.tx.find(x => x.id === d.editId); if (t) { Object.assign(t, o); if (ph) t.ph = ph; else delete t.ph; } }
+    else e.tx.push(Object.assign({ id: uid() }, o, ph ? { ph } : {}));
     mx.draft = null; mx.m = (o.d).slice(0, 7); mx.tab = 'buy'; save(); toast(X('اتسجلت المشتريات', 'Purchase saved')); render();
   }
   function mxScan() {
@@ -1531,6 +1538,117 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
  "items":[{"n":"لبن","q":2,"p":35},{"n":"رز","q":1,"p":48}]}</pre><p class="muted">n = ${X('الاسم', 'name')} · q = ${X('الكمية', 'qty')} · p = ${X('سعر الوحدة', 'unit price')} (${X('أو t = مجموع السطر', 'or t = line total')}) · cat: food, med, tel, bills, home, trans, kids, cloth, edu, fun, other</p></details>
     <textarea id="mx-json" data-mxi="jt" rows="5" dir="ltr" style="width:100%">${esc(mx.jsonTxt)}</textarea><button class="btn pri" data-mx="jimp" style="margin-top:6px">${X('استيراد', 'Import')}</button></div>${mxDraft()}`;
   }
+  // ---------- receipt photos ----------
+  // The bytes live in IndexedDB (js/photos.js); the expense only keeps {id,w,h,bytes,up} under its own `ph` key,
+  // so the synced state stays small and a missing photo can never stop an expense from being saved.
+  const PHOTO_BUCKET = () => { const c = state.settings && state.settings.photoCloud; return c && c.on && c.bucket ? String(c.bucket) : ''; };
+  const photoUrls = new Map();
+  async function photoUrl(id) {
+    if (photoUrls.has(id)) return photoUrls.get(id);
+    const u = await phObjectUrl(id); if (u) photoUrls.set(id, u); return u;
+  }
+  async function hydratePhotos(root) {
+    try {
+      const box = root || $('#view') || document;
+      const els = [...box.querySelectorAll('img[data-ph]')].filter(i => !i.getAttribute('src'));
+      for (const im of els) { const u = await photoUrl(im.getAttribute('data-ph')); if (u) im.src = u; }
+    } catch (e) { }
+  }
+  async function photoAttach(file) {
+    if (!file || !mx.draft) return;
+    try { const meta = await phSave(file); if (!mx.draft) { await phDel(meta.id); return; } mx.draft.photo = meta; render(); toast(X('اتضافت الصورة مع الفاتورة', 'Photo added to the receipt')); }
+    catch (e) { toast(X('مقدرتش أحفظ الصورة على الجهاز. المشتريات هتتسجل عادي من غير صورة.', 'Could not keep the photo on this device. The purchase saves normally without it.')); }
+  }
+  function photoSheet(id) {
+    const t = ex().tx.find(x => x.ph && x.ph.id === id);
+    sheet(`<h3>🧾 ${X('صورة الفاتورة', 'Receipt photo')}</h3><div class="phv"><img data-ph="${esc(id)}" alt="${X('صورة الفاتورة', 'Receipt photo')}"></div>
+      <p class="muted">${t ? esc(t.note || X('مشتريات', 'Purchase')) + ' · ' : ''}${t ? money(t.amt) : ''}${t && t.ph ? ' · ' + phFmtBytes(t.ph.bytes) + ' · ' + (t.ph.up ? X('مرفوعة على السحابة', 'uploaded to the cloud') : X('على الجهاز ده بس', 'on this device only')) : ''}</p>
+      <div class="big-btns"><button class="btn bad" data-mx="phdel" data-a="${esc(id)}">${X('امسح الصورة', 'Delete photo')}</button><button class="btn" data-act="closesheet">${X('إغلاق', 'Close')}</button></div>`);
+    hydratePhotos(document.getElementById('sheet') || document);
+  }
+  async function photoDelete(id) {
+    try { await phDel(id); } catch (e) { }
+    ex().tx.forEach(t => { if (t.ph && t.ph.id === id) delete t.ph; });
+    const u = photoUrls.get(id); if (u) { URL.revokeObjectURL(u); photoUrls.delete(id); }
+    save(); render();
+  }
+  // Uploads only run when a bucket is configured and there is a session. Any failure (quota, policy, network)
+  // stops the run and leaves the photo on the device, so nothing is ever lost and it is retried next time.
+  async function photoFlush() {
+    const bucket = PHOTO_BUCKET();
+    if (!bucket || !sbSess || !navigator.onLine) return 0;
+    let n = 0;
+    try {
+      const q = (await phPending()).slice(0, 3);
+      for (const rec of q) {
+        const tok = await sbToken(); if (!tok) break;
+        const path = '/storage/v1/object/' + encodeURIComponent(bucket) + '/' + encodeURIComponent(sbSess.uid || 'u') + '/' + encodeURIComponent(rec.id) + '.jpg';
+        const r = await sbFetch(path, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'x-upsert': 'true', Authorization: 'Bearer ' + tok }, body: rec.blob });
+        if (!r || !r.ok) break;
+        await phMarkUp(rec.id); n++;
+        ex().tx.forEach(t => { if (t.ph && t.ph.id === rec.id && !t.ph.up) t.ph.up = 1; });
+      }
+      if (n) save();
+    } catch (e) { }
+    return n;
+  }
+  // ---------- inbox: a pasted link becomes a saved item ----------
+  const LK_BOOK = /(^|\.)(goodreads\.com|abjjad\.com|books\.google\.[a-z.]+|kitab\.com|noon\.com\/book)$/i;
+  const LK_COURSE = /(^|\.)(udemy\.com|coursera\.org|edx\.org|udacity\.com|pluralsight\.com|skillshare\.com|frontendmasters\.com|almentor\.net|datacamp\.com)$/i;
+  const LK_MOVIE = /(^|\.)(imdb\.com|netflix\.com|shahid\.net|disneyplus\.com|primevideo\.com|youtube\.com|youtu\.be|vimeo\.com|themoviedb\.org)$/i;
+  function linkUrl(text) {
+    const s = String(text || '').trim(); if (!s || s.length > 2048) return '';
+    const m = s.match(/https?:\/\/[^\s<>"']+/i) || (/(^|\s)((?:www\.)?[a-z0-9-]+(\.[a-z0-9-]{2,})+([^\s<>"']*)?)$/i.test(s) ? [s.trim()] : null);
+    if (!m) return '';
+    let u = String(m[0] || '').trim();
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u.replace(/^\/+/, '');
+    try { const x = new URL(u); if (!/^https?:$/.test(x.protocol) || x.hostname.indexOf('.') < 0) return ''; return x.href; } catch (e) { return ''; }
+  }
+  function linkGuess(url) {
+    let host = '', path = '';
+    try { const x = new URL(url); host = x.hostname.replace(/^www\./, '').toLowerCase(); path = decodeURIComponent(x.pathname || ''); } catch (e) { }
+    let type = 'note';
+    if (LK_BOOK.test(host)) type = 'book';
+    else if (LK_COURSE.test(host)) type = 'playlist';
+    else if (LK_MOVIE.test(host)) type = (/\/playlist|list=/i.test(url)) ? 'playlist' : 'movie';
+    else if (/amazon\./i.test(host) && /\/(dp|gp\/product)\//i.test(path)) type = 'book';
+    const seg = path.split('/').filter(Boolean).filter(x => !/^(watch|playlist|dp|gp|product|p|course|learn|series|title|video|v|index)$/i.test(x)).pop() || '';
+    let title = seg.replace(/\.(html?|php|aspx?|jsp)$/i, '').replace(/[-_+]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    if (title.length < 2 || /^[0-9a-f]{8,}$/i.test(title) || /^[0-9]+$/.test(title)) title = '';
+    if (!title) title = type === 'playlist' ? X('كورس على ' + host, 'Course on ' + host) : type === 'book' ? X('كتاب على ' + host, 'Book on ' + host) : type === 'movie' ? X('فيلم على ' + host, 'Movie on ' + host) : host;
+    return { type, title: title.slice(0, 120), host };
+  }
+  async function linkTitle(url) {
+    try {
+      const x = new URL(url), h = x.hostname.replace(/^www\./, '');
+      if (!/(^|\.)(youtube\.com|youtu\.be)$/i.test(h)) return '';
+      const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url), { cache: 'no-store' });
+      if (!r || !r.ok) return '';
+      const j = await r.json();
+      return j && typeof j.title === 'string' ? j.title.trim().slice(0, 120) : '';
+    } catch (e) { return ''; }
+  }
+  function linkSheet(url) {
+    const g = linkGuess(url); mx.link = { url, type: g.type, title: g.title };
+    sheet(`<h3>🔗 ${X('حفظ اللينك', 'Save the link')}</h3>
+    <p class="muted" dir="ltr" style="word-break:break-all;font-size:12px">${esc(url)}</p>
+    <div class="fld"><label>${X('العنوان', 'Title')}</label><input id="mxlk-t" maxlength="200" value="${esc(g.title)}"></div>
+    <div class="fld"><label>${X('النوع', 'Type')}</label><select id="mxlk-k">${[['book', '📚 ' + X('كتاب', 'Book')], ['movie', '🎬 ' + X('فيلم', 'Movie')], ['playlist', '🎓 ' + X('كورس', 'Course')], ['note', '📝 ' + X('ملاحظة', 'Note')]].map(o => `<option value="${o[0]}" ${o[0] === g.type ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
+    <div class="big-btns"><button class="btn pri" data-act="linkSave">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+    linkTitle(url).then(t => { if (t && mx.link && mx.link.url === url) { mx.link.title = t; const el = $('#mxlk-t'); if (el && !el.value.trim()) el.value = t; } });
+  }
+  function linkSave() {
+    const l = mx.link; if (!l) return;
+    const te = $('#mxlk-t'), ke = $('#mxlk-k');
+    const t = ((te && te.value.trim()) || l.title || 'لينك').slice(0, 200), k = (ke && ke.value) || l.type;
+    if (k === 'note') { inboxItems().push({ id: uid(), text: t, url: l.url, kind: 'note', created: C.ymd(now()) }); mx.link = null; save(); closeSheet(); toast(X('اتحفظ اللينك في الوارد', 'Link saved to the inbox')); render(); return; }
+    const it = Object.assign({ id: uid(), type: k, title: t, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS[k] || {});
+    if (k === 'playlist') it.url = l.url; else it.link = l.url;
+    state.items.push(it); mx.link = null; save(); closeSheet();
+    toast(X('اتحفظ: ' + t, 'Saved: ' + t));
+    go(k === 'book' ? '#/books' : k === 'movie' ? '#/movies' : '#/learning');
+  }
+  const linkHost = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
   // ---------- OCR ----------
   const { runOcr } = createOcr({ X: (a, e2) => X(a, e2), toast: m => toast(m), render: () => render(), newDraft: (r, s, o) => newDraft(r, s, o), mx });
   // ---------- family errands ----------
@@ -1658,6 +1776,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'fcat': mx.fcat = v; render(); break;
       case 'demo': mxDemo(); break;
       case 'open': openSheet(); break;
+      case 'phadd': { const el = $('#mx-photo'); if (el) el.click(); break; }
+      case 'phdrop': { const p = mx.draft && mx.draft.photo; if (mx.draft) { mx.draft.photo = null; if (p) phDel(p.id).catch(() => { }); render(); } break; }
+      case 'phview': photoSheet(v); break;
+      case 'phdel': if (cf(X('تمسح صورة الفاتورة؟', 'Delete the receipt photo?'))) photoDelete(v); break;
       case 'opensave': { const a = mn($('#mxo-a').value); ex().open = a; save(); closeSheet(); render(); break; }
       case 'wipe': if (cf(X('تمسح كل بيانات المصاريف؟ (باقي التطبيق مش هيتأثر)', 'Erase all expenses data? (the rest of the app is untouched)'))) { if (state.exp) ['inc','loans','tx','lists','fixed','errands','errTpl'].forEach(k => (state.exp[k] || []).forEach(x => addTombstone(k, x.id))); delete state.exp; mx.draft = null; save(); render(); } break;
       case 'incadd': incSheet(v); break;
@@ -1665,7 +1787,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'incdel': if (cf(X('تحذف؟', 'Delete?'))) { e.inc = e.inc.filter(x => x.id !== v); addTombstone('inc', v); save(); render(); } break;
       case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, d: $('#mxi-d').value || today(), note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'buyadd': buySheet(); break;
-      case 'txedit': { const t = e.tx.find(x => x.id === v); if (!t) break; if (t.items && t.items.length) newDraft({ items: t.items.map(i => Object.assign({}, i)), date: t.d, store: t.note, cat: t.cat }, t.src || 'manual', { editId: t.id }); else buySheet(v); break; }
+      case 'txedit': { const t = e.tx.find(x => x.id === v); if (!t) break; if (t.items && t.items.length) newDraft({ items: t.items.map(i => Object.assign({}, i)), date: t.d, store: t.note, cat: t.cat }, t.src || 'manual', { editId: t.id, photo: t.ph ? Object.assign({}, t.ph) : null }); else buySheet(v); break; }
       case 'txdel': { const t = e.tx.find(x => x.id === v); if (t && cf(X('تحذف المشتريات دي؟', 'Delete this purchase?'))) { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); save(); render(); } break; }
       case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: $('#mxb2-d').value || today() }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'bsave': budgetSave(); break;
@@ -1720,6 +1842,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   });
   document.addEventListener('change', e => {
     const el = e.target; if (el.id === 'mx-file') { const f = el.files[0]; if (f) runOcr(f); return; }
+    if (el.id === 'mx-photo') { const f = el.files && el.files[0]; el.value = ''; if (f) photoAttach(f); return; }
     const k = el.dataset && el.dataset.mxi; if (k && k.startsWith('li|')) { const [, li, ii, f] = k.split('|'); const it = (ex().lists.find(x => x.id === li) || { items: [] }).items.find(x => x.id === ii); if (it) { it[f] = mn(el.value); save(); render(); } }
   });
   document.addEventListener('keydown', e => {
@@ -2084,6 +2207,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function render() {
     const y = window.scrollY, route = location.hash || '#/';
     try { renderInner(); } catch (err) { console.error(err); showCrash(err); }
+    hydratePhotos();
     try { window.scrollTo(0, route === lastRoute ? y : 0); } catch (e) { }
     lastRoute = route;
   }
@@ -2350,7 +2474,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'fav': it.fav = !it.fav; save(); render(); break;
       case 'back': if (history.length > 1) history.back(); else go('#/'); break;
       case 'qadd': quickAdd(); break;
-      case 'inboxAdd': case 'inboxAddQuick': { const el = a === 'inboxAddQuick' ? $('#inbox-quick') : $('#inbox-input'); const text = el && el.value.trim(); if (!text) { if (el) el.focus(); break; } inboxItems().push({ id: uid(), text, created: C.ymd(now()) }); save(); toast('اتضافت لصندوق الوارد'); render(); break; }
+      case 'inboxAdd': case 'inboxAddQuick': { const el = a === 'inboxAddQuick' ? $('#inbox-quick') : $('#inbox-input'); const text = el && el.value.trim(); if (!text) { if (el) el.focus(); break; } const u = linkUrl(text); if (u) { linkSheet(u); break; } inboxItems().push({ id: uid(), text, created: C.ymd(now()) }); save(); toast('اتضافت لصندوق الوارد'); render(); break; }
+      case 'linkSave': linkSave(); break;
       case 'inboxDel': { addTombstone('inbox', id); state.settings.inbox = inboxItems().filter(x => x.id !== id); save(); render(); break; }
       case 'inboxTask': { const x = inboxItems().find(z => z.id === id); if (!x) break; addTombstone('inbox', id); state.items.push(Object.assign({ id: uid(), type: 'task', title: x.text, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: 'once', due: C.ymd(now()) })); state.settings.inbox = inboxItems().filter(z => z.id !== id); save(); toast('اتحولت لمهمة'); go('#/tasks'); break; }
       case 'reviewSave': saveWeeklyReview(); break;
@@ -2874,12 +2999,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-sb]'); if (!b) return; const a = b.dataset.sb; if (a === 'in') sbLogin(); else if (a === 'out') sbLogout(); else if (a === 'hist') sbHistList(); else if (a === 'now') { sbMeta.dirty = sbMeta.dirty || sbJson() !== sbSent; sbSync().then(() => { const el = $('#sbstat'); if (el) el.textContent = sbStatText(); }); } });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'sbpw') sbLogin(); });
-  window.addEventListener('online', () => sbSync());
+  window.addEventListener('online', () => { sbSync(); photoFlush(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
-  window.__app = { get state() { return state; }, Core: C, render, go };
+  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush };
   render();
+  setTimeout(() => { photoFlush(); }, 1500);
   if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }
   showAuth();
 })();
