@@ -1,5 +1,5 @@
 /* React: the collection screens (books, movies, plans, and learning) rendered with React 18 via js/reactpage.js (vendored UMD + htm, no build step). Markup, attributes and behavior match the previous collection() string template exactly; all data is computed in app.js (collectionData/itemVM) and actions still flow through the delegated data-act/data-fsel handlers. Inline event attributes (onerror) and <option selected> are set as real attributes because that is what the old markup serialized. */
-import { makePage } from './reactpage.js';
+import { makePage, pageHead } from './reactpage.js';
 
 const collPg = makePage(), collH = collPg.h, collSt = collPg.st;
 const collSelAttr = el => { if (el) el.setAttribute('selected', ''); };
@@ -56,11 +56,10 @@ function CollBody(props) {
 export function CollScreen(props) {
   const d = props.data;
   const seg = [['gallery', '▦'], ['board', '☰'], ['list', '≡'], ['table', '▤']];
-  return [collH`<div class="hrow"><h1>${d.iconTitle}</h1><button class="btn pri" data-act="add" data-t=${d.type}>${d.addText}</button></div>`,
+  return [pageHead(collH, d.head),
     collH`<div class="tool"><input type="search" id="cq" data-k=${d.key} placeholder="بحث" defaultValue=${d.q} /><div class="seg">${seg.map(([v, l]) => collH`<button key=${v} class=${d.view === v ? 'on' : ''} data-act="view" data-t=${d.type} data-v=${v} aria-label=${d.segLabels[v]}>${l}</button>`)}</div></div>`,
     d.filters.length ? collH`<div class="fsel">${d.filters.map(f => collH`<${CollFilter} key=${f.act} f=${f} k=${d.key} />`)}</div>` : '',
-    collH`<div id="collection-results"><${CollBody} data=${d} /></div>`,
-    collH`<button class="fab" data-act="add" data-t=${d.type} aria-label="إضافة">+</button>`];
+    collH`<div id="collection-results"><${CollBody} data=${d} /></div>`];
 }
 
 export function mountCollection(view, data) { collPg.mount(view, n => collH`<${CollScreen} key=${n} data=${data} />`); }

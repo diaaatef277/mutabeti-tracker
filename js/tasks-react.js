@@ -1,5 +1,5 @@
 /* React: the Tasks screen (✅) rendered with React 18 via js/reactpage.js (vendored UMD + htm, no build step). Markup, attributes and behavior match the old tasks() string template exactly; data is computed in app.js (tasksData/taskVM) and actions still flow through the delegated data-act/data-fsel handlers. */
-import { makePage } from './reactpage.js';
+import { makePage, pageHead } from './reactpage.js';
 
 const tasksPg = makePage(), tasksH = tasksPg.h, tasksSt = tasksPg.st;
 const tasksSel = el => { if (el) el.setAttribute('selected', ''); };
@@ -11,7 +11,7 @@ function TaskRow(props) {
 
 function TasksScreen(props) {
   const d = props.data;
-  return [tasksH`<div class="hrow"><h1>✅ المهام</h1></div>`,
+  return [pageHead(tasksH, d.head),
     tasksH`<div class="qa"><input id="qat" placeholder="＋ اكتب مهمة جديدة واضغط Enter" maxLength="200" /><select id="qaf" aria-label="التكرار">${d.freqOpts.map(([f, l]) => tasksH`<option key=${f} value=${f} ref=${f === d.qaFreq ? tasksSel : null}>${l}</option>`)}</select><button class="btn pri" data-act="qadd">إضافة</button></div>`,
     tasksH`<div class="tool"><input type="search" id="tq" placeholder="ابحث في المهام" defaultValue=${d.q} /></div>`,
     tasksH`<div class="fsel"><select data-fsel="tsort" aria-label="ترتيب"><option value="def" ref=${d.sort === 'def' ? tasksSel : null}>ترتيب: الافتراضي</option><option value="prio" ref=${d.sort === 'prio' ? tasksSel : null}>ترتيب: الأولوية</option></select><select data-fsel="tfreq" aria-label="التكرار"><option value="all" ref=${d.freq === 'all' ? tasksSel : null}>كل التكرارات</option><option value="today" ref=${d.freq === 'today' ? tasksSel : null}>النهارده</option><option value="overdue" ref=${d.freq === 'overdue' ? tasksSel : null}>المتأخرة</option>${d.freqOpts.map(([f, l]) => tasksH`<option key=${f} value=${f} ref=${d.freq === f ? tasksSel : null}>${l}</option>`)}</select>${d.cats.length ? tasksH`<select data-fsel="tcat" aria-label="التصنيف"><option value="all">كل التصنيفات</option>${d.cats.map(c => tasksH`<option key=${c} value=${c} ref=${d.cat === c ? tasksSel : null}>${c}</option>`)}</select>` : ''}</div>`,
