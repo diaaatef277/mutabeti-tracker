@@ -612,6 +612,67 @@
     log(!!gone && box.indexOf('again@example.com') > -1, 'T24c a new session in one tab signs the other tab back in', box.slice(0, 80));
   });
 
+  // T25 the dashboard money card shows the amount as markup, not as text
+  await T('T25 the dashboard money card shows the amount, and no screen shows escaped markup', async () => {
+    const mon = new Date().toISOString().slice(0, 7);
+    const exp = { inc: [{ id: 'i1', d: mon + '-01', amt: 12000, kind: 'salary', note: '' }], tx: [{ id: 't1', d: mon + '-02', amt: 2355, cat: 'food', note: 'بقالة', src: 'manual' }], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
+    const st = Object.assign(baseState([]), { exp });
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await sleep(700);
+    const card = d.querySelector('.mxhero'), big = card && card.querySelector('.mxbig');
+    log(!!card, 'T25a the dashboard shows the leftover-from-salary card');
+    log(!!big && big.textContent.indexOf('9,645') > -1 && big.textContent.indexOf('<') === -1, 'T25b the card reads 9,645, not tag text', big ? big.textContent : 'no .mxbig');
+    const bdi = big && big.querySelector('bdi');
+    log(!!bdi && bdi.textContent === '9,645', 'T25c the amount sits inside a bdi element', big ? big.innerHTML : '');
+    log((d.querySelector('#view').innerHTML.indexOf('&lt;') === -1), 'T25d nothing on the dashboard is escaped markup');
+    const routes = ['#/', '#/tasks', '#/day', '#/more', '#/inbox', '#/review', '#/habits', '#/books', '#/movies', '#/learning', '#/plans', '#/money', '#/calendar', '#/report', '#/week', '#/goals', '#/yearplan', '#/settings'];
+    const bad = [];
+    const scan = () => { const v = d.querySelector('#view'); if (!v) return; const h = v.innerHTML, t = v.innerText || ''; if (h.indexOf('&lt;') > -1 || /<[a-zA-Z\/][^>\n]{0,40}>/.test(t)) bad.push(w.location.hash + ' :: ' + (t.match(/<[^>\n]{0,40}>/) || ['&lt;'])[0]); };
+    for (const r of routes) {
+      w.location.hash = r; await sleep(320);
+      if (r === '#/money') { for (const tb of ['sum', 'buy', 'lists', 'loans', 'scan', 'items']) { const sel = d.querySelector('select[data-fsel=mxtab]'); if (sel) { sel.value = tb; sel.dispatchEvent(new w.Event('change', { bubbles: true })); } await sleep(260); scan(); } }
+      else scan();
+    }
+    log(bad.length === 0, 'T25e no screen in Arabic shows escaped markup', bad.slice(0, 4).join(' | '));
+    w.location.hash = '#/settings'; await sleep(320);
+    const en = d.querySelector('[data-act="lang"][data-v="en"]'); if (en) en.click(); await sleep(400);
+    const bad2 = [];
+    for (const r of routes) { w.location.hash = r; await sleep(300); const v = d.querySelector('#view'); if (!v) continue; if (v.innerHTML.indexOf('&lt;') > -1 || /<[a-zA-Z\/][^>\n]{0,40}>/.test(v.innerText || '')) bad2.push(w.location.hash); }
+    log(bad2.length === 0, 'T25f no screen in English shows escaped markup', bad2.slice(0, 4).join(' | '));
+  });
+
+  // T26 the leftover-from-salary arithmetic is pinned
+  await T('T26 the leftover-from-salary arithmetic is pinned', async () => {
+    const nowD = new Date();
+    const mon = nowD.toISOString().slice(0, 7);
+    const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 15, 12);
+    const prev = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
+    const exp = {
+      inc: [{ id: 's1', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }, { id: 'o1', d: mon + '-03', amt: 500, kind: 'other', note: '' }, { id: 's0', d: prev + '-01', amt: 3000, kind: 'salary', note: '' }],
+      tx: [{ id: 't1', d: mon + '-04', amt: 1200, cat: 'food', note: 'بقالة', src: 'manual' }, { id: 't0', d: prev + '-10', amt: 900, cat: 'food', note: 'قديمة', src: 'manual' }],
+      loans: [
+        { id: 'l1', dir: 'taken', who: 'أحمد', amt: 2000, d: mon + '-02', inc: true, pays: [{ id: 'p1', d: mon + '-05', amt: 400 }] },
+        { id: 'l2', dir: 'taken', who: 'سامي', amt: 5000, d: mon + '-02', inc: false, pays: [] },
+        { id: 'l3', dir: 'given', who: 'محمود', amt: 700, d: mon + '-03', pays: [{ id: 'p2', d: mon + '-06', amt: 250 }] }
+      ],
+      fixed: [{ id: 'f1', n: 'إنترنت البيت', amt: 350, cat: 'tel', day: 1, start: mon, on: true }],
+      lists: [], cats: [], errands: [], errTpl: []
+    };
+    const st = Object.assign(baseState([]), { exp });
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await sleep(800);
+    const cardTxt = (d.querySelector('.mxhero .mxbig') || {}).textContent || '';
+    log(cardTxt.indexOf('10,100') > -1, 'T26a the dashboard card shows 10,100', cardTxt);
+    w.location.hash = '#/money'; await sleep(600);
+    const cells = [...d.querySelectorAll('.mxgrid b')].map(x => x.textContent.trim());
+    log(cells[0].indexOf('10,000') === 0 && cells[1].indexOf('500') === 0, 'T26b income: 10,000 salary + 500 other, last month 3,000 left out', j(cells));
+    log(cells[2].indexOf('1,550') === 0, 'T26c purchases: 1,200 recorded + the 350 recurring bill logged for the month', cells[2]);
+    log(cells[3].indexOf('2,250 / 1,100') === 0, 'T26d loans: 2,250 in (2,000 received + 250 repaid to me), 1,100 out (700 lent + 400 I paid back)', cells[3]);
+    const hero = (d.querySelector('.mxhero .mxbig') || {}).textContent || '';
+    log(hero.indexOf('10,100') > -1 && hero === cardTxt, 'T26e the money screen and the dashboard show the same balance', hero + ' / ' + cardTxt);
+    log(10000 + 500 + 2250 - 1100 - 1550 === 10100 && hero.indexOf('10,100') > -1, 'T26f the card equals income + loans in - loans out - purchases');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
