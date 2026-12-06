@@ -265,7 +265,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const nm = state.settings.name ? ' ' + esc(state.settings.name) : '';
     const heatCls = n => n >= 5 ? 'l3' : n >= 3 ? 'l2' : n >= 1 ? 'l1' : '';
     const favs = state.items.filter(i => i.fav && i.type !== 'task');
-    return `<div class="banner"><h1>${greet}${nm} 👋</h1><div class="muted">${dfmt(C.ymd(d), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div>
+    return `<div class="banner"><div class="pg-head"><div class="pg-title"><h1>${greet}${nm} 👋</h1><p class="pg-sub">${dfmt(C.ymd(d), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div></div>
     <div class="acts2"><button class="btn pri" data-act="add" data-t="task">＋ مهمة</button><button class="btn" data-act="add" data-t="book">＋ كتاب</button><button class="btn" data-act="add" data-t="movie">＋ فيلم</button><button class="btn" data-act="add" data-t="plan">＋ خطة</button><button class="btn" data-act="add">＋ حاجة تانية</button></div>
     <div class="gs"><input type="search" id="gq" placeholder="🔎 دوّر في كل حاجة (مهام، كتب، شهادات، مصاريف، طلبات...)"></div><div id="gres"></div><div class="qa" style="margin-top:10px"><input id="inbox-quick" maxlength="240" placeholder="📥 التقط فكرة أو حاجة بسرعة…"><button class="btn" data-act="inboxAddQuick">＋</button></div></div>
     ${recoveryBanner()}${bkBanner()}
@@ -1023,8 +1023,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function money_() {
     const e = ex(); let body = ''; // autoLog()/genRecurring() run once in renderInner(); a render path must not write to storage
     if (mx.tab === 'buy') body = mxBuy(); else if (mx.tab === 'lists') body = mxLists(); else if (mx.tab === 'loans') body = mxLoans(); else if (mx.tab === 'scan') body = mxScan(); else if (mx.tab === 'items') body = mxItems(); else body = mxSum();
-    const fab = (mx.tab === 'sum' || mx.tab === 'buy') ? `<button class="fab" data-mx="buyadd" aria-label="${X('إضافة مشتريات', 'Add purchase')}">＋</button>` : '';
-    return `<div class="pg-head"><div class="pg-title"><h1>${X('المصاريف', 'Expenses')}</h1></div></div>${mxTabs()}${(mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' && false) ? mxMonthBar() : ''}${body}${fab}`;
+    const addBtn = (mx.tab === 'sum' || mx.tab === 'buy') ? `<button class="btn pri" data-mx="buyadd">${X('＋ مشتريات', '＋ Purchase')}</button>` : '';
+    return `<div class="pg-head"><div class="pg-title"><h1>${X('المصاريف', 'Expenses')}</h1><p class="pg-sub">${X('مرتبك ومشترياتك وأهدافك في مكان واحد', 'Salary, purchases and goals in one place')}</p></div>${addBtn}</div>${mxTabs()}${(mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' && false) ? mxMonthBar() : ''}${body}`;
   }
   function monthCompareCard() {
     const k = curM(), prev = mshift(k, -1), a = mxCalc(k), b = mxCalc(prev);
@@ -1109,7 +1109,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function moneyData() {
     // autoLog()/genRecurring() run once in renderInner(); a render path must not write to storage
     const tabs = [['sum', '📊', 'ملخص', 'Summary'], ['buy', '🧾', 'مشتريات', 'Purchases'], ['lists', '🛒', 'قوائم', 'Lists'], ['loans', '🤝', 'سلف', 'Loans'], ['scan', '📷', 'فاتورة', 'Receipt'], ['items', '📈', 'أصناف', 'Items']].map(t => ({ v: t[0], label: t[1] + ' ' + X(t[2], t[3]) }));
-    const d = { title: X('المصاريف', 'Expenses'), tabs, curTab: mx.tab, sectionAria: X('القسم', 'Section'), monthBar: null, sum: null, fab: (mx.tab === 'sum' || mx.tab === 'buy') ? X('إضافة مشتريات', 'Add purchase') : null };
+    const d = { title: X('المصاريف', 'Expenses'), tabs, curTab: mx.tab, sectionAria: X('القسم', 'Section'), monthBar: null, sum: null, sub: X('مرتبك ومشترياتك وأهدافك في مكان واحد', 'Salary, purchases and goals in one place'), add: (mx.tab === 'sum' || mx.tab === 'buy') ? X('＋ مشتريات', '＋ Purchase') : null };
     if (mx.tab === 'sum' || mx.tab === 'buy') d.monthBar = { label: mlabel(curM()), prevAria: X('الشهر اللي قبله', 'Previous month'), nextAria: X('الشهر اللي بعده', 'Next month'), prevArrow: isEn() ? '◀' : '▶', nextArrow: isEn() ? '▶' : '◀' };
     if (mx.tab === 'sum') d.sum = mxSumData();
     if (mx.tab === 'buy') d.buy = mxBuyData();
@@ -1778,6 +1778,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (extrasClick(b)) return;
     const a = b.dataset.mx, v = b.dataset.a, e = ex();
     const cf = m => window.confirm(m);
+    const ask = (m, fn) => confirmDialog({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: esc(m), ok: X('تأكيد', 'Confirm'), cancel: X('إلغاء', 'Cancel'), danger: true }, fn);
     switch (a) {
       case 'tab': mx.tab = v; render(); break;
       case 'csv': exportExpensesCSV(); break;
@@ -1785,7 +1786,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'lshare': { const l = (e.lists || []).find(x => x.id === v); if (l) waShare(listShareText(l)); break; }
       case 'sgadd': { const name = window.prompt(X('اسم هدف الادخار', 'Savings goal name')); if (!name || !name.trim()) break; const target = mn(window.prompt(X('المبلغ المستهدف بالجنيه', 'Target amount in EGP'), '1000')); if (!(target > 0)) { toast('اكتب مبلغًا صحيحًا'); break; } e.savingsGoals = Array.isArray(e.savingsGoals) ? e.savingsGoals : []; e.savingsGoals.push({ id: uid(), name: name.trim().slice(0,80), target, saved: 0, created: today() }); save(); render(); break; }
       case 'sgaddfund': { const g = (e.savingsGoals || []).find(x => x.id === v); if (!g) break; const amt = mn(window.prompt(X('المبلغ المضاف للادخار', 'Amount added to savings'), '')); if (!(amt > 0)) break; g.saved = r2(mn(g.saved) + amt); save(); render(); break; }
-      case 'sgdel': if (cf(X('تحذف هدف الادخار؟', 'Delete savings goal?'))) { addTombstone('savingsGoals', v); e.savingsGoals = (e.savingsGoals || []).filter(x => x.id !== v); save(); render(); } break;
+      case 'sgdel': ask(X('تحذف هدف الادخار؟', 'Delete savings goal?'), () => { addTombstone('savingsGoals', v); e.savingsGoals = (e.savingsGoals || []).filter(x => x.id !== v); save(); render(); }); break;
       case 'iper': mx.ip = +v; render(); break;
       case 'isort': mx.is = v; render(); break;
       case 'mon': mx.m = mshift(curM(), +v); render(); break;
@@ -1795,33 +1796,33 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'phadd': { const el = $('#mx-photo'); if (el) el.click(); break; }
       case 'phdrop': { const p = mx.draft && mx.draft.photo; if (mx.draft) { mx.draft.photo = null; if (p) phDel(p.id).catch(() => { }); render(); } break; }
       case 'phview': photoSheet(v); break;
-      case 'phdel': if (cf(X('تمسح صورة الفاتورة؟', 'Delete the receipt photo?'))) photoDelete(v); break;
+      case 'phdel': ask(X('تمسح صورة الفاتورة؟', 'Delete the receipt photo?'), () => photoDelete(v)); break;
       case 'opensave': { const a = mn($('#mxo-a').value); ex().open = a; save(); closeSheet(); render(); break; }
-      case 'wipe': if (cf(X('تمسح كل بيانات المصاريف؟ (باقي التطبيق مش هيتأثر)', 'Erase all expenses data? (the rest of the app is untouched)'))) { if (state.exp) ['inc','loans','tx','lists','fixed','errands','errTpl'].forEach(k => (state.exp[k] || []).forEach(x => addTombstone(k, x.id))); delete state.exp; mx.draft = null; save(); render(); } break;
+      case 'wipe': ask(X('تمسح كل بيانات المصاريف؟ (باقي التطبيق مش هيتأثر)', 'Erase all expenses data? (the rest of the app is untouched)'), () => { if (state.exp) ['inc','loans','tx','lists','fixed','errands','errTpl'].forEach(k => (state.exp[k] || []).forEach(x => addTombstone(k, x.id))); delete state.exp; mx.draft = null; save(); render(); }); break;
       case 'incadd': incSheet(v); break;
       case 'incedit': incSheet('', v); break;
-      case 'incdel': if (cf(X('تحذف؟', 'Delete?'))) { e.inc = e.inc.filter(x => x.id !== v); addTombstone('inc', v); save(); render(); } break;
+      case 'incdel': ask(X('تحذف؟', 'Delete?'), () => { e.inc = e.inc.filter(x => x.id !== v); addTombstone('inc', v); save(); render(); }); break;
       case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, d: $('#mxi-d').value || today(), note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'buyadd': buySheet(); break;
       case 'txedit': { const t = e.tx.find(x => x.id === v); if (!t) break; if (t.items && t.items.length) newDraft({ items: t.items.map(i => Object.assign({}, i)), date: t.d, store: t.note, cat: t.cat }, t.src || 'manual', { editId: t.id, photo: t.ph ? Object.assign({}, t.ph) : null }); else buySheet(v); break; }
-      case 'txdel': { const t = e.tx.find(x => x.id === v); if (t && cf(X('تحذف المشتريات دي؟', 'Delete this purchase?'))) { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); save(); render(); } break; }
+      case 'txdel': { const t = e.tx.find(x => x.id === v); if (t) ask(X('تحذف المشتريات دي؟', 'Delete this purchase?'), () => { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); save(); render(); }); break; }
       case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: $('#mxb2-d').value || today() }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'bsave': budgetSave(); break;
       case 'budget': budgetSheet(); break;
       case 'fadd': fixedSheet(); break;
       case 'fedit': fixedSheet(v); break;
-      case 'fdel': if (cf(X('تحذف المصروف الثابت؟ (المشتريات اللي اتسجلت قبل كده فاضلة)', 'Delete this fixed expense? (past purchases stay)'))) { e.fixed = e.fixed.filter(x => x.id !== v); addTombstone('fixed', v); save(); render(); } break;
+      case 'fdel': ask(X('تحذف المصروف الثابت؟ (المشتريات اللي اتسجلت قبل كده فاضلة)', 'Delete this fixed expense? (past purchases stay)'), () => { e.fixed = e.fixed.filter(x => x.id !== v); addTombstone('fixed', v); save(); render(); }); break;
       case 'fsave': fixedSave(v); break;
       case 'ladd': loanSheet(); break;
       case 'ledit': loanSheet(v); break;
-      case 'ldel': if (cf(X('تحذف السلفة وكل دفعاتها؟', 'Delete this loan and its payments?'))) { e.loans = e.loans.filter(x => x.id !== v); addTombstone('loans', v); save(); render(); } break;
+      case 'ldel': ask(X('تحذف السلفة وكل دفعاتها؟', 'Delete this loan and its payments?'), () => { e.loans = e.loans.filter(x => x.id !== v); addTombstone('loans', v); save(); render(); }); break;
       case 'lsave': loanSave(v); break;
       case 'pay': paySheet(v); break;
       case 'psave': { const l = e.loans.find(x => x.id === v), amt = mn($('#mxp-a').value); if (!l || !(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } if (amt > loanLeft(l) + 0.005 && !cf(X('المبلغ أكبر من المتبقي. تكمل؟', 'More than the remaining amount. Continue?'))) return; l.pays = l.pays || []; l.pays.push({ id: uid(), d: $('#mxp-d').value || today(), amt }); save(); closeSheet(); render(); break; }
-      case 'pdel': { const [li, pi] = v.split('|'); const l = e.loans.find(x => x.id === li); if (l && cf(X('تحذف الدفعة؟', 'Delete this payment?'))) { l.pays = l.pays.filter(x => x.id !== pi); addTombstone('pays', pi); save(); render(); } break; }
+      case 'pdel': { const [li, pi] = v.split('|'); const l = e.loans.find(x => x.id === li); if (l) ask(X('تحذف الدفعة؟', 'Delete this payment?'), () => { l.pays = l.pays.filter(x => x.id !== pi); addTombstone('pays', pi); save(); render(); }); break; }
       case 'lnew': { const t = $('#mxl-title').value.trim(); if (!t) { toast(X('اكتب اسم القائمة', 'Enter a list name')); return; } e.lists.push({ id: uid(), title: t, cat: $('#mxl-cat').value, items: [] }); save(); render(); break; }
       case 'lpre': { const names = (isEn() ? PRE_EN : PRESET)[v]; e.lists.push({ id: uid(), title: X(v === 'food' ? 'بقالة' : v === 'med' ? 'علاج' : 'باقات وتجديدات', v === 'food' ? 'Groceries' : v === 'med' ? 'Medicine' : 'Plan renewals'), cat: v, items: names.map(n => ({ id: uid(), n, q: 1, p: 0, ck: false })) }); save(); render(); break; }
-      case 'lstdel': if (cf(X('تحذف القائمة؟', 'Delete the list?'))) { e.lists = e.lists.filter(x => x.id !== v); addTombstone('lists', v); save(); render(); } break;
+      case 'lstdel': ask(X('تحذف القائمة؟', 'Delete the list?'), () => { e.lists = e.lists.filter(x => x.id !== v); addTombstone('lists', v); save(); render(); }); break;
       case 'liadd': addListItem(v); break;
       case 'lck': { const [li, ii] = v.split('|'); const it = (e.lists.find(x => x.id === li) || { items: [] }).items.find(x => x.id === ii); if (it) { it.ck = !it.ck; save(); render(); } break; }
       case 'lidel': { const [li, ii] = v.split('|'); const l = e.lists.find(x => x.id === li); if (l) { l.items = l.items.filter(x => x.id !== ii); addTombstone('listitems', ii); save(); render(); } break; }
@@ -1830,10 +1831,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'tpldel': e.errTpl = (e.errTpl || []).filter(t => t.id !== v); addTombstone('errTpl', v); save(); render(); break;
       case 'hhb': { const cur0 = mn(e.hhBudget) || ''; const r = window.prompt(X('ميزانية مشتريات البيت الشهرية (اكتب 0 للإلغاء)', 'Monthly household shopping budget (0 to remove)'), cur0); if (r !== null) { e.hhBudget = Math.max(0, mn(r)); save(); render(); } break; }
       case 'ef': { const [k, val] = v.split('|'); mx.ef = Object.assign({}, mx.ef || {}, { [k]: val }); render(); break; }
-      case 'eck': { const x = erq().find(z => z.id === v); if (!x) break; if (x.done) { if (cf(X('تلغي علامة "اتشترى" وتشيل المشتريات المرتبطة؟', 'Un-mark as bought and remove its purchase?'))) { errandUndo(x); save(); render(); } } else errandPaySheet(v); break; }
+      case 'eck': { const x = erq().find(z => z.id === v); if (!x) break; if (x.done) { ask(X('تلغي علامة "اتشترى" وتشيل المشتريات المرتبطة؟', 'Un-mark as bought and remove its purchase?'), () => { errandUndo(x); save(); render(); }); } else errandPaySheet(v); break; }
       case 'epsave': { const x = erq().find(z => z.id === v); const p = mn($('#mxep-p').value), q = mn($('#mxep-q').value) > 0 ? mn($('#mxep-q').value) : 1; if (!x || !(p > 0)) { toast(X('اكتب السعر', 'Enter the price')); return; } const d = $('#mxep-d').value || today(); x.q = q; x.p = p; x.done = true; x.bd = d; e.tx.filter(t => t.er === x.id).forEach(t => addTombstone('tx', t.id)); e.tx = e.tx.filter(t => t.er !== x.id); e.tx.push({ id: uid(), d, amt: lineTot(x), cat: x.cat, note: stName(x.store) + (x.who ? ' · ' + x.who : ''), items: [{ n: x.n, q, p }], src: 'errand', er: x.id }); mx.m = d.slice(0, 7); save(); closeSheet(); toast(X('اتسجل وخُصم من المرتب', 'Recorded and deducted')); render(); break; }
       case 'eedit': errandSheet(v); break;
-      case 'edel': { const x = erq().find(z => z.id === v); if (x && cf(X('تحذف الطلب؟ (لو اتشترى، مشترياته هتتشال كمان)', 'Delete the request? (if bought, its purchase is removed too)'))) { if (x.done) errandUndo(x); e.errands = e.errands.filter(z => z.id !== v); addTombstone('errands', v); save(); render(); } break; }
+      case 'edel': { const x = erq().find(z => z.id === v); if (x) ask(X('تحذف الطلب؟ (لو اتشترى، مشترياته هتتشال كمان)', 'Delete the request? (if bought, its purchase is removed too)'), () => { if (x.done) errandUndo(x); e.errands = e.errands.filter(z => z.id !== v); addTombstone('errands', v); save(); render(); }); break; }
       case 'eesave': { const x = erq().find(z => z.id === v); const n = $('#mxee-n').value.trim(); if (!x || !n) return; Object.assign(x, { n, q: mn($('#mxee-q').value) > 0 ? mn($('#mxee-q').value) : 1, cat: $('#mxee-c').value, store: $('#mxee-s').value, who: $('#mxee-w').value.trim(), prio: $('#mxee-p').value }); const pe = $('#mxee-p'); if (pe && x.done && mn(pe.value) > 0) x.p = mn(pe.value); if (x.done) { const t = e.tx.find(z => z.er === x.id); if (t) { t.amt = lineTot(x); t.cat = x.cat; t.note = stName(x.store) + (x.who ? ' · ' + x.who : ''); t.items = [{ n: x.n, q: x.q, p: x.p }]; } } save(); closeSheet(); render(); break; }
       case 'parse': { const r = parseText($('#mx-paste').value); if (!r.items.length) { toast(X('مقدرتش ألاقي أصناف. اكتب سطر لكل صنف: الاسم ثم السعر', 'No items found. One line per item: name then price')); return; } newDraft(r, 'paste'); break; }
       case 'jimp': { try { const r = parseJsonImport($('#mx-json').value, impCatKey); if (!r.items.length) throw 0; newDraft(r, 'json'); } catch (x) { toast(X('الـ JSON مش مظبوط أو مفيش أصناف بأسعار', 'JSON is invalid or has no priced items')); } break; }
@@ -1984,6 +1985,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     $('#cdel-y').onclick = () => { closeSheet(); onYes(); };
     $('#cdel-n').onclick = () => closeSheet();
   }
+  const confirmAsk = o => new Promise(res => { confirmDialog(o, () => res(true)); const n = $('#cdel-n'); if (n) n.onclick = () => { closeSheet(); res(false); }; });
   function confirmDel(title, onYes) {
     confirmDialog({ icon: '🗑', title: 'حذف', body: 'متأكد إنك عايز تحذف العنصر ده؟', item: title, ok: 'حذف', cancel: 'إلغاء', danger: true }, onYes);
   }
@@ -2277,7 +2279,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       }
     } else { unmountReactPages(); $('#view').innerHTML = html; }
     if (h === '#/money') updDraft();
-    if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review', '#/habits', '#/books', '#/movies', '#/learning', '#/plans'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
+    if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review', '#/habits', '#/books', '#/movies', '#/learning', '#/plans', '#/calendar', '#/'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
     ensureButtonLabels();
     document.body.classList.remove('menu');
@@ -2927,7 +2929,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     } catch (e) { if (m) m.textContent = X('مفيش اتصال بالنت', 'No internet connection'); }
   }
   async function sbLogout() {
-    if (!window.confirm(X('هتخرج من الحساب السحابي. بياناتك هتفضل على الجهاز ده، ومش هتتزامن لحد ما تسجّل دخول تاني. تكمل؟', 'Sign out of cloud sync? Your data stays on this device but will not sync until you sign in again.'))) return;
+    if (!(await confirmAsk({ icon: '🚪', title: X('خروج', 'Sign out'), body: X('هتخرج من الحساب السحابي. بياناتك هتفضل على الجهاز ده، ومش هتتزامن لحد ما تسجّل دخول تاني. تكمل؟', 'Sign out of cloud sync? Your data stays on this device but will not sync until you sign in again.'), ok: X('خروج', 'Sign out'), cancel: X('إلغاء', 'Cancel') }))) return;
     try { if (sbSess) await sbFetch('/auth/v1/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + sbSess.at } }); } catch (e) { }
     sbSess = null; sbSaveSess(); sbMsg = ''; try { localStorage.removeItem(NOACCT); } catch (e) { } render(); showAuth();
   }

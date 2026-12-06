@@ -146,7 +146,7 @@ function MxItemsBody(props) {
 
 function MoneyScreen(props) {
   const d = props.data;
-  return [mxH`<div class="pg-head" key="t"><div class="pg-title"><h1>${d.title}</h1></div></div>`,
+  return [mxH`<div class="pg-head" key="t"><div class="pg-title"><h1>${d.title}</h1><p class="pg-sub">${d.sub}</p></div>${d.add ? mxH`<button class="btn pri" data-mx="buyadd">${d.add}</button>` : ''}</div>`,
     mxH`<div class="fsel" key="tabs"><select data-fsel="mxtab" aria-label=${d.sectionAria}>${d.tabs.map(t => mxH`<option key=${t.v} value=${t.v} ref=${d.curTab === t.v ? mxSelAttr : null}>${t.label}</option>`)}</select></div>`,
     d.monthBar ? mxH`<div class="mxmon" key="mon"><button class="ib2" data-mx="mon" data-a="-1" aria-label=${d.monthBar.prevAria}>${d.monthBar.prevArrow}</button><b>${d.monthBar.label}</b><button class="ib2" data-mx="mon" data-a="1" aria-label=${d.monthBar.nextAria}>${d.monthBar.nextArrow}</button></div>` : '',
     d.sum ? mxH`<${MxSumBody} key="sum" s=${d.sum} />` : '',
@@ -154,8 +154,7 @@ function MoneyScreen(props) {
     d.loans ? mxH`<${MxLoansBody} key="loans" l=${d.loans} />` : '',
     d.lists ? mxH`<${MxListsBody} key="lists" l=${d.lists} />` : '',
     d.scan ? mxH`<${MxScanBody} key="scan" s=${d.scan} />` : '',
-    d.items ? mxH`<${MxItemsBody} key="items" i=${d.items} />` : '',
-    d.fab ? mxH`<button class="fab" data-mx="buyadd" aria-label=${d.fab} key="fab">＋</button>` : ''];
+    d.items ? mxH`<${MxItemsBody} key="items" i=${d.items} />` : ''];
 }
 
 export function mountMoney(view, data) { mxPg.mount(view, n => mxH`<${MoneyScreen} key=${n} data=${data} />`); }
