@@ -1873,7 +1873,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const pw = { prompt: null, sw: 'none' };
   function iconUrl(f) { return new URL(f, location.href).href; }
   const ACCENTS = ['green', 'blue', 'purple', 'orange', 'rose', 'teal'];
-  function applyAccent(v, save) { if (!ACCENTS.includes(v)) v = 'green'; if (v === 'green') document.documentElement.removeAttribute('data-accent'); else document.documentElement.setAttribute('data-accent', v); if (save) { try { localStorage.setItem(KEY + '_accent', v); } catch (e) { } } syncThemeColor(); }
+  function applyAccent(v, save) { if (!ACCENTS.includes(v)) v = 'green'; if (v === 'green') document.documentElement.removeAttribute('data-accent'); else document.documentElement.setAttribute('data-accent', v); if (save) { try { localStorage.setItem(KEY + '_accent', v); } catch (e) { } } if (window.dsApply) window.dsApply(); syncThemeColor(); }
   function syncThemeColor() { try { const r = document.documentElement; let c = getComputedStyle(r).getPropertyValue('--bg').trim(); if (!c) { const t = r.getAttribute('data-theme'); c = (t === 'dark' || (t !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)) ? '#111b18' : '#fbfcfa'; } document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.remove()); const m = document.createElement('meta'); m.name = 'theme-color'; m.content = c; document.head.appendChild(m); } catch (e) { } }
   function pwaInit() {
     const web = /^https?:$/.test(location.protocol);
@@ -2539,7 +2539,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'catdel': { const g = b.dataset.g; const nm = catList(g)[+b.dataset.i]; confirmDel(nm || '', () => { const l = catList(g).slice(); l.splice(+b.dataset.i, 1); setCats(g, l); }); break; }
       case 'catreset': setCats(b.dataset.g, null); toast('رجعت القائمة الأصلية'); break;
       case 'accent': applyAccent(b.dataset.v, true); render(); break;
-      case 'theme': if (b.dataset.v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', b.dataset.v); try { localStorage.setItem(KEY + '_theme', b.dataset.v); } catch (e) { } syncThemeColor(); render(); break;
+      case 'theme': if (b.dataset.v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', b.dataset.v); try { localStorage.setItem(KEY + '_theme', b.dataset.v); } catch (e) { } if (window.dsApply) window.dsApply(); syncThemeColor(); render(); break;
       case 'export': exportJson(); markBackup(); break;
       case 'showjson': $('#jsonbox').innerHTML = `<textarea id="jtxt" rows="6" dir="ltr" style="margin-top:8px"></textarea><div class="big-btns"><button class="btn" data-act="copyjson">نسخ</button><button class="btn pri" data-act="importtxt">استيراد من النص</button></div>`; $('#jtxt').value = JSON.stringify(state); break;
       case 'copyjson': $('#jtxt').select(); try { document.execCommand('copy'); toast('تم النسخ'); } catch (e) { toast('حدد النص وانسخه'); } break;
