@@ -41,6 +41,8 @@ function StBackup(props) {
   return [stH`<h2 key="h">${d.backupTitle}</h2>`,
     stH`<div class="box" key="b"><p class="muted">${d.backupPre + d.backupTail}</p>
     <div class="big-btns"><button class="btn pri" data-act="export">${d.exportBtn}</button><button class="btn" data-act="showjson">${d.jsonBtn}</button><label class="btn" ref=${stSt('cursor:pointer')}>${d.importBtn}<input type="file" id="ifile" accept=".json,.txt,application/json,text/plain" ref=${stFileRef} /></label>${d.restoreBtn ? stH`<button class="btn" data-act="restoreprev" key="r">${d.restoreBtn}</button>` : ''}${d.rawBtn ? stH`<button class="btn" data-act="dlraw" key="w">${d.rawBtn}</button>` : ''}</div>
+    <p class="muted" key="sh">${d.snapsTitle} <small>${d.snapsHint}</small></p>
+    ${d.snaps.length ? stH`<div class="box list" key="sl">${d.snaps.map(r => stH`<div class="row" key=${r.i}><span class="t">${r.when}</span><button class="btn sm" data-act="snaprest" data-i=${r.i}>${r.restore}</button></div>`)}</div>` : stH`<p class="muted" key="se">${d.snapsEmpty}</p>`}
     <div id="jsonbox"></div></div>`,
     stH`<h2 key="dh">${d.dataTitle}</h2>`,
     stH`<div class="box" key="d"><div class="big-btns"><button class="btn" data-act="demo">${d.demoBtn}</button><button class="btn bad" data-act="wipe">${d.wipeBtn}</button></div>${d.wipeWarn ? stH`<p class="muted" key="w">${d.wipeWarn}</p>` : ''}</div>`];
