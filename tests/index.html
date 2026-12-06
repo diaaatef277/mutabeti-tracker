@@ -656,7 +656,7 @@
         { id: 'l3', dir: 'given', who: 'محمود', amt: 700, d: mon + '-03', pays: [{ id: 'p2', d: mon + '-06', amt: 250 }] }
       ],
       fixed: [{ id: 'f1', n: 'إنترنت البيت', amt: 350, cat: 'tel', day: 1, start: mon, on: true }],
-      lists: [], cats: [], errands: [], errTpl: []
+      lists: [], cats: [], errands: [], errTpl: [], openFrom: prev
     };
     const st = Object.assign(baseState([]), { exp });
     const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
@@ -730,6 +730,7 @@
     log(!!btn, 'T29c the opening balance has an edit button');
     if (btn) btn.click();
     const inp = await waitFor(() => d.getElementById('mxo-a'), 4000);
+    log(!!inp && (d.querySelector('.sheet') || d.body).textContent.indexOf('الترحيل بيبدأ من') > -1, 'T29c2 the sheet says which month the rollover starts from', inp ? 'sheet ok' : 'no sheet');
     if (inp) { inp.value = '2000'; d.querySelector('[data-mx="opensave"]').click(); await sleep(600); }
     log(hero().indexOf('7,000') > -1, 'T29d the opening balance is added on top of the month', hero());
     log((w.__app.state.exp || {}).open === 2000, 'T29e the opening balance is kept in the expense state', String((w.__app.state.exp || {}).open));
@@ -737,27 +738,39 @@
     log(stored.exp && stored.exp.open === 2000, 'T29f it is written to the saved data that syncs', j(stored.exp && stored.exp.open));
   });
 
-  await T('T30 each month starts from what the month before left', async () => {
+  await T('T30 the rollover starts from the start month', async () => {
     const nowD = new Date();
     const mon = nowD.getFullYear() + '-' + String(nowD.getMonth() + 1).padStart(2, '0');
     const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 15, 12);
     const prev = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
-    const exp = {
+    const base = {
       inc: [{ id: 'a', d: prev + '-01', amt: 3000, kind: 'salary', note: '' }, { id: 'b', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }],
       tx: [{ id: 't0', d: prev + '-10', amt: 900, cat: 'food', note: '', src: 'manual' }, { id: 't1', d: mon + '-02', amt: 1000, cat: 'food', note: '', src: 'manual' }],
       loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: []
     };
-    const { w, d } = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
-    w.location.hash = '#/money'; w.__app.render(); await sleep(700);
-    const hero = () => ((d.querySelector('.mxhero .mxbig') || {}).textContent || '');
-    log(hero().indexOf('11,100') > -1, 'T30a this month shows its own 10,000 - 1,000 plus the 2,100 last month left', hero());
-    const back = d.querySelector('[data-mx="mon"][data-a="-1"]');
-    log(!!back, 'T30b the month bar can go back a month');
-    if (back) back.click(); await sleep(700);
-    log(hero().indexOf('2,100') > -1, 'T30c last month on its own shows the 2,100 it left (3,000 - 900)', hero());
-    const fwd = d.querySelector('[data-mx="mon"][data-a="1"]');
-    if (fwd) fwd.click(); await sleep(700);
-    log(hero().indexOf('11,100') > -1, 'T30d going forward brings the running total back', hero());
+    const openAt = async exp => {
+      const b = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+      b.w.location.hash = '#/money'; b.w.__app.render(); await sleep(700);
+      b.hero = () => ((b.d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+      b.heroBox = () => ((b.d.querySelector('.mxhero') || {}).textContent || '');
+      b.step = async d => { const el = b.d.querySelector('[data-mx="mon"][data-a="' + d + '"]'); if (el) el.click(); await sleep(700); return !!el; };
+      return b;
+    };
+    // start month = this month: last month is not carried in
+    const A = await openAt(Object.assign({}, base, { openFrom: mon }));
+    log(A.hero().indexOf('9,000') > -1, 'T30a the start month has no carry: 10,000 - 1,000 = 9,000', A.hero());
+    log(await A.step('-1'), 'T30b the month bar can go back a month');
+    log(A.hero().indexOf('2,100') > -1, 'T30c a month before the start month shows only its own flow: 3,000 - 900 = 2,100', A.hero());
+    await A.step('1'); await A.step('1');
+    log(A.hero().indexOf('9,000') > -1, 'T30d the month after the start month carries what it left', A.hero());
+    // start month = last month: now it carries, and the opening balance lands on the start month
+    const B = await openAt(Object.assign({}, base, { openFrom: prev, open: 1000 }));
+    log(B.hero().indexOf('12,100') > -1, 'T30e with the start month a month earlier it carries: 1,000 + 2,100 + 10,000 - 1,000 = 12,100', B.hero());
+    await B.step('-1');
+    log(B.hero().indexOf('3,100') > -1, 'T30f the start month itself starts from the opening balance: 1,000 + 3,000 - 900 = 3,100', B.hero());
+    log(B.heroBox().indexOf('رصيد البداية') > -1, 'T30g the start month shows the opening balance row', B.heroBox().slice(0, 140));
+    await B.step('-1');
+    log(B.heroBox().indexOf('رصيد البداية') === -1, 'T30h a month before the start month shows no opening balance row', B.heroBox().slice(0, 140));
   });
 
   await T('T31 upcoming bills and unpaid installments are held back', async () => {
@@ -771,7 +784,7 @@
     const exp = {
       inc: [{ id: 'b', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }],
       tx: [],
-      loans: [{ id: 'l1', dir: 'taken', who: 'أحمد', amt: 2000, d: prev + '-05', inst: 500, due: mon + '-25', pays: [] }],
+      loans: [{ id: 'l1', dir: 'taken', who: 'أحمد', amt: 2000, d: mon + '-02', inst: 500, due: mon + '-25', pays: [] }],
       fixed: [{ id: 'f1', n: 'إنترنت البيت', amt: 350, cat: 'tel', day: fday, start: mon, on: true }, { id: 'f2', n: 'خط الموبايل', amt: 150, cat: 'tel', day: 1, start: mon, on: true }],
       lists: [], cats: [], errands: [], errTpl: []
     };
@@ -810,6 +823,26 @@
     B.w.location.hash = '#/money'; B.w.__app.render(); await sleep(700);
     const heroB = ((B.d.querySelector('.mxhero .mxbig') || {}).textContent || '');
     log(heroB.indexOf('9,000') > -1, 'T32c the money screen shows the pulled opening balance', heroB);
+  });
+
+  await T('T33 the first run pins the start month to this month', async () => {
+    const nowD = new Date();
+    const mon = nowD.getFullYear() + '-' + String(nowD.getMonth() + 1).padStart(2, '0');
+    const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 15, 12);
+    const prev = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
+    const exp = {
+      inc: [{ id: 'a', d: prev + '-01', amt: 3000, kind: 'salary', note: '' }, { id: 'b', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }],
+      tx: [{ id: 't0', d: prev + '-10', amt: 900, cat: 'food', note: '', src: 'manual' }],
+      loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: []
+    };
+    const { w, d } = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await sleep(800);
+    log((w.__app.state.exp || {}).openFrom === mon, 'T33a the start month is pinned to this month on the first run', String((w.__app.state.exp || {}).openFrom));
+    let stored = {}; try { stored = JSON.parse(ls(w, 'mutabeti_v2')); } catch (e) { }
+    log(stored.exp && stored.exp.openFrom === mon, 'T33b the start month is written to the saved data that syncs', j(stored.exp && stored.exp.openFrom));
+    w.location.hash = '#/money'; w.__app.render(); await sleep(700);
+    const hero = ((d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+    log(hero.indexOf('10,000') > -1, 'T33c last month is not carried into the start month', hero);
   });
 
   const failed = results.filter(x => !x).length;

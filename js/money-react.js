@@ -22,7 +22,7 @@ function MxSumBody(props) {
   return [mxH`<div class=${s.heroClass} key="hero"><div class="muted">${s.left}</div><div class="mxbig"><bdi>${s.bal}</bdi> ${s.cur}</div>${s.res ? mxH`<div class="muted" key="res">${s.res}</div>` : ''}
       <div class=${s.barClass} ref=${mxSt('margin:8px 0')}><i ref=${mxSt(s.barStyle)}></i></div>
       <div class="mxgrid"><div><span class="muted">${s.salaryLabel}</span><b><bdi>${s.sal}</bdi> ${s.cur}</b></div><div><span class="muted">${s.otherLabel}</span><b><bdi>${s.oth}</bdi> ${s.cur}</b></div><div><span class="muted">${s.purchasesLabel}</span><b><bdi>${s.spent}</bdi> ${s.cur}</b></div><div><span class="muted">${s.loansLabel}</span><b><bdi>${s.lin}</bdi> / <bdi>${s.lout}</bdi></b></div></div>
-      <div class="muted" key="open">${s.openLabel}: <bdi>${s.openVal}</bdi> ${s.cur} <button class="btn sm" data-mx="open">${s.openEdit}</button></div>
+      ${s.openShown ? mxH`<div class="muted" key="open">${s.openLabel}: <bdi>${s.openVal}</bdi> ${s.cur} <button class="btn sm" data-mx="open">${s.openEdit}</button></div>` : ''}
       ${s.negWarn ? mxH`<p class="muted" ref=${mxSt('color:var(--bad)')}>⚠️ ${s.negWarn}</p>` : ''}</div>`,
     s.alerts.length ? mxH`<div class="box" ref=${mxSt('margin-top:10px')} key="alerts">${s.alerts.map((x, ix) => mxH`<div class=${'mxal ' + x.l} key=${ix}>${x.l === 'bad' ? '🔴' : '🟠'} ${x.t}</div>`)}</div>` : '',
     mxH`<h2 key="cmph">📊 ${s.cmp.title}</h2>`,
