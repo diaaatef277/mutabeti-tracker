@@ -23,6 +23,7 @@ import { mountDashboard, unmountDashboard } from './dashboard-react.js';
 import { mountReport, unmountReport } from './report-react.js';
 import { mountMoney, unmountMoney } from './money-react.js';
 import { mountSettings, unmountSettings } from './settings-react.js';
+import { mountAuth, unmountAuth } from './auth-react.js';
 import { mountDetail, unmountDetail } from './detail-react.js';
 import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, COURSE_CATS, PLATFORMS, CAT_DEFAULTS, CAT_LABEL, catGroup, catArr, STAT, RATING, YEARS, CF, T, DEFAULTS } from './data.js';
 (() => {
@@ -2427,6 +2428,17 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) render();
     } catch (e) { }
   });
+  // Another tab signed in or out: follow it here instead of keeping a stale session until reload.
+  window.addEventListener('storage', ev => {
+    if (ev.key !== SKEY) return;
+    let s = null; try { s = JSON.parse(ev.newValue || 'null'); } catch (e) { }
+    const next = s && s.rt && s.at ? s : null; sbSess = next;
+    const scr = document.getElementById('authscr');
+    if (!next) { if (!scr) showAuth(); return; }
+    if (scr) { unmountAuth(); scr.remove(); if (!document.getElementById('lock')) document.body.classList.remove('locked'); }
+    const ae = document.activeElement;
+    if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) render();
+  });
   window.addEventListener('pagehide', () => { clearTimeout(window.__nt); save(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(window.__nt); save(); } });
   document.addEventListener('keydown', e => {
@@ -2684,10 +2696,21 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (sbSess || document.getElementById('authscr')) return; try { if (localStorage.getItem(NOACCT)) return; } catch (e) { }
     document.body.classList.add('locked');
     const d = document.createElement('div'); d.id = 'authscr'; let mode = 'in';
-    const close = () => { d.remove(); if (!document.getElementById('lock')) document.body.classList.remove('locked'); };
+    const close = () => { unmountAuth(); d.remove(); if (!document.getElementById('lock')) document.body.classList.remove('locked'); };
     const paint = () => {
       const up = mode === 'up';
-      d.innerHTML = `<div class="lockbox"><div style="font-size:42px">☁️</div><h2>${up ? X('حساب جديد', 'Create account') : X('سجّل دخول', 'Sign in')}</h2><p class="muted">${X('بياناتك بتتحفظ على حسابك وتظهر على كل أجهزتك.', 'Your data is saved to your account and shows on all your devices.')}</p><input id="aem" type="email" autocomplete="username" dir="ltr" placeholder="${X('الإيميل', 'Email')}"><input id="apw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" dir="ltr" placeholder="${up ? X('باسورد (٨ حروف على الأقل)', 'Password (at least 8 characters)') : X('الباسورد', 'Password')}">${up ? `<input id="apw2" type="password" autocomplete="new-password" dir="ltr" placeholder="${X('أكّد الباسورد', 'Confirm password')}">` : ''}<div id="amsg" class="muted" style="min-height:20px"></div><button class="btn pri" id="ago">${up ? X('إنشاء الحساب', 'Create account') : X('تسجيل الدخول', 'Sign in')}</button><p><button class="btn sm" id="amode">${up ? X('عندي حساب، سجّل دخول', 'I have an account, sign in') : X('مستخدم جديد؟ اعمل حساب', 'New here? Create an account')}</button></p><p><button class="btn sm" id="askip">${X('كمّل من غير حساب', 'Continue without an account')}</button></p></div>`;
+      if (window.React && window.ReactDOM && window.htm) {
+        mountAuth(d, {
+          up, title: up ? X('حساب جديد', 'Create account') : X('سجّل دخول', 'Sign in'),
+          desc: X('بياناتك بتتحفظ على حسابك وتظهر على كل أجهزتك.', 'Your data is saved to your account and shows on all your devices.'),
+          emailPh: X('الإيميل', 'Email'),
+          pwPh: up ? X('باسورد (٨ حروف على الأقل)', 'Password (at least 8 characters)') : X('الباسورد', 'Password'),
+          pw2Ph: X('أكّد الباسورد', 'Confirm password'),
+          submit: up ? X('إنشاء الحساب', 'Create account') : X('تسجيل الدخول', 'Sign in'),
+          modeLabel: up ? X('عندي حساب، سجّل دخول', 'I have an account, sign in') : X('مستخدم جديد؟ اعمل حساب', 'New here? Create an account'),
+          skip: X('كمّل من غير حساب', 'Continue without an account')
+        });
+      } else d.innerHTML = `<div class="lockbox"><div style="font-size:42px">☁️</div><h2>${up ? X('حساب جديد', 'Create account') : X('سجّل دخول', 'Sign in')}</h2><p class="muted">${X('بياناتك بتتحفظ على حسابك وتظهر على كل أجهزتك.', 'Your data is saved to your account and shows on all your devices.')}</p><input id="aem" type="email" autocomplete="username" dir="ltr" placeholder="${X('الإيميل', 'Email')}"><input id="apw" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" dir="ltr" placeholder="${up ? X('باسورد (٨ حروف على الأقل)', 'Password (at least 8 characters)') : X('الباسورد', 'Password')}">${up ? `<input id="apw2" type="password" autocomplete="new-password" dir="ltr" placeholder="${X('أكّد الباسورد', 'Confirm password')}">` : ''}<div id="amsg" class="muted" style="min-height:20px"></div><button class="btn pri" id="ago">${up ? X('إنشاء الحساب', 'Create account') : X('تسجيل الدخول', 'Sign in')}</button><p><button class="btn sm" id="amode">${up ? X('عندي حساب، سجّل دخول', 'I have an account, sign in') : X('مستخدم جديد؟ اعمل حساب', 'New here? Create an account')}</button></p><p><button class="btn sm" id="askip">${X('كمّل من غير حساب', 'Continue without an account')}</button></p></div>`;
       const em = d.querySelector('#aem'), pw = d.querySelector('#apw'), pw2 = d.querySelector('#apw2'), m = d.querySelector('#amsg');
       const go = async () => {
         const e1 = em.value.trim(), p1 = pw.value;

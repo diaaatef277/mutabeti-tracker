@@ -588,6 +588,30 @@
     log(a.exp === b.exp, 'T23b both renderers save identical expense data for the same actions', a.exp === b.exp ? '' : ('at ' + dAt + ' react: ' + a.exp.slice(Math.max(0, dAt - 90), dAt + 160) + ' || old: ' + b.exp.slice(Math.max(0, dAt - 90), dAt + 160)));
   });
 
+  await T('T24 two tabs follow the session', async () => {
+    const A = await boot(syncSeed([item('a', 'أ')], 1, false));
+    const pre = `<script>(function(){window.prompt=function(){return null};window.confirm=function(){return false};
+      window.fetch=function(u,o){o=o||{};var c={url:String(u),method:o.method||'GET',body:o.body?JSON.parse(o.body):null};parent.__calls.push(c);
+        var r=parent.__handler(c);return Promise.resolve(new Response(JSON.stringify(r.body===undefined?[]:r.body),{status:r.status||200,headers:{'content-type':'application/json'}}));};
+    })();<\/script>`;
+    const f2 = document.createElement('iframe'); f2.style.cssText = 'width:390px;height:700px;border:1px solid #888'; f2.srcdoc = appHtml.replace('<head>', '<head>' + pre);
+    document.body.appendChild(f2);
+    await waitFor(() => f2.contentWindow && f2.contentWindow.__app, 8000);
+    const B = { w: f2.contentWindow, d: f2.contentDocument };
+    A.w.location.hash = '#/settings'; A.w.__app.render();
+    const outBtn = await waitFor(() => A.d.querySelector('[data-sb="out"]'), 5000);
+    log(!!outBtn, 'T24a second tab booted and first tab shows the signed-in cloud box');
+    A.w.confirm = () => true;
+    outBtn.click();
+    const locked = await waitFor(() => B.d.getElementById('authscr'), 8000);
+    log(!!locked, 'T24b signing out in one tab brings up the sign-in screen in the other tab');
+    A.w.localStorage.setItem('mutabeti_v2_sb', j(Object.assign({}, SESS, { email: 'again@example.com' })));
+    const gone = await waitFor(() => !B.d.getElementById('authscr'), 8000);
+    B.w.location.hash = '#/settings'; B.w.__app.render(); await sleep(300);
+    const box = B.d.querySelector('#view') ? B.d.querySelector('#view').textContent : '';
+    log(!!gone && box.indexOf('again@example.com') > -1, 'T24c a new session in one tab signs the other tab back in', box.slice(0, 80));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
