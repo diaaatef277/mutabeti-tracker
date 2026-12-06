@@ -193,7 +193,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function mxMiniData() {
     const e = state.exp; if (!e || !(e.inc || []).length && !(e.tx || []).length && !(e.loans || []).length) return null;
     const k = mkey(now()), c = mxCalc(k), al = mxAlertItems(k);
-    return { neg: c.bal < 0, label: X('الباقي من مرتب الشهر', "Left from this month's salary"), bal: money(c.bal), alerts: al.slice(0, 2).map(x => ({ l: x.l, icon: x.l === 'bad' ? '🔴' : '🟠', t: x.t })) };
+    return { neg: c.bal < 0, label: X('الباقي من مرتب الشهر', "Left from this month's salary"), bal: fm(c.bal), cur: cur(), alerts: al.slice(0, 2).map(x => ({ l: x.l, icon: x.l === 'bad' ? '🔴' : '🟠', t: x.t })) };
   }
   function dashboardData() {
     const d = now(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
