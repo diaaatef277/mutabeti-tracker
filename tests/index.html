@@ -673,6 +673,48 @@
     log(10000 + 500 + 2250 - 1100 - 1550 === 10100 && hero.indexOf('10,100') > -1, 'T26f the card equals income + loans in - loans out - purchases');
   });
 
+  await T('T27 automatic local snapshots', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1' });
+    const snaps = () => { try { return JSON.parse(w.localStorage.getItem('mutabeti_v2_snaps') || '[]'); } catch (e) { return []; } };
+    addIncome(w, '100'); await sleep(350);
+    log(snaps().length === 1, 'T27a the first save leaves an automatic snapshot on the device', 'n=' + snaps().length);
+    addIncome(w, '200'); await sleep(350);
+    log(snaps().length === 1, 'T27b a save straight after is throttled, no pile of copies', 'n=' + snaps().length);
+    const l = snaps(); l[0].t = Date.now() - 60 * 60000; w.localStorage.setItem('mutabeti_v2_snaps', j(l));
+    addIncome(w, '300'); await sleep(350);
+    log(snaps().length === 2, 'T27c once the gap has passed another snapshot is taken', 'n=' + snaps().length);
+    w.location.hash = '#/settings'; w.__app.render(); await sleep(350);
+    const rb = await waitFor(() => d.querySelector('[data-act="snaprest"][data-i="1"]'), 5000);
+    log(!!rb, 'T27d snapshots are listed in settings with a restore button');
+    const before = (w.__app.state.exp.inc || []).length;
+    if (rb) rb.click(); await sleep(500);
+    const after = (w.__app.state.exp.inc || []).length;
+    log(after < before, 'T27e restoring an older snapshot brings the older data back', before + ' -> ' + after);
+  });
+
+  await T('T28 share a list and the month summary to WhatsApp', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' });
+    const opened = []; w.open = u => { opened.push(u); return { focus() { } }; };
+    w.location.hash = '#/money'; w.__app.render();
+    const sel = await waitFor(() => d.querySelector('select[data-fsel=mxtab]'), 5000);
+    sel.value = 'lists'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+    const ti = await waitFor(() => d.getElementById('mxl-title'), 5000);
+    ti.value = 'بقالة'; d.querySelector('[data-mx="lnew"]').click(); await sleep(450);
+    const lst = (w.__app.state.exp.lists || [])[0];
+    if (lst) { const ni = d.getElementById('mxn-' + lst.id); ni.value = 'لبن'; d.querySelector('[data-mx="liadd"][data-a="' + lst.id + '"]').click(); await sleep(450); }
+    const sh = d.querySelector('[data-mx="lshare"]');
+    log(!!sh, 'T28a the shopping list has a share button');
+    if (sh) sh.click(); await sleep(250);
+    const u = opened[0] || '', txt = u.indexOf('?text=') > -1 ? decodeURIComponent(u.split('?text=')[1]) : '';
+    log(u.indexOf('https://wa.me/?text=') === 0 && txt.indexOf('بقالة') > -1 && txt.indexOf('لبن') > -1, 'T28b sharing a list opens WhatsApp with the list as text', txt.slice(0, 90));
+    const sel2 = d.querySelector('select[data-fsel=mxtab]'); sel2.value = 'sum'; sel2.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(450);
+    const ms = await waitFor(() => d.querySelector('[data-mx="mshare"]'), 5000);
+    log(!!ms, 'T28c the month summary has a share button');
+    if (ms) ms.click(); await sleep(250);
+    const u2 = opened[1] || '', t2 = u2.indexOf('?text=') > -1 ? decodeURIComponent(u2.split('?text=')[1]) : '';
+    log(u2.indexOf('https://wa.me/?text=') === 0 && t2.indexOf('ملخص') > -1, 'T28d sharing the summary opens WhatsApp with the summary text', t2.slice(0, 90));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

@@ -71,8 +71,33 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const summaryCache = new Map();
   function save() {
     dataRevision++; summaryCache.clear();
-    try { try { localStorage.setItem(KEY, JSON.stringify(state)); } finally { try { syncDirty(); } catch (e2) { } } }
+    const json = JSON.stringify(state);
+    try { try { localStorage.setItem(KEY, json); try { snapTake(json); } catch (e3) { } } finally { try { syncDirty(); } catch (e2) { } } }
     catch (e) { if (!memoryOnly) { memoryOnly = true; toast('تعذّر الحفظ (المساحة ممتلئة أو التخزين مقفول)، اعمل نسخة احتياطية'); } }
+  }
+  // Rolling automatic snapshots kept on this device. They live under their own key, outside the data key and outside the sync protocol, so a bad import, a wrong wipe or a bug stays recoverable while offline or signed out.
+  const SNAPKEY = KEY + '_snaps', SNAP_GAP = 15 * 60000, SNAP_MAX = 6, SNAP_BYTES = 1600000;
+  function snapList() { try { const v = JSON.parse(localStorage.getItem(SNAPKEY) || '[]'); return Array.isArray(v) ? v.filter(x => x && x.t && typeof x.j === 'string') : []; } catch (e) { return []; } }
+  function snapTake(json) {
+    try {
+      const l = snapList(), now = Date.now();
+      if (l.length && now - l[0].t < SNAP_GAP) return;
+      if (l.length && l[0].j === json) return;
+      l.unshift({ t: now, j: json });
+      let s = JSON.stringify(l);
+      while (l.length > 1 && (l.length > SNAP_MAX || s.length > SNAP_BYTES)) { l.pop(); s = JSON.stringify(l); }
+      localStorage.setItem(SNAPKEY, s);
+    } catch (e) { }
+  }
+  function snapWhen(t) { const d = new Date(t), lg = isEn() ? 'en-US' : 'ar-EG-u-nu-latn'; return d.toLocaleDateString(lg, { day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString(lg, { hour: '2-digit', minute: '2-digit' }); }
+  function snapRestore(i) {
+    const s = snapList()[i]; if (!s) return;
+    let v = null; try { v = C.validate(JSON.parse(s.j)); } catch (e) { }
+    if (!v) { toast(X('النسخة دي مش صالحة', 'That snapshot is not valid')); return; }
+    const before = state;
+    try { localStorage.setItem(KEY + '_prev', JSON.stringify(state)); } catch (e) { }
+    state = v; save(); render();
+    toastUndo(X('اترجعت النسخة', 'Snapshot restored'), () => { state = before; save(); render(); });
   }
   function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); t.setAttribute('aria-atomic', 'true'); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 
@@ -838,6 +863,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         emailLabel: X('الإيميل', 'Email'), pwLabel: X('الباسورد', 'Password'), signIn: X('تسجيل الدخول', 'Sign in')
       },
       backupTitle: '💾 النسخة الاحتياطية',
+      snapsTitle: '🕘 ' + X('نسخ تلقائية على الجهاز', 'Automatic snapshots on this device'),
+      snapsHint: X('بتتعمل لوحدها وانت بتستخدم التطبيق، وترجعها بضغطة لو حصلت مشكلة.', 'Taken automatically as you use the app, and restorable in one tap if something goes wrong.'),
+      snapsEmpty: X('لسه مفيش نسخ تلقائية. أول ما تعدّل حاجة هتتعمل لوحدها.', 'No automatic snapshots yet. The first change you make will create one.'),
+      snaps: snapList().map((x, i) => ({ i, when: snapWhen(x.t), restore: X('استرجاع', 'Restore') })),
       backupPre: sbSess ? X('البيانات محفوظة على جهازك وعلى حسابك السحابي. ', 'Your data is saved on this device and in your cloud account. ') : 'البيانات محفوظة على جهازك فقط. ',
       backupTail: 'اعمل نسخة احتياطية من وقت للتاني.',
       exportBtn: 'تصدير ملف', jsonBtn: 'عرض النص للنسخ', importBtn: 'استيراد ملف',
@@ -998,13 +1027,30 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       alerts: mxAlertItems(k),
       cmp: { title: X('مقارنة بالشهر السابق', 'Compared with last month'), spentLabel: X('المصروفات', 'Spending'), spent: fm(a.spent), spentSmall: X('السابق', 'Previous') + ': ' + fm(b.spent) + ' · ' + fmtDelta(sd), incLabel: X('الدخل', 'Income'), inc: fm(a.sal + a.oth), incSmall: X('السابق', 'Previous') + ': ' + fm(b.sal + b.oth) + ' · ' + fmtDelta(id2) },
       sg: { title: X('أهداف الادخار', 'Savings goals'), addLabel: X('هدف', 'Goal'), delAria: X('حذف الهدف', 'Delete goal'), noneText: X('أضف هدفًا وابدأ متابعة المبلغ الذي تدّخره.', 'Add a goal to track your savings.'), goals: goals.map(g => ({ id: g.id, name: g.name, saved: fm(g.saved || 0), target: fm(g.target || 0), pct: g.target > 0 ? Math.min(100, Math.round((g.saved || 0) / g.target * 100)) : 0 })) },
-      csvLabel: X('تصدير CSV', 'Export CSV'), salaryAdd: X('مرتب', 'Salary'), otherAdd: X('دخل تاني', 'Other income'), purchaseAdd: X('مشتريات', 'Purchase'),
+      csvLabel: X('تصدير CSV', 'Export CSV'), shareLabel: '📤 ' + X('واتساب', 'WhatsApp'), salaryAdd: X('مرتب', 'Salary'), otherAdd: X('دخل تاني', 'Other income'), purchaseAdd: X('مشتريات', 'Purchase'),
       incTitle: X('الدخل', 'Income'), incRows, incNone: X('لسه مسجلتش مرتب الشهر ده. اضغط "＋ مرتب".', 'No salary recorded this month. Tap "＋ Salary".'), editAria: X('تعديل', 'Edit'), delAria: X('حذف', 'Delete'),
       catTitle: X('حسب التصنيف', 'By category'), budgetsLabel: X('ميزانيات', 'Budgets'), cats, catNone: X('مفيش مشتريات في الشهر ده.', 'No purchases this month.'),
       recentTitle: X('آخر المشتريات', 'Latest purchases'), recent, labels: { fixed: X('ثابت', 'Fixed'), itemsSummary: X('الأصناف', 'Items'), edit: X('تعديل', 'Edit'), del: X('حذف', 'Delete') },
       empty, emptyText: X('ابدأ بتسجيل المرتب، أو جرّب بيانات تجريبية تشوف الشكل.', 'Start by recording your salary, or load demo data to see how it looks.'), demoBtn: X('بيانات مصاريف تجريبية', 'Load demo expenses'),
       wipe: !!(e.tx.length || e.inc.length), wipeLabel: X('مسح بيانات المصاريف فقط', 'Erase expenses data only')
     };
+  }
+  // Share out to WhatsApp as ready-to-send text: no account needed on the other side, nothing leaves the device except what he chooses to send.
+  function waShare(text) {
+    if (!text) return;
+    const u = 'https://wa.me/?text=' + encodeURIComponent(text);
+    try { const w = window.open(u, '_blank', 'noopener'); if (!w) location.href = u; } catch (e) { location.href = u; }
+  }
+  function listShareText(l) {
+    const lines = ['🛒 ' + (l.title || X('قائمة', 'List'))];
+    (l.items || []).forEach(it => { const q = mn(it.q) || 1, pr = mn(it.p); lines.push('- ' + it.n + (q > 1 ? ' × ' + q : '') + (pr ? ' · ' + fm(pr * q) + ' ' + cur() : '')); });
+    const tot = itemsSum(l.items);
+    if (tot) lines.push('', X('التقدير', 'Estimate') + ': ' + fm(tot) + ' ' + cur());
+    return lines.join('\n');
+  }
+  function monthShareText() {
+    const s = mxSumData(); if (!s) return '';
+    return ['📊 ' + X('ملخص', 'Summary') + ' ' + mlabel(curM()), s.salaryLabel + ': ' + s.sal + ' ' + s.cur, s.otherLabel + ': ' + s.oth + ' ' + s.cur, s.purchasesLabel + ': ' + s.spent + ' ' + s.cur, s.loansLabel + ': ' + s.lin + ' / ' + s.lout + ' ' + s.cur, '', X('الباقي', 'Remaining') + ': ' + s.bal + ' ' + s.cur].join('\n');
   }
   function moneyData() {
     // autoLog()/genRecurring() run once in renderInner(); a render path must not write to storage
@@ -1109,7 +1155,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       newPh: X('صنف جديد', 'New item'), qtyPh: X('كمية', 'qty'), pricePh: X('سعر', 'price'),
       estPre: X('التقدير', 'Estimate') + ': ', est: fm(all),
       ckPre: ' · ' + X('المعلّم', 'Checked') + ': ', ck: fm(ck), cur: cur(),
-      buy: nck ? '✅ ' + X('سجّل المعلّم كمشتريات', 'Record checked as purchase') + ' (' + nck + ')' : null
+      buy: nck ? '✅ ' + X('سجّل المعلّم كمشتريات', 'Record checked as purchase') + ' (' + nck + ')' : null,
+      share: '📤 ' + X('واتساب', 'WhatsApp'), shareAria: X('ابعت القائمة على واتساب', 'Send the list on WhatsApp')
     };
   }
   function mxListsData() {
@@ -1556,6 +1603,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     switch (a) {
       case 'tab': mx.tab = v; render(); break;
       case 'csv': exportExpensesCSV(); break;
+      case 'mshare': waShare(monthShareText()); break;
+      case 'lshare': { const l = (e.lists || []).find(x => x.id === v); if (l) waShare(listShareText(l)); break; }
       case 'sgadd': { const name = window.prompt(X('اسم هدف الادخار', 'Savings goal name')); if (!name || !name.trim()) break; const target = mn(window.prompt(X('المبلغ المستهدف بالجنيه', 'Target amount in EGP'), '1000')); if (!(target > 0)) { toast('اكتب مبلغًا صحيحًا'); break; } e.savingsGoals = Array.isArray(e.savingsGoals) ? e.savingsGoals : []; e.savingsGoals.push({ id: uid(), name: name.trim().slice(0,80), target, saved: 0, created: today() }); save(); render(); break; }
       case 'sgaddfund': { const g = (e.savingsGoals || []).find(x => x.id === v); if (!g) break; const amt = mn(window.prompt(X('المبلغ المضاف للادخار', 'Amount added to savings'), '')); if (!(amt > 0)) break; g.saved = r2(mn(g.saved) + amt); save(); render(); break; }
       case 'sgdel': if (cf(X('تحذف هدف الادخار؟', 'Delete savings goal?'))) { addTombstone('savingsGoals', v); e.savingsGoals = (e.savingsGoals || []).filter(x => x.id !== v); save(); render(); } break;
@@ -2287,6 +2336,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'dlraw': { try { const raw = localStorage.getItem(KEY + '_corrupt') || localStorage.getItem(KEY + '_dropped'); if (raw) dlText('mutabeti-recovered-' + C.ymd(now()) + '.json', raw, 'application/json'); else toast('مفيش نسخة محفوظة'); } catch (e) { toast('تعذّر قراءة النسخة'); } break; }
       case 'dismissraw': loadInfo.corrupt = false; loadInfo.dropped = 0; render(); break;
       case 'restoreprev': { try { const raw = localStorage.getItem(KEY + '_prev'); if (raw) doImport(raw); } catch (e) { } break; }
+      case 'snaprest': { snapRestore(+(b.dataset.i || 0)); break; }
       case 'importConfirm': confirmImport(); break;
       case 'importCancel': pendingImport = null; closeSheet(); break;
       case 'reloadapp': location.reload(); break;
