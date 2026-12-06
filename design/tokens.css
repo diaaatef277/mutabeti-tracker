@@ -1,0 +1,206 @@
+/* ==========================================================================
+   Sabeeli design tokens — Phase 1 (branch only; nothing in the app loads this yet)
+   --------------------------------------------------------------------------
+   One file, one place. The whole palette is swapped by a single attribute on
+   <html>:
+
+       <html data-ds="blue-dark">   the proposed direction: dark surfaces,
+                                    subtle blue accent
+       <html data-ds="light">       today's light palette, mapped onto the
+                                    same tokens (kept so the layer can express
+                                    both; it is not rendered in the Phase 1
+                                    review)
+
+   Without a data-ds attribute nothing here applies and the app keeps using
+   styles.css exactly as it does today. The [data-ds] blocks also re-map the
+   legacy variable names the app already uses (--bg, --tx, --ac, --bd, ...),
+   which is what makes the palette swappable later without touching a single
+   component: add the attribute, the app re-skins.
+
+   Naming: --ds-* are the design system's own names. Nothing here is loaded by
+   index.html, so there is no risk to stored data or to the current screens.
+   ========================================================================== */
+
+:root {
+  /* ---------- palette primitives: blue-dark ---------- */
+  --ds-bg:            #0b0f14;
+  --ds-surface-1:     #111823;
+  --ds-surface-2:     #18202b;
+  --ds-surface-3:     #202a37;
+  --ds-line:          #26313f;
+  --ds-line-strong:   #35424f;
+
+  --ds-text-1:        #e9eef5;   /* primary text        */
+  --ds-text-2:        #9dabb9;   /* secondary text      */
+  --ds-text-3:        #6d7b8a;   /* tertiary / disabled */
+
+  --ds-accent:        #6b9ef8;   /* subtle blue         */
+  --ds-accent-press:  #5486e0;
+  --ds-accent-soft:   rgba(107, 158, 248, .14);
+  --ds-accent-line:   rgba(107, 158, 248, .36);
+  --ds-on-accent:     #07111f;   /* text on an accent fill */
+
+  --ds-ok:            #3ecf8e;
+  --ds-ok-soft:       rgba(62, 207, 142, .14);
+  --ds-warn:          #e9b268;
+  --ds-warn-soft:     rgba(233, 178, 104, .14);
+  --ds-bad:           #f2737d;
+  --ds-bad-soft:      rgba(242, 115, 125, .14);
+
+  /* ---------- typography ----------
+     System stack only: Arabic needs the device's own font, and the app must
+     keep working offline with no web font request. */
+  --ds-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans Arabic", Tahoma, sans-serif;
+  --ds-fs-xs:   12px;
+  --ds-fs-sm:   13px;
+  --ds-fs-body: 15px;
+  --ds-fs-md:   16px;
+  --ds-fs-lg:   18px;
+  --ds-fs-xl:   22px;
+  --ds-fs-2xl:  26px;
+  --ds-fs-h1:   28px;
+  --ds-fw-regular:  400;
+  --ds-fw-medium:   550;
+  --ds-fw-semibold: 650;
+  --ds-fw-bold:     750;
+  --ds-lh-tight: 1.25;
+  --ds-lh-body:  1.6;
+  /* Arabic is a joined script: negative letter-spacing pulls letters into each
+     other. The system keeps tracking at 0 everywhere (see AUDIT.md #6). */
+  --ds-ls: 0;
+
+  /* ---------- spacing scale (4px base) ---------- */
+  --ds-s-1: 4px;
+  --ds-s-2: 8px;
+  --ds-s-3: 12px;
+  --ds-s-4: 16px;
+  --ds-s-5: 20px;
+  --ds-s-6: 24px;
+  --ds-s-7: 32px;
+  --ds-s-8: 40px;
+
+  /* ---------- radius ---------- */
+  --ds-r-xs:   8px;
+  --ds-r-sm:  10px;
+  --ds-r-md:  12px;
+  --ds-r-lg:  16px;
+  --ds-r-xl:  20px;
+  --ds-r-full: 999px;
+
+  /* ---------- borders & elevation ---------- */
+  --ds-bw: 1px;
+  --ds-shadow-1: 0 1px 2px rgba(0, 0, 0, .28);
+  --ds-shadow-2: 0 4px 16px rgba(0, 0, 0, .32);
+  --ds-shadow-3: 0 16px 48px rgba(0, 0, 0, .48);
+
+  /* ---------- controls ---------- */
+  --ds-h-btn:    38px;
+  --ds-h-btn-sm: 30px;
+  --ds-h-input:  42px;
+  --ds-h-touch:  44px;   /* minimum tappable height */
+  --ds-ico-sm: 16px;
+  --ds-ico-md: 20px;
+  --ds-ico-lg: 24px;
+
+  /* ---------- layout ---------- */
+  --ds-page-w: 1120px;
+  --ds-side-w: 248px;
+  --ds-tabbar-h: 60px;
+
+  /* ---------- motion ---------- */
+  --ds-t-fast: 120ms;
+  --ds-t-base: 180ms;
+  --ds-ease: cubic-bezier(.2, .7, .3, 1);
+
+  /* ---------- layers ---------- */
+  --ds-z-tabbar: 25;
+  --ds-z-scrim: 28;
+  --ds-z-side: 30;
+  --ds-z-fab: 24;
+  --ds-z-sheet: 50;
+  --ds-z-toast: 60;
+}
+
+/* ==========================================================================
+   Palette → semantic aliases. Components read these, never a raw hex.
+   ========================================================================== */
+[data-ds] {
+  --ds-bg-page:      var(--ds-bg);
+  --ds-bg-raised:    var(--ds-surface-1);
+  --ds-bg-sunken:    var(--ds-surface-2);
+  --ds-bg-hover:     var(--ds-surface-3);
+  --ds-border:       var(--ds-line);
+  --ds-border-strong: var(--ds-line-strong);
+  --ds-fg:           var(--ds-text-1);
+  --ds-fg-muted:     var(--ds-text-2);
+  --ds-fg-faint:     var(--ds-text-3);
+}
+
+/* ==========================================================================
+   The proposed direction. Also re-maps the legacy names the app already uses,
+   so <html data-ds="blue-dark"> re-skins the current app from this one block.
+   ========================================================================== */
+[data-ds="blue-dark"] {
+  --ds-bg:          #0b0f14;
+  --ds-surface-1:   #111823;
+  --ds-surface-2:   #18202b;
+  --ds-surface-3:   #202a37;
+  --ds-line:        #26313f;
+  --ds-line-strong: #35424f;
+  --ds-text-1:      #e9eef5;
+  --ds-text-2:      #9dabb9;
+  --ds-text-3:      #6d7b8a;
+  --ds-accent:      #6b9ef8;
+  --ds-accent-press:#5486e0;
+  --ds-accent-soft: rgba(107, 158, 248, .14);
+  --ds-accent-line: rgba(107, 158, 248, .36);
+  --ds-on-accent:   #07111f;
+
+  /* legacy bridge */
+  --bg:   var(--ds-bg-page);
+  --bg2:  var(--ds-bg-raised);
+  --bg3:  var(--ds-bg-hover);
+  --tx:   var(--ds-fg);
+  --tx2:  var(--ds-fg-muted);
+  --bd:   var(--ds-border);
+  --ac:   var(--ds-accent);
+  --acbg: var(--ds-accent-soft);
+  --ok:   var(--ds-ok);
+  --warn: var(--ds-warn);
+  --bad:  var(--ds-bad);
+  --sh:   var(--ds-shadow-2);
+  --r:    var(--ds-r-lg);
+}
+
+/* ==========================================================================
+   Today's palette, expressed with the same tokens. Not rendered in Phase 1;
+   it exists to prove the swap is one attribute and nothing else.
+   ========================================================================== */
+[data-ds="light"] {
+  --ds-bg:          #fbfcfa;
+  --ds-surface-1:   #ffffff;
+  --ds-surface-2:   #f2f6f3;
+  --ds-surface-3:   #e9f0ec;
+  --ds-line:        #e1eae4;
+  --ds-line-strong: #cdd9d2;
+  --ds-text-1:      #1f302b;
+  --ds-text-2:      #687b73;
+  --ds-text-3:      #8a9a93;
+  --ds-accent:      #287b6c;
+  --ds-accent-press:#1f6455;
+  --ds-accent-soft: #e3f2ed;
+  --ds-accent-line: #b7dccf;
+  --ds-on-accent:   #ffffff;
+  --ds-ok:          #23845b;
+  --ds-warn:        #bd762c;
+  --ds-bad:         #cf5555;
+  --ds-shadow-1: 0 1px 2px rgba(28, 61, 49, .06);
+  --ds-shadow-2: 0 2px 8px rgba(28, 61, 49, .05), 0 12px 30px rgba(28, 61, 49, .055);
+  --ds-shadow-3: 0 20px 60px rgba(28, 61, 49, .16);
+}
+
+/* Only the dark direction ships in the app's own theme switch, so the light
+   mapping is never picked up by prefers-color-scheme on its own. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --ds-t-fast: 0ms; --ds-t-base: 0ms; }
+}

@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-ds="blue-dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>سبيلي — دليل التصميم</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="ds.css">
+<style>
+  /* page furniture for the guide only — not part of the system */
+  .sg { max-width: 980px; margin: 0 auto; padding: var(--ds-s-7) var(--ds-s-6) var(--ds-s-8); }
+  .sg-head { border-bottom: 1px solid var(--ds-border); padding-bottom: var(--ds-s-5); margin-bottom: var(--ds-s-6); }
+  .sg-head h1 { font-size: var(--ds-fs-h1); font-weight: var(--ds-fw-bold); }
+  .sg-head p { color: var(--ds-fg-muted); font-size: var(--ds-fs-sm); margin-top: var(--ds-s-2); max-width: 62ch; }
+  .sg-sec { margin-top: var(--ds-s-7); }
+  .sg-sec > h2 {
+    font-size: var(--ds-fs-lg); font-weight: var(--ds-fw-bold);
+    display: flex; align-items: baseline; gap: var(--ds-s-2);
+    margin-bottom: var(--ds-s-1);
+  }
+  .sg-sec > h2 span { color: var(--ds-fg-faint); font-size: var(--ds-fs-xs); font-weight: var(--ds-fw-regular); }
+  .sg-sec > .sg-note { color: var(--ds-fg-muted); font-size: var(--ds-fs-sm); margin-bottom: var(--ds-s-4); }
+  .sg-grid { display: grid; gap: var(--ds-s-3); }
+  .sg-swatches { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
+  .sg-sw { border: 1px solid var(--ds-border); border-radius: var(--ds-r-md); overflow: hidden; background: var(--ds-bg-raised); }
+  .sg-sw i { display: block; height: 56px; }
+  .sg-sw div { padding: var(--ds-s-2) var(--ds-s-3); }
+  .sg-sw b { display: block; font-size: var(--ds-fs-xs); font-weight: var(--ds-fw-semibold); }
+  .sg-sw code { font-size: 11px; color: var(--ds-fg-faint); font-family: ui-monospace, monospace; direction: ltr; display: block; }
+  .sg-type { display: flex; flex-direction: column; gap: var(--ds-s-3); }
+  .sg-type-row { display: flex; align-items: baseline; gap: var(--ds-s-4); border-bottom: 1px solid var(--ds-border); padding-bottom: var(--ds-s-3); }
+  .sg-type-row code { flex: none; width: 150px; font-family: ui-monospace, monospace; font-size: 11px; color: var(--ds-fg-faint); direction: ltr; }
+  .sg-space { display: flex; align-items: flex-end; gap: var(--ds-s-3); flex-wrap: wrap; }
+  .sg-space div { text-align: center; font-size: 11px; color: var(--ds-fg-faint); font-family: ui-monospace, monospace; direction: ltr; }
+  .sg-space i { display: block; background: var(--ds-accent-soft); border: 1px solid var(--ds-accent-line); border-radius: 3px; margin-bottom: 6px; }
+  .sg-radii { display: flex; gap: var(--ds-s-3); flex-wrap: wrap; }
+  .sg-radii div { width: 96px; height: 72px; background: var(--ds-bg-raised); border: 1px solid var(--ds-border-strong); display: grid; place-items: center; font-size: 11px; color: var(--ds-fg-muted); font-family: ui-monospace, monospace; direction: ltr; }
+  .sg-shadows { display: flex; gap: var(--ds-s-4); flex-wrap: wrap; }
+  .sg-shadows div { width: 132px; height: 80px; background: var(--ds-bg-raised); border: 1px solid var(--ds-border); border-radius: var(--ds-r-md); display: grid; place-items: center; font-size: 11px; color: var(--ds-fg-muted); font-family: ui-monospace, monospace; direction: ltr; }
+  .sg-phones { display: flex; gap: var(--ds-s-6); align-items: flex-start; flex-wrap: wrap; }
+  .sg-phone { width: 300px; border: 1px solid var(--ds-border-strong); border-radius: var(--ds-r-xl); overflow: hidden; background: var(--ds-bg-page); position: relative; }
+  .sg-phone .ds-appbar { position: static; }
+  .sg-phone .ds-tabbar { position: static; }
+  .sg-phone .ds-page { padding: var(--ds-s-4) var(--ds-s-3); }
+  .sg-phone .ds-pagehead h1 { font-size: var(--ds-fs-xl); }
+  .sg-phone .ds-pagehead { flex-direction: column; }
+  .sg-phone .ds-fab { position: absolute; inset-inline-end: var(--ds-s-3); bottom: 84px; }
+  .sg-legend { display: flex; gap: var(--ds-s-3); flex-wrap: wrap; font-size: 11px; color: var(--ds-fg-faint); margin-top: var(--ds-s-2); }
+  .sg-demo { background: var(--ds-bg-page); border: 1px dashed var(--ds-border); border-radius: var(--ds-r-md); padding: var(--ds-s-4); }
+</style>
+</head>
+<body>
+<div class="sg">
+
+  <header class="sg-head">
+    <h1>دليل التصميم — سبيلي</h1>
+    <p>نسخة واحدة من اللغة البصرية: نفس الألوان، نفس المقاسات، نفس المسافات، ونفس المكوّنات في كل شاشة.
+    الاتجاه: الوضع الغامق مع أزرق هادي. كل القيم تحت بتيجي من ملف واحد (<code>design/tokens.css</code>) وبتتبدّل بمفتاح واحد على الصفحة.</p>
+  </header>
+
+  <!-- 1. palette -->
+  <section class="sg-sec">
+    <h2>الألوان <span>palette</span></h2>
+    <p class="sg-note">خلفية غامقة، أسطح قريبة منها بفرق بسيط، وأزرق هادي للأكشن فقط. الأحمر والأصفر والأخضر للحالات بس، مش للزينة.</p>
+    <div class="sg-grid sg-swatches">
+      <div class="sg-sw"><i style="background:#0b0f14"></i><div><b>خلفية الصفحة</b><code>#0b0f14</code></div></div>
+      <div class="sg-sw"><i style="background:#111823"></i><div><b>سطح 1 — كروت</b><code>#111823</code></div></div>
+      <div class="sg-sw"><i style="background:#18202b"></i><div><b>سطح 2 — غاطس</b><code>#18202b</code></div></div>
+      <div class="sg-sw"><i style="background:#202a37"></i><div><b>سطح 3 — hover</b><code>#202a37</code></div></div>
+      <div class="sg-sw"><i style="background:#26313f"></i><div><b>حدود</b><code>#26313f</code></div></div>
+      <div class="sg-sw"><i style="background:#35424f"></i><div><b>حدود قوية</b><code>#35424f</code></div></div>
+      <div class="sg-sw"><i style="background:#e9eef5"></i><div><b>نص 1 — أساسي</b><code>#e9eef5</code></div></div>
+      <div class="sg-sw"><i style="background:#9dabb9"></i><div><b>نص 2 — ثانوي</b><code>#9dabb9</code></div></div>
+      <div class="sg-sw"><i style="background:#6d7b8a"></i><div><b>نص 3 — خفيف</b><code>#6d7b8a</code></div></div>
+      <div class="sg-sw"><i style="background:#6b9ef8"></i><div><b>الأزرق الأساسي</b><code>#6b9ef8</code></div></div>
+      <div class="sg-sw"><i style="background:#5486e0"></i><div><b>الأزرق — مضغوط</b><code>#5486e0</code></div></div>
+      <div class="sg-sw"><i style="background:rgba(107,158,248,.14)"></i><div><b>أزرق شفّاف</b><code>rgba(107,158,248,.14)</code></div></div>
+      <div class="sg-sw"><i style="background:#3ecf8e"></i><div><b>تم / نجاح</b><code>#3ecf8e</code></div></div>
+      <div class="sg-sw"><i style="background:#e9b268"></i><div><b>تحذير</b><code>#e9b268</code></div></div>
+      <div class="sg-sw"><i style="background:#f2737d"></i><div><b>خطر / خطأ</b><code>#f2737d</code></div></div>
+    </div>
+  </section>
+
+  <!-- 2. type -->
+  <section class="sg-sec">
+    <h2>الخط <span>type scale</span></h2>
+    <p class="sg-note">ثمانية مقاسات وأربع درجات سماكة بس، وخط النظام نفسه (بدون تحميل خط من النت). مفيش تقريب حروف سالب: العربي حروفه متوصلة وده بيكسرها.</p>
+    <div class="sg-type">
+      <div class="sg-type-row"><code>28 / 750 h1</code><span style="font-size:28px;font-weight:750;line-height:1.25">المهام الأسبوعية</span></div>
+      <div class="sg-type-row"><code>26 / 750 stat</code><span style="font-size:26px;font-weight:750;line-height:1.25;font-variant-numeric:tabular-nums">11</span></div>
+      <div class="sg-type-row"><code>22 / 750 xl</code><span style="font-size:22px;font-weight:750">عنوان فرعي كبير</span></div>
+      <div class="sg-type-row"><code>18 / 650 lg</code><span style="font-size:18px;font-weight:650">عنوان كارت</span></div>
+      <div class="sg-type-row"><code>16 / 650 md</code><span style="font-size:16px;font-weight:650">عنوان قسم</span></div>
+      <div class="sg-type-row"><code>15 / 550 body</code><span style="font-size:15px;font-weight:550">نص عادي في القوايم والكروت</span></div>
+      <div class="sg-type-row"><code>13 / 400 sm</code><span style="font-size:13px;font-weight:400;color:var(--ds-fg-muted)">نص ثانوي تحت العنوان</span></div>
+      <div class="sg-type-row"><code>12 / 550 xs</code><span style="font-size:12px;font-weight:550;color:var(--ds-fg-faint)">شرائح وتواريخ وتلميحات</span></div>
+    </div>
+  </section>
+
+  <!-- 3. spacing -->
+  <section class="sg-sec">
+    <h2>المسافات <span>4px scale</span></h2>
+    <p class="sg-note">كل مسافة في التطبيق من السلم ده: 4، 8، 12، 16، 20، 24، 32، 40.</p>
+    <div class="sg-space">
+      <div><i style="width:4px;height:4px"></i>4</div>
+      <div><i style="width:8px;height:8px"></i>8</div>
+      <div><i style="width:12px;height:12px"></i>12</div>
+      <div><i style="width:16px;height:16px"></i>16</div>
+      <div><i style="width:20px;height:20px"></i>20</div>
+      <div><i style="width:24px;height:24px"></i>24</div>
+      <div><i style="width:32px;height:32px"></i>32</div>
+      <div><i style="width:40px;height:40px"></i>40</div>
+    </div>
+  </section>
+
+  <!-- 4. radius + elevation -->
+  <section class="sg-sec">
+    <h2>الحواف والظل <span>radius &amp; elevation</span></h2>
+    <p class="sg-note">ست حالات بس للحواف، وتلات ظلال. الظل بيستخدم للطبقات اللي فوق المحتوى (شيت، فاب)، مش لكل كارت.</p>
+    <div class="sg-radii">
+      <div style="border-radius:8px">8</div>
+      <div style="border-radius:10px">10</div>
+      <div style="border-radius:12px">12</div>
+      <div style="border-radius:16px">16</div>
+      <div style="border-radius:20px">20</div>
+      <div style="border-radius:999px">full</div>
+    </div>
+    <div class="sg-shadows sg-mt-4" style="margin-top:var(--ds-s-4)">
+      <div style="box-shadow:var(--ds-shadow-1)">shadow-1</div>
+      <div style="box-shadow:var(--ds-shadow-2)">shadow-2</div>
+      <div style="box-shadow:var(--ds-shadow-3)">shadow-3</div>
+    </div>
+  </section>
+
+  <!-- 5. buttons -->
+  <section class="sg-sec">
+    <h2>الأزرار <span>buttons</span></h2>
+    <p class="sg-note">زرار أساسي واحد في الشاشة، بنفس المكان. الباقي ثانوي أو خفيف. كل الأزرار ارتفاعها 38 (الصغير 30) ومساحة اللمس 44 على الأقل.</p>
+    <div class="sg-demo ds-row-flex">
+      <button class="ds-btn pri">＋ مهمة جديدة</button>
+      <button class="ds-btn">إلغاء</button>
+      <button class="ds-btn ghost">تجاهل</button>
+      <button class="ds-btn danger">حذف</button>
+      <button class="ds-btn sm">تصفية</button>
+      <button class="ds-iconbtn" aria-label="تعديل">✏️</button>
+      <button class="ds-iconbtn" aria-label="حذف">🗑</button>
+    </div>
+  </section>
+
+  <!-- 6. inputs -->
+  <section class="sg-sec">
+    <h2>الحقول <span>inputs</span></h2>
+    <p class="sg-note">كل الحقول بنفس الارتفاع (42) ونفس الحواف. البحث ليه شكل واحد بس في التطبيق كله.</p>
+    <div class="sg-demo">
+      <div class="ds-toolbar">
+        <label class="ds-search"><i>🔎</i><input type="search" placeholder="ابحث في المهام"></label>
+        <button class="ds-chipbtn" aria-pressed="true">الأولوية</button>
+      </div>
+      <div class="ds-filters">
+        <button class="ds-chipbtn" aria-pressed="true">كل التكرارات</button>
+        <button class="ds-chipbtn">يومي</button>
+        <button class="ds-chipbtn">أسبوعي</button>
+        <button class="ds-chipbtn">مرة واحدة</button>
+      </div>
+      <div class="ds-quickadd ds-mt-4" style="margin-top:var(--ds-s-4)">
+        <input class="ds-input" placeholder="＋ اكتب مهمة جديدة واضغط Enter">
+        <select class="ds-select" aria-label="التكرار"><option>يومي</option><option>أسبوعي</option></select>
+        <button class="ds-btn pri">إضافة</button>
+      </div>
+      <div class="ds-row-flex ds-mt-4" style="margin-top:var(--ds-s-4)">
+        <div class="ds-seg">
+          <button aria-pressed="true">▦</button><button>☰</button><button>≡</button><button>▤</button>
+        </div>
+        <div class="ds-seg">
+          <button aria-pressed="true">اليوم</button><button>الأسبوع</button><button>الشهر</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. chips -->
+  <section class="sg-sec">
+    <h2>الشرائح والشارات <span>chips &amp; badges</span></h2>
+    <p class="sg-note">شريحة واحدة بشكل واحد: الحالة بلون، والباقي رمادي. الرقم الصغير (شارة) للأعداد بس.</p>
+    <div class="sg-demo ds-row-flex">
+      <span class="ds-chip">📅 ٦ ديسمبر</span>
+      <span class="ds-chip ac">يومي</span>
+      <span class="ds-chip ok">✓ خلصت</span>
+      <span class="ds-chip warn">🔥 ٦ أيام</span>
+      <span class="ds-chip bad">متأخرة</span>
+      <span class="ds-badge">٣</span>
+    </div>
+  </section>
+
+  <!-- 8. stats -->
+  <section class="sg-sec">
+    <h2>الأرقام <span>stats</span></h2>
+    <p class="sg-note">شكل واحد للأرقام في كل الشاشات (الرئيسية، الأسبوع، المصاريف، المهام). الرقم الكبير 26 واللي تحته وصف صغير.</p>
+    <div class="ds-stats">
+      <div class="ds-stat"><div class="ds-stat-label">مهام النهارده</div><div class="ds-stat-value">٣ من ٥</div><div class="ds-stat-delta">٦٠٪ خلصت</div></div>
+      <div class="ds-stat"><div class="ds-stat-label">متأخرة</div><div class="ds-stat-value">٢</div><div class="ds-stat-delta down">محتاجة انتباه</div></div>
+      <div class="ds-stat"><div class="ds-stat-label">خلصت الأسبوع</div><div class="ds-stat-value">١١</div><div class="ds-stat-delta up">▲ ٣ عن الأسبوع اللي فات</div></div>
+      <div class="ds-stat"><div class="ds-stat-label">أطول سلسلة</div><div class="ds-stat-value">🔥 ٦</div><div class="ds-stat-delta">أيام ورا بعض</div></div>
+    </div>
+  </section>
+
+  <!-- 9. rows -->
+  <section class="sg-sec">
+    <h2>الصفوف <span>list rows</span></h2>
+    <p class="sg-note">الصف هو أهم مكوّن في التطبيق: نفس الترتيب في كل شاشة — مربع الإنجاز، الأولوية، العنوان، سطر المعلومات، التقدّم، والأكشنز.</p>
+    <div class="ds-card" style="padding:var(--ds-s-2) var(--ds-s-4)">
+      <div class="ds-list">
+        <div class="ds-row">
+          <button class="ds-check" aria-pressed="false" aria-label="تم"></button>
+          <div class="ds-row-main">
+            <div class="ds-row-title"><i class="ds-dot high"></i>مذاكرة AZ-104 ساعة</div>
+            <div class="ds-row-meta">يومي · شهادات <span class="ds-chip ac">٢ من ٤</span></div>
+          </div>
+          <span class="ds-row-actions"><button class="ds-iconbtn sm" aria-label="تعديل">✏️</button><button class="ds-iconbtn sm" aria-label="حذف">🗑</button></span>
+        </div>
+        <div class="ds-row">
+          <button class="ds-check" aria-pressed="true" aria-label="تم">✓</button>
+          <div class="ds-row-main">
+            <div class="ds-row-title" style="text-decoration:line-through;color:var(--ds-fg-muted)"><i class="ds-dot low"></i>مراجعة نوتة الأسبوع</div>
+            <div class="ds-row-meta">أسبوعي <span class="ds-chip ok">٣ من ٣</span></div>
+          </div>
+          <span class="ds-row-actions"><button class="ds-iconbtn sm" aria-label="تعديل">✏️</button><button class="ds-iconbtn sm" aria-label="حذف">🗑</button></span>
+        </div>
+        <div class="ds-row">
+          <button class="ds-check" aria-pressed="false" aria-label="تم"></button>
+          <div class="ds-row-main">
+            <div class="ds-row-title"><i class="ds-dot med"></i>تجديد البطاقة</div>
+            <div class="ds-row-meta">مرة واحدة · ٩ ديسمبر <span class="ds-chip warn">🔥 4</span></div>
+          </div>
+          <span class="ds-row-actions"><button class="ds-iconbtn sm" aria-label="تعديل">✏️</button><button class="ds-iconbtn sm" aria-label="حذف">🗑</button></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. cards + empty + toast -->
+  <section class="sg-sec">
+    <h2>الكروت والحالات <span>cards &amp; states</span></h2>
+    <p class="sg-note">كارت واحد بحشو واحد. والحالة الفاضية شكل واحد في كل شاشة: أيقونة، سطر، وزرار واحد.</p>
+    <div class="ds-grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+      <div class="ds-card">
+        <div class="ds-card-head"><h3>مصاريف ديسمبر</h3><span class="ds-chip ac">شهر</span></div>
+        <div class="ds-stat-value" style="font-size:var(--ds-fs-xl)">٢٫٤٨٠ <span style="font-size:13px;font-weight:400;color:var(--ds-fg-muted)">ج.م</span></div>
+        <div class="ds-bar ds-mt-3" style="margin-top:var(--ds-s-3)"><i style="width:62%"></i></div>
+        <div class="ds-row-meta">٦٢٪ من ميزانية الشهر</div>
+      </div>
+      <div class="ds-card">
+        <div class="ds-empty"><i>📝</i><b>مفيش مهام هنا</b><span>اكتب مهمة في المربع اللي فوق واضغط «إضافة»</span><button class="ds-btn sm">＋ مهمة</button></div>
+      </div>
+    </div>
+    <div class="ds-demo ds-mt-4" style="margin-top:var(--ds-s-4);display:flex;justify-content:center">
+      <span class="ds-toast" style="position:static;transform:none">اتحفظت المهمة</span>
+    </div>
+  </section>
+
+  <!-- 11. navigation -->
+  <section class="sg-sec">
+    <h2>التنقّل <span>shell &amp; navigation</span></h2>
+    <p class="sg-note">شريط علوي واحد في الموبايل، وشريط سفلي واحد بخمس شاشات + «المزيد». الشريط الجانبي في الشاشات الكبيرة بنفس العناصر ونفس الترتيب.</p>
+    <div class="sg-phones">
+      <div class="sg-phone">
+        <div class="ds-appbar">
+          <button class="ds-iconbtn sm" aria-label="القائمة">☰</button>
+          <span class="ds-appbar-title">المهام</span>
+          <button class="ds-iconbtn sm" aria-label="بحث">⌘</button>
+          <button class="ds-iconbtn sm" aria-label="إضافة">＋</button>
+        </div>
+        <div class="ds-page">
+          <div class="ds-pagehead">
+            <div class="ds-pagehead-text"><h1>المهام</h1><div class="ds-sub">٩ مهام · ٣ خلصت النهارده</div></div>
+          </div>
+          <div class="ds-stats" style="grid-template-columns:1fr 1fr">
+            <div class="ds-stat"><div class="ds-stat-label">النهارده</div><div class="ds-stat-value">٣ من ٥</div></div>
+            <div class="ds-stat"><div class="ds-stat-label">متأخرة</div><div class="ds-stat-value">٢</div></div>
+          </div>
+          <div class="ds-section">
+            <div class="ds-card" style="padding:var(--ds-s-2) var(--ds-s-3)">
+              <div class="ds-list">
+                <div class="ds-row"><button class="ds-check" aria-pressed="false"></button><div class="ds-row-main"><div class="ds-row-title"><i class="ds-dot high"></i>مذاكرة AZ-104</div><div class="ds-row-meta">يومي</div></div></div>
+                <div class="ds-row"><button class="ds-check" aria-pressed="true">✓</button><div class="ds-row-main"><div class="ds-row-title" style="text-decoration:line-through;color:var(--ds-fg-muted)"><i class="ds-dot low"></i>مراجعة الأسبوع</div><div class="ds-row-meta">أسبوعي</div></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button class="ds-fab" aria-label="إضافة">＋</button>
+        <nav class="ds-tabbar">
+          <a href="#" aria-current="page"><i>✅</i>المهام</a>
+          <a href="#"><i>🔁</i>العادات</a>
+          <a href="#"><i>📚</i>الكتب</a>
+          <a href="#"><i>💰</i>المصاريف</a>
+          <a href="#"><i>☰</i>المزيد</a>
+        </nav>
+      </div>
+      <div>
+        <div class="ds-card" style="width:320px">
+          <div class="ds-card-head"><h3>الشريط الجانبي</h3></div>
+          <nav class="ds-nav">
+            <a href="#/" aria-current="page">🏠 الرئيسية</a>
+            <a href="#">✅ المهام</a>
+            <a href="#">🔁 العادات</a>
+            <a href="#">📚 الكتب</a>
+            <div class="ds-nav-sep"></div>
+            <a href="#">💰 المصاريف</a>
+            <a href="#">📅 التقويم</a>
+            <a href="#">🕒 جدول اليوم</a>
+          </nav>
+          <div class="sg-legend">المجموعة الأولى: الشاشات اليومية · الثانية: المالية والوقت</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 12. sheet -->
+  <section class="sg-sec">
+    <h2>الشيت <span>bottom sheet</span></h2>
+    <p class="sg-note">كل الإضافة والتعديل بتحصل في شيت واحد من تحت، بنفس المقبض ونفس العناوين ونفس الأزرار في الآخر.</p>
+    <div class="sg-demo" style="padding:0;overflow:hidden">
+      <div class="ds-sheet-scrim" style="position:static;padding-top:var(--ds-s-6)">
+        <div class="ds-sheet">
+          <h3>مهمة جديدة</h3>
+          <div class="ds-field"><label>العنوان</label><input class="ds-input" value="مذاكرة AZ-104 ساعة"></div>
+          <div class="ds-field ds-mt-3" style="margin-top:var(--ds-s-3)"><label>التكرار</label><select class="ds-select"><option>يومي</option><option>أسبوعي</option><option>مرة واحدة</option></select></div>
+          <div class="ds-row-flex ds-mt-4" style="margin-top:var(--ds-s-4)">
+            <button class="ds-btn pri" style="flex:1">حفظ</button>
+            <button class="ds-btn" style="flex:1">إلغاء</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="sg-sec" style="border-top:1px solid var(--ds-border);padding-top:var(--ds-s-4);color:var(--ds-fg-faint);font-size:12px">
+    المرحلة الأولى — دليل تصميم ومقارنة، مش تغيير في التطبيق. التطبيق الحالي شغّال زي ما هو، والبيانات والمزامنة متغيّرتش.
+  </footer>
+
+</div>
+</body>
+</html>
