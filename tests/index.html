@@ -656,21 +656,23 @@
         { id: 'l3', dir: 'given', who: 'محمود', amt: 700, d: mon + '-03', pays: [{ id: 'p2', d: mon + '-06', amt: 250 }] }
       ],
       fixed: [{ id: 'f1', n: 'إنترنت البيت', amt: 350, cat: 'tel', day: 1, start: mon, on: true }],
-      lists: [], cats: [], errands: [], errTpl: []
+      lists: [], cats: [], errands: [], errTpl: [], openFrom: prev
     };
     const st = Object.assign(baseState([]), { exp });
     const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     await sleep(800);
     const cardTxt = (d.querySelector('.mxhero .mxbig') || {}).textContent || '';
-    log(cardTxt.indexOf('10,100') > -1, 'T26a the dashboard card shows 10,100', cardTxt);
+    log(cardTxt.indexOf('17,200') > -1, 'T26a the dashboard card shows 17,200: this month plus the 2,100 left from last month', cardTxt);
     w.location.hash = '#/money'; await sleep(600);
     const cells = [...d.querySelectorAll('.mxgrid b')].map(x => x.textContent.trim());
     log(cells[0].indexOf('10,000') === 0 && cells[1].indexOf('500') === 0, 'T26b income: 10,000 salary + 500 other, last month 3,000 left out', j(cells));
     log(cells[2].indexOf('1,550') === 0, 'T26c purchases: 1,200 recorded + the 350 recurring bill logged for the month', cells[2]);
-    log(cells[3].indexOf('2,250 / 1,100') === 0, 'T26d loans: 2,250 in (2,000 received + 250 repaid to me), 1,100 out (700 lent + 400 I paid back)', cells[3]);
+    log(cells[3].indexOf('7,250 / 1,100') === 0, 'T26d loans: 7,250 in (2,000 + 5,000 received, even the one never marked as income, + 250 repaid to me), 1,100 out (700 lent + 400 I paid back)', cells[3]);
     const hero = (d.querySelector('.mxhero .mxbig') || {}).textContent || '';
-    log(hero.indexOf('10,100') > -1 && hero === cardTxt, 'T26e the money screen and the dashboard show the same balance', hero + ' / ' + cardTxt);
-    log(10000 + 500 + 2250 - 1100 - 1550 === 10100 && hero.indexOf('10,100') > -1, 'T26f the card equals income + loans in - loans out - purchases');
+    log(hero.indexOf('17,200') > -1 && hero === cardTxt, 'T26e the money screen and the dashboard show the same balance', hero + ' / ' + cardTxt);
+    log(2100 + 10000 + 500 + 7250 - 1100 - 1550 === 17200 && hero.indexOf('17,200') > -1, 'T26f the card equals what last month left + income + loans in - loans out - purchases');
+    const loanRowsTxt = [...d.querySelectorAll('.mxgrid b')].map(x => x.textContent.trim())[3] || '';
+    log(loanRowsTxt.indexOf('5,000') > -1 || loanRowsTxt.indexOf('7,250') === 0, 'T26g a borrowed amount counts as cash in even with the old income flag off', loanRowsTxt);
   });
 
   await T('T27 automatic local snapshots', async () => {
@@ -713,6 +715,134 @@
     if (ms) ms.click(); await sleep(250);
     const u2 = opened[1] || '', t2 = u2.indexOf('?text=') > -1 ? decodeURIComponent(u2.split('?text=')[1]) : '';
     log(u2.indexOf('https://wa.me/?text=') === 0 && t2.indexOf('ملخص') > -1, 'T28d sharing the summary opens WhatsApp with the summary text', t2.slice(0, 90));
+  });
+
+  await T('T29 opening balance starts at zero and can be set', async () => {
+    const mon = new Date().toISOString().slice(0, 7);
+    const exp = { inc: [{ id: 's1', d: mon + '-01', amt: 5000, kind: 'salary', note: '' }], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
+    const { w, d } = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/money'; w.__app.render(); await sleep(700);
+    const hero = () => ((d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+    const openRow = () => ([...d.querySelectorAll('.mxhero .muted')].map(x => x.textContent).find(t => t.indexOf('رصيد البداية') > -1) || '');
+    log(hero().indexOf('5,000') > -1, 'T29a with no opening balance the month is just what was recorded', hero());
+    log(openRow().indexOf('0') > -1, 'T29b the opening balance reads 0 before it is set', openRow());
+    const btn = d.querySelector('.mxhero [data-mx="open"]');
+    log(!!btn, 'T29c the opening balance has an edit button');
+    if (btn) btn.click();
+    const inp = await waitFor(() => d.getElementById('mxo-a'), 4000);
+    log(!!inp && (d.querySelector('.sheet') || d.body).textContent.indexOf('الترحيل بيبدأ من') > -1, 'T29c2 the sheet says which month the rollover starts from', inp ? 'sheet ok' : 'no sheet');
+    if (inp) { inp.value = '2000'; d.querySelector('[data-mx="opensave"]').click(); await sleep(600); }
+    log(hero().indexOf('7,000') > -1, 'T29d the opening balance is added on top of the month', hero());
+    log((w.__app.state.exp || {}).open === 2000, 'T29e the opening balance is kept in the expense state', String((w.__app.state.exp || {}).open));
+    let stored = {}; try { stored = JSON.parse(ls(w, 'mutabeti_v2')); } catch (e) { }
+    log(stored.exp && stored.exp.open === 2000, 'T29f it is written to the saved data that syncs', j(stored.exp && stored.exp.open));
+  });
+
+  await T('T30 the rollover starts from the start month', async () => {
+    const nowD = new Date();
+    const mon = nowD.getFullYear() + '-' + String(nowD.getMonth() + 1).padStart(2, '0');
+    const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 15, 12);
+    const prev = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
+    const base = {
+      inc: [{ id: 'a', d: prev + '-01', amt: 3000, kind: 'salary', note: '' }, { id: 'b', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }],
+      tx: [{ id: 't0', d: prev + '-10', amt: 900, cat: 'food', note: '', src: 'manual' }, { id: 't1', d: mon + '-02', amt: 1000, cat: 'food', note: '', src: 'manual' }],
+      loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: []
+    };
+    const openAt = async exp => {
+      const b = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+      b.w.location.hash = '#/money'; b.w.__app.render(); await sleep(700);
+      b.hero = () => ((b.d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+      b.heroBox = () => ((b.d.querySelector('.mxhero') || {}).textContent || '');
+      b.step = async d => { const el = b.d.querySelector('[data-mx="mon"][data-a="' + d + '"]'); if (el) el.click(); await sleep(700); return !!el; };
+      return b;
+    };
+    // start month = this month: last month is not carried in
+    const A = await openAt(Object.assign({}, base, { openFrom: mon }));
+    log(A.hero().indexOf('9,000') > -1, 'T30a the start month has no carry: 10,000 - 1,000 = 9,000', A.hero());
+    log(await A.step('-1'), 'T30b the month bar can go back a month');
+    log(A.hero().indexOf('2,100') > -1, 'T30c a month before the start month shows only its own flow: 3,000 - 900 = 2,100', A.hero());
+    await A.step('1'); await A.step('1');
+    log(A.hero().indexOf('9,000') > -1, 'T30d the month after the start month carries what it left', A.hero());
+    // start month = last month: now it carries, and the opening balance lands on the start month
+    const B = await openAt(Object.assign({}, base, { openFrom: prev, open: 1000 }));
+    log(B.hero().indexOf('12,100') > -1, 'T30e with the start month a month earlier it carries: 1,000 + 2,100 + 10,000 - 1,000 = 12,100', B.hero());
+    await B.step('-1');
+    log(B.hero().indexOf('3,100') > -1, 'T30f the start month itself starts from the opening balance: 1,000 + 3,000 - 900 = 3,100', B.hero());
+    log(B.heroBox().indexOf('رصيد البداية') > -1, 'T30g the start month shows the opening balance row', B.heroBox().slice(0, 140));
+    await B.step('-1');
+    log(B.heroBox().indexOf('رصيد البداية') === -1, 'T30h a month before the start month shows no opening balance row', B.heroBox().slice(0, 140));
+  });
+
+  await T('T31 upcoming bills and unpaid installments are held back', async () => {
+    const nowD = new Date();
+    const mon = nowD.getFullYear() + '-' + String(nowD.getMonth() + 1).padStart(2, '0');
+    const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 15, 12);
+    const prev = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
+    const fday = Math.min(28, nowD.getDate() + 2);
+    const fixedRes = fday > nowD.getDate() ? 350 : 0;
+    const res = fixedRes + 500;
+    const exp = {
+      inc: [{ id: 'b', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }],
+      tx: [],
+      loans: [{ id: 'l1', dir: 'taken', who: 'أحمد', amt: 2000, d: mon + '-02', inst: 500, due: mon + '-25', pays: [] }],
+      fixed: [{ id: 'f1', n: 'إنترنت البيت', amt: 350, cat: 'tel', day: fday, start: mon, on: true }, { id: 'f2', n: 'خط الموبايل', amt: 150, cat: 'tel', day: 1, start: mon, on: true }],
+      lists: [], cats: [], errands: [], errTpl: []
+    };
+    const { w, d } = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/money'; w.__app.render(); await sleep(800);
+    const box = d.querySelector('.mxhero');
+    const hero = (box && box.querySelector('.mxbig') ? box.querySelector('.mxbig').textContent : '');
+    const resTxt = ([...(box ? box.querySelectorAll('.muted') : [])].map(x => x.textContent).find(t => t.indexOf('محجوز') > -1) || '');
+    log(hero.indexOf('11,000') > -1, 'T31a the balance leaves out what is still committed (2,000 + 10,000 - 150 - 350 - 500)', hero);
+    log(resTxt.indexOf('محجوز') > -1 && resTxt.indexOf(String(res)) > -1, 'T31b one short line says how much is held back', resTxt);
+    log(resTxt.indexOf('قسط') > -1, 'T31c the line names the installment it holds back', resTxt);
+    if (fixedRes) log(resTxt.indexOf('إنترنت البيت') > -1, 'T31d the line names the upcoming bill it holds back', resTxt);
+    w.location.hash = '#/'; w.__app.render(); await sleep(700);
+    const card = d.querySelector('.mxhero');
+    const cardTxt = card ? card.textContent : '';
+    log(cardTxt.indexOf('11,000') > -1 && cardTxt.indexOf('محجوز') > -1, 'T31e the dashboard card shows the same balance and the held-back line', cardTxt.slice(0, 140));
+  });
+
+  await T('T32 the opening balance survives a reload and a cloud pull', async () => {
+    const mon = new Date().toISOString().slice(0, 7);
+    const exp = { open: 4000, inc: [{ id: 's1', d: mon + '-01', amt: 5000, kind: 'salary', note: '' }], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
+    const A = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    A.w.location.hash = '#/money'; A.w.__app.render(); await sleep(700);
+    const heroA = ((A.d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+    log(heroA.indexOf('9,000') > -1, 'T32a a stored opening balance is used on load (4,000 + 5,000)', heroA);
+    const remote = Object.assign(baseState([]), { exp });
+    const B = await boot({ mutabeti_v2: j(baseState([])) }, c => {
+      if (c.url.includes('/auth/v1/token')) return { body: { access_token: 'at', refresh_token: 'rt', expires_in: 3600, user: { id: 'test-uid', email: 'test@example.com' } } };
+      if (c.url.includes('/rest/v1/app_state') && c.method === 'GET') return { body: [{ data: remote, rev: 5 }] };
+      return { status: 500 };
+    });
+    await waitFor(() => B.d.getElementById('authscr'));
+    B.d.getElementById('aem').value = 'test@example.com'; B.d.getElementById('apw').value = 'right-password'; B.d.getElementById('ago').click();
+    const got = await waitFor(() => B.w.__app.state.exp && B.w.__app.state.exp.open === 4000, 8000);
+    log(!!got, 'T32b a cloud copy carrying the opening balance is pulled in', String(B.w.__app.state.exp && B.w.__app.state.exp.open));
+    B.w.location.hash = '#/money'; B.w.__app.render(); await sleep(700);
+    const heroB = ((B.d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+    log(heroB.indexOf('9,000') > -1, 'T32c the money screen shows the pulled opening balance', heroB);
+  });
+
+  await T('T33 the first run pins the start month to this month', async () => {
+    const nowD = new Date();
+    const mon = nowD.getFullYear() + '-' + String(nowD.getMonth() + 1).padStart(2, '0');
+    const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 15, 12);
+    const prev = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
+    const exp = {
+      inc: [{ id: 'a', d: prev + '-01', amt: 3000, kind: 'salary', note: '' }, { id: 'b', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }],
+      tx: [{ id: 't0', d: prev + '-10', amt: 900, cat: 'food', note: '', src: 'manual' }],
+      loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: []
+    };
+    const { w, d } = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await sleep(800);
+    log((w.__app.state.exp || {}).openFrom === mon, 'T33a the start month is pinned to this month on the first run', String((w.__app.state.exp || {}).openFrom));
+    let stored = {}; try { stored = JSON.parse(ls(w, 'mutabeti_v2')); } catch (e) { }
+    log(stored.exp && stored.exp.openFrom === mon, 'T33b the start month is written to the saved data that syncs', j(stored.exp && stored.exp.openFrom));
+    w.location.hash = '#/money'; w.__app.render(); await sleep(700);
+    const hero = ((d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+    log(hero.indexOf('10,000') > -1, 'T33c last month is not carried into the start month', hero);
   });
 
   const failed = results.filter(x => !x).length;

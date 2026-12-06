@@ -94,7 +94,7 @@ function DashScreen(props) {
     dashH`<h2 key="hh2">📈 نشاطك آخر 14 يوم <small><a href="#/week">📊 مراجعة الأسبوع</a></small></h2>`,
     dashH`<div class="box" key="heat"><div class="heat">${d.heat.map((a, i) => dashH`<i key=${i} class=${a.cls} title=${a.title}></i>`)}</div></div>`,
     d.showEmpty ? dashH`<div class="box" ref=${dashSt('margin-top:14px;text-align:center')} key="empty"><p>ابدأ فاضي أو جرّب بيانات تجريبية</p><button class="btn pri" data-act="demo">حمّل بيانات تجريبية</button></div>` : '',
-    d.mx ? dashH`<a class=${'box mxhero ' + (d.mx.neg ? 'neg' : '')} href="#/money" ref=${dashSt('display:block;margin-top:14px')} key="mx"><div class="muted">💰 ${d.mx.label}</div><div class="mxbig" ref=${dashSt('font-size:24px')}><bdi>${d.mx.bal}</bdi> ${d.mx.cur}</div>${d.mx.alerts.map((x, i) => dashH`<div key=${i} class=${'mxal ' + x.l}>${x.icon} ${x.t}</div>`)}</div>` : ''];
+    d.mx ? dashH`<a class=${'box mxhero ' + (d.mx.neg ? 'neg' : '')} href="#/money" ref=${dashSt('display:block;margin-top:14px')} key="mx"><div class="muted">💰 ${d.mx.label}</div><div class="mxbig" ref=${dashSt('font-size:24px')}><bdi>${d.mx.bal}</bdi> ${d.mx.cur}</div>${d.mx.res ? dashH`<div class="muted" key="rs">${d.mx.res}</div>` : ''}${d.mx.alerts.map((x, i) => dashH`<div key=${i} class=${'mxal ' + x.l}>${x.icon} ${x.t}</div>`)}</div>` : ''];
 }
 
 export function mountDashboard(view, data) { dashPg.mount(view, n => dashH`<${DashScreen} key=${n} data=${data} />`); }
