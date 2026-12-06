@@ -193,7 +193,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function mxMiniData() {
     const e = state.exp; if (!e || !(e.inc || []).length && !(e.tx || []).length && !(e.loans || []).length) return null;
     const k = mkey(now()), c = mxCalc(k), al = mxAlertItems(k);
-    return { neg: c.bal < 0, label: X('الباقي من مرتب الشهر', "Left from this month's salary"), bal: fm(c.bal), cur: cur(), alerts: al.slice(0, 2).map(x => ({ l: x.l, icon: x.l === 'bad' ? '🔴' : '🟠', t: x.t })) };
+    return { neg: c.bal < 0, label: X('الباقي من مرتب الشهر', "Left from this month's salary"), bal: fm(c.bal), cur: cur(), res: mxResText(c), alerts: al.slice(0, 2).map(x => ({ l: x.l, icon: x.l === 'bad' ? '🔴' : '🟠', t: x.t })) };
   }
   function dashboardData() {
     const d = now(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
@@ -951,13 +951,45 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const today = () => C.ymd(now());
   const dayIn = k => { const t = today(); return t.slice(0, 7) === k ? t : k + '-01'; };
   const mdf = s => s ? C.parse(s).toLocaleDateString(isEn() ? 'en-US' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short' }) : '';
+  // The money figure is a running balance: an opening balance set once, plus everything recorded before the
+  // month, plus this month's income and loan movements, minus this month's purchases, minus what is already
+  // committed but not paid yet (upcoming recurring bills and unpaid installments due this month).
+  const mxOpen = () => mn(ex().open);
+  function mxReserved(key) {
+    const e = ex(), t = today(), cur = mkey(now());
+    if (key < cur) return { amt: 0, names: [] };
+    let amt = 0; const names = [];
+    e.fixed.forEach(f => {
+      if (f.on === false || !(mn(f.amt) > 0)) return;
+      const due = key + '-' + C.pad(Math.min(+f.day || 1, dimOf(key)));
+      if (key === cur && due <= t) return;
+      if (e.tx.some(x => x.fx === f.id && x.fm === key)) return;
+      amt += mn(f.amt); names.push(f.n);
+    });
+    e.loans.forEach(l => loanRows(l).forEach(r => {
+      if (r.ok || String(r.d).slice(0, 7) !== key) return;
+      amt += mn(r.amt); names.push(X('قسط ', 'Installment ') + l.who);
+    }));
+    return { amt: r2(amt), names };
+  }
+  function mxResText(c) {
+    if (!(c.res > 0)) return '';
+    const nm = c.resNames.slice(0, 2).join(X('، ', ', ')) + (c.resNames.length > 2 ? ' …' : '');
+    return X('🔒 محجوز ', '🔒 Reserved ') + fm(c.res) + ' ' + cur() + (nm ? ' · ' + nm : '');
+  }
   function mxCalc(key) {
-    const ck = 'mxCalc|' + dataRevision + '|' + key; if (summaryCache.has(ck)) return summaryCache.get(ck);
-    const e = ex(); const inM = d => d && String(d).slice(0, 7) === key; let sal = 0, oth = 0, lin = 0, lout = 0, spent = 0; const byCat = {};
-    e.inc.forEach(i => { if (inM(i.d)) { if (i.kind === 'salary') sal += mn(i.amt); else oth += mn(i.amt); } });
-    e.loans.forEach(l => { if (inM(l.d)) { if (l.dir === 'taken') { if (l.inc) lin += mn(l.amt); } else lout += mn(l.amt); } (l.pays || []).forEach(p => { if (inM(p.d)) { if (l.dir === 'taken') lout += mn(p.amt); else lin += mn(p.amt); } }); });
-    e.tx.forEach(t => { if (inM(t.d)) { spent += mn(t.amt); byCat[t.cat] = (byCat[t.cat] || 0) + mn(t.amt); } });
-    const result = { sal: r2(sal), oth: r2(oth), lin: r2(lin), lout: r2(lout), spent: r2(spent), byCat, bal: r2(sal + oth + lin - lout - spent) }; summaryCache.set(ck, result); return result;
+    const ck = 'mxCalc|' + dataRevision + '|' + key + '|' + today(); if (summaryCache.has(ck)) return summaryCache.get(ck);
+    const e = ex(); const inM = d => d && String(d).slice(0, 7) === key, before = d => d && String(d).slice(0, 7) < key;
+    let sal = 0, oth = 0, lin = 0, lout = 0, spent = 0, pre = 0; const byCat = {};
+    e.inc.forEach(i => { if (inM(i.d)) { if (i.kind === 'salary') sal += mn(i.amt); else oth += mn(i.amt); } else if (before(i.d)) pre += mn(i.amt); });
+    e.loans.forEach(l => {
+      const dir = l.dir === 'taken' ? 1 : -1;
+      if (inM(l.d)) { if (dir > 0) lin += mn(l.amt); else lout += mn(l.amt); } else if (before(l.d)) pre += dir * mn(l.amt);
+      (l.pays || []).forEach(p => { if (inM(p.d)) { if (dir > 0) lout += mn(p.amt); else lin += mn(p.amt); } else if (before(p.d)) pre -= dir * mn(p.amt); });
+    });
+    e.tx.forEach(t => { if (inM(t.d)) { spent += mn(t.amt); byCat[t.cat] = (byCat[t.cat] || 0) + mn(t.amt); } else if (before(t.d)) pre -= mn(t.amt); });
+    const res = mxReserved(key), carry = r2(mxOpen() + pre);
+    const result = { sal: r2(sal), oth: r2(oth), lin: r2(lin), lout: r2(lout), spent: r2(spent), byCat, carry, open: r2(mxOpen()), res: r2(res.amt), resNames: res.names, bal: r2(carry + sal + oth + lin - lout - spent - res.amt) }; summaryCache.set(ck, result); return result;
   }
   function mxTabs() {
     const T2 = [['sum', '📊', 'ملخص', 'Summary'], ['buy', '🧾', 'مشتريات', 'Purchases'], ['lists', '🛒', 'قوائم', 'Lists'], ['loans', '🤝', 'سلف', 'Loans'], ['scan', '📷', 'فاتورة', 'Receipt'], ['items', '📈', 'أصناف', 'Items']];
@@ -991,9 +1023,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const incRows = e.inc.filter(i => String(i.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1);
     const recent = e.tx.filter(t => String(t.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 5);
     const empty = !e.inc.length && !e.tx.length && !e.loans.length && !e.lists.length;
-    return `<div class="box mxhero ${c.bal < 0 ? 'neg' : ''}"><div class="muted">${X('الباقي من المرتب', 'Left from salary')}</div><div class="mxbig">${money(c.bal)}</div>
+    return `<div class="box mxhero ${c.bal < 0 ? 'neg' : ''}"><div class="muted">${X('الباقي من المرتب', 'Left from salary')}</div><div class="mxbig">${money(c.bal)}</div>${mxResText(c) ? `<div class="muted">${esc(mxResText(c))}</div>` : ''}
       <div class="bar ${c.bal < 0 ? '' : 'ok'}" style="margin:8px 0"><i style="width:${pct}%;${c.bal < 0 ? 'background:var(--bad)' : ''}"></i></div>
       <div class="mxgrid"><div><span class="muted">${X('المرتب', 'Salary')}</span><b>${money(c.sal)}</b></div><div><span class="muted">${X('دخل تاني', 'Other income')}</span><b>${money(c.oth)}</b></div><div><span class="muted">${X('مشتريات', 'Purchases')}</span><b>${money(c.spent)}</b></div><div><span class="muted">${X('سلف (داخل/خارج)', 'Loans (in/out)')}</span><b><bdi>${fm(c.lin)}</bdi> / <bdi>${fm(c.lout)}</bdi></b></div></div>
+      <div class="muted">${X('رصيد البداية', 'Opening balance')}: <bdi>${fm(c.open)}</bdi> ${cur()} <button class="btn sm" data-mx="open">${X('تعديل', 'Edit')}</button></div>
       ${c.bal < 0 ? `<p class="muted" style="color:var(--bad)">⚠️ ${X('صرفت أكتر من الدخل المسجّل في الشهر ده', 'You spent more than the income recorded this month')}</p>` : ''}</div>
       ${alertHtml(mxAlertItems(k))}
       ${monthCompareCard()}
@@ -1020,7 +1053,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const sd = delta(a.spent, b.spent), id2 = delta(a.sal + a.oth, b.sal + b.oth);
     const goals = Array.isArray(e.savingsGoals) ? e.savingsGoals : [];
     return {
-      heroClass: 'box mxhero ' + (c.bal < 0 ? 'neg' : ''), left: X('الباقي من المرتب', 'Left from salary'), bal: fm(c.bal), cur: cur(),
+      heroClass: 'box mxhero ' + (c.bal < 0 ? 'neg' : ''), left: X('الباقي من المرتب', 'Left from salary'), bal: fm(c.bal), cur: cur(), res: mxResText(c), openLabel: X('رصيد البداية', 'Opening balance'), openVal: fm(c.open), openEdit: X('تعديل', 'Edit'),
       barClass: 'bar ' + (c.bal < 0 ? '' : 'ok'), barStyle: 'width:' + pct + '%;' + (c.bal < 0 ? 'background:var(--bad)' : ''),
       salaryLabel: X('المرتب', 'Salary'), sal: fm(c.sal), otherLabel: X('دخل تاني', 'Other income'), oth: fm(c.oth), purchasesLabel: X('مشتريات', 'Purchases'), spent: fm(c.spent), loansLabel: X('سلف (داخل/خارج)', 'Loans (in/out)'), lin: fm(c.lin), lout: fm(c.lout),
       negWarn: c.bal < 0 ? X('صرفت أكتر من الدخل المسجّل في الشهر ده', 'You spent more than the income recorded this month') : null,
@@ -1391,14 +1424,20 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     <div class="fld"><label>${X('قيمة القسط الشهري (اختياري)', 'Monthly installment (optional)')}</label><input id="mxl-i" inputmode="decimal" value="${l && l.inst ? l.inst : ''}"></div>
     <div class="fld"><label>${X('تاريخ أول قسط', 'First installment date')}</label><input id="mxl-f" type="date" value="${l && l.due ? l.due : ''}"></div>
     <div class="fld"><label>${X('ملاحظة', 'Note')}</label><input id="mxl-n" maxlength="120" value="${esc(l ? l.note || '' : '')}"></div>
-    <label class="muted" style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="mxl-inc" style="width:auto" ${l && l.inc ? 'checked' : ''}> ${X('احسبها دخل في شهر الاستلاف (اختياري، مقفول عادةً)', 'Count it as income in the month borrowed (optional, normally off)')}</label>
-    <p class="muted">${X('السلفة دين عليك لحد ما تتسدد. كل سداد (كامل أو جزء) بيتخصم من رصيد الشهر اللي اتسدد فيه، والباقي يفضل دين. لو سلّفت حد، المبلغ بيتخصم من شهره ولما يرجّعه بيتحسب دخل.', 'A loan stays a debt until repaid. Each repayment (full or partial) is deducted from the balance of the month it is paid, and the rest stays owed. If you lend money it is deducted in its month and counts as income when repaid.')}</p>
+    <p class="muted">${X('لو استلفت: المبلغ بيتحسب فلوس داخلة في شهر الاستلاف، وكل سداد بتدفعه بيتحسب خارج. لو سلّفت حد: المبلغ بيتحسب خارج في شهره، ولما تستلمه بيرجع داخل. الباقي يفضل دين.', 'If you borrowed: the amount counts as cash in for the month you took it, and every repayment you make counts as cash out. If you lent: the amount counts as cash out in its month, and comes back in when it is repaid. The rest stays a debt.')}</p>
     <div class="big-btns"><button class="btn pri" data-mx="lsave" data-a="${id || ''}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+  }
+  function openSheet() {
+    const v = mxOpen();
+    sheet(`<h3>🏁 ${X('رصيد البداية', 'Opening balance')}</h3><div class="fld"><label>${X('الفلوس اللي كانت معاك قبل ما تبدأ تسجّل هنا', 'The money you had before you started recording here')}</label><input id="mxo-a" inputmode="decimal" value="${v ? fm(v) : ''}" placeholder="0"></div>
+    <p class="muted">${X('بيتاخد مرة واحدة كأساس. بعده كل شهر بيبدأ بالباقي من الشهر اللي قبله.', 'Taken once as a starting point. After that each month starts with what was left from the month before.')}</p>
+    <div class="big-btns"><button class="btn pri" data-mx="opensave">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+    setTimeout(() => { const el = $('#mxo-a'); if (el) el.focus(); }, 50);
   }
   function loanSave(id) {
     const a = mn($('#mxl-a').value), w = $('#mxl-who').value.trim(); if (!w || !(a > 0)) { toast(X('اكتب الاسم والمبلغ', 'Enter a name and amount')); return; }
     const inst = mn($('#mxl-i').value), due = $('#mxl-f').value || ''; if (inst > 0 && !due) { toast(X('حدد تاريخ أول قسط', 'Set the first installment date')); return; }
-    const e = ex(); const o = { dir: $('#mxl-dir').value, who: w, amt: a, d: $('#mxl-d').value || today(), inst: inst > 0 ? inst : 0, due: inst > 0 ? due : '', note: $('#mxl-n').value.trim(), inc: $('#mxl-inc').checked };
+    const e = ex(); const prevL = id ? e.loans.find(x => x.id === id) : null; const o = { dir: $('#mxl-dir').value, who: w, amt: a, d: $('#mxl-d').value || today(), inst: inst > 0 ? inst : 0, due: inst > 0 ? due : '', note: $('#mxl-n').value.trim(), inc: prevL ? !!prevL.inc : false };
     if (id) Object.assign(e.loans.find(x => x.id === id), o); else e.loans.push(Object.assign({ id: uid(), pays: [] }, o));
     save(); closeSheet(); render();
   }
@@ -1579,7 +1618,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function mxMini() {
     const e = state.exp; if (!e || !(e.inc || []).length && !(e.tx || []).length && !(e.loans || []).length) return '';
     const k = mkey(now()), c = mxCalc(k), al = mxAlertItems(k);
-    return `<a class="box mxhero ${c.bal < 0 ? 'neg' : ''}" href="#/money" style="display:block;margin-top:14px"><div class="muted">💰 ${X('الباقي من مرتب الشهر', 'Left from this month\'s salary')}</div><div class="mxbig" style="font-size:24px">${money(c.bal)}</div>${al.slice(0, 2).map(x => `<div class="mxal ${x.l}">${x.l === 'bad' ? '🔴' : '🟠'} ${esc(x.t)}</div>`).join('')}</a>`;
+    return `<a class="box mxhero ${c.bal < 0 ? 'neg' : ''}" href="#/money" style="display:block;margin-top:14px"><div class="muted">💰 ${X('الباقي من مرتب الشهر', 'Left from this month\'s salary')}</div><div class="mxbig" style="font-size:24px">${money(c.bal)}</div>${mxResText(c) ? `<div class="muted">${esc(mxResText(c))}</div>` : ''}${al.slice(0, 2).map(x => `<div class="mxal ${x.l}">${x.l === 'bad' ? '🔴' : '🟠'} ${esc(x.t)}</div>`).join('')}</a>`;
   }
   // ---------- demo ----------
   function mxDemo() {
@@ -1613,6 +1652,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'mon': mx.m = mshift(curM(), +v); render(); break;
       case 'fcat': mx.fcat = v; render(); break;
       case 'demo': mxDemo(); break;
+      case 'open': openSheet(); break;
+      case 'opensave': { const a = mn($('#mxo-a').value); ex().open = a; save(); closeSheet(); render(); break; }
       case 'wipe': if (cf(X('تمسح كل بيانات المصاريف؟ (باقي التطبيق مش هيتأثر)', 'Erase all expenses data? (the rest of the app is untouched)'))) { if (state.exp) ['inc','loans','tx','lists','fixed','errands','errTpl'].forEach(k => (state.exp[k] || []).forEach(x => addTombstone(k, x.id))); delete state.exp; mx.draft = null; save(); render(); } break;
       case 'incadd': incSheet(v); break;
       case 'incedit': incSheet('', v); break;

@@ -180,6 +180,7 @@ const Core = (() => {
     let exp = data.exp && typeof data.exp === 'object' && !Array.isArray(data.exp) ? data.exp : undefined;
     if (exp) {
       exp = Object.assign({}, exp);
+      if (exp.open != null) { const o = Number(exp.open); exp.open = Number.isFinite(o) && Math.abs(o) <= 1000000000000 ? o : 0; }
       const arrays = ['inc','loans','tx','lists','fixed','errands','errTpl'];
       arrays.forEach(k => { if (Array.isArray(exp[k])) exp[k] = exp[k].filter(validRecord); });
       ['inc','tx','loans'].forEach(k => { if (Array.isArray(exp[k])) exp[k].forEach(x => { if (x.d == null || !validDate(x.d)) x.d = ymd(new Date()); const a = Number(x.amt); if (x.amt == null || !Number.isFinite(a) || a < 0 || a > 1000000000000) x.amt = 0; }); });
