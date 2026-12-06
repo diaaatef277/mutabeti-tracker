@@ -5,6 +5,17 @@
    Only presentation: no markup, data or behaviour is touched here.
    Reads --ds-* tokens from tokens.css, never a raw colour.
    ========================================================================== */
+/* ---- shared page header and stat cards: layout only, theme-neutral (legacy vars) ---- */
+.pg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:4px 0 14px}
+.pg-title{min-width:0;flex:1}
+.pg-head h1{margin:0}
+.pg-sub{margin:4px 0 0;color:var(--tx2);font-size:13px}
+.pg-head .btn{flex:none;white-space:nowrap}
+.pg-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 14px}
+.pg-stat{display:flex;flex-direction:column;gap:2px;padding:10px 12px}
+.pg-stat-l{font-size:12px;color:var(--tx2)}
+.pg-stat-n{font-size:22px;font-weight:700;line-height:1.2}
+
 html[data-ds] body{background-image:none;font-size:var(--ds-fs-body);line-height:var(--ds-lh-body)}
 html[data-ds] *{letter-spacing:var(--ds-ls)}
 
@@ -119,6 +130,16 @@ html[data-ds] #lock,html[data-ds] #authscr{background:var(--ds-bg-page)}
 /* ---- focus: visible on every control ---- */
 html[data-ds] :focus-visible,html[data-ds] button:focus-visible,html[data-ds] a:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px;box-shadow:none}
 html[data-ds] input:focus-visible,html[data-ds] select:focus-visible,html[data-ds] textarea:focus-visible{outline:0;box-shadow:0 0 0 3px var(--ds-accent-soft)}
+
+html[data-ds] .pg-head{margin:var(--ds-s-1) 0 var(--ds-s-4);gap:var(--ds-s-3)}
+html[data-ds] .pg-sub{margin-top:var(--ds-s-1);font-size:var(--ds-fs-sm);color:var(--ds-fg-muted)}
+html[data-ds] .pg-head .btn.pri{min-height:var(--ds-h-btn)}
+html[data-ds] .pg-stats{gap:var(--ds-s-2)}
+html[data-ds] .pg-stat{padding:var(--ds-s-3);gap:var(--ds-s-1);background:var(--ds-bg-raised)}
+html[data-ds] .pg-stat-l{font-size:var(--ds-fs-xs);color:var(--ds-fg-muted)}
+html[data-ds] .pg-stat-n{font-size:var(--ds-fs-xl);font-weight:var(--ds-fw-bold);color:var(--ds-fg)}
+html[data-ds] .fsel{gap:var(--ds-s-2);margin-bottom:var(--ds-s-3)}
+html[data-ds] .fsel select{flex:1 1 140px;text-overflow:ellipsis}
 
 @media(max-width:860px){
 html[data-ds] .main{margin-inline-start:0}

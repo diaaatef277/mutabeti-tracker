@@ -294,6 +294,21 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return `<div class="row"><div style="width:52px;flex:none">${coverEl(it, 'wide')}</div><div class="t"><a href="#/item/${it.id}">${esc(it.title)}</a><span class="muted">${sub(it)}</span><div style="margin-top:4px">${bar(it)}</div></div><button class="btn sm" data-act="bump" data-id="${it.id}" data-d="1">+1</button><button class="btn sm" data-act="bump" data-id="${it.id}" data-d="5">+5</button></div>`;
   }
 
+  const phHtml = h => `<div class="pg-head"><div class="pg-title"><h1>${esc(h.title)}</h1><p class="pg-sub">${esc(h.sub)}</p></div>${h.btn ? `<button class="btn pri" data-act="add" data-t="${h.btn.t}">${h.btn.label}</button>` : ''}</div>${h.stats ? `<div class="pg-stats">${h.stats.map(x => `<div class="box pg-stat"><span class="pg-stat-l">${esc(x.l)}</span><b class="pg-stat-n">${esc(x.n)}</b></div>`).join('')}</div>` : ''}`;
+  function phStats(type) {
+    const d = now(), all = ofType(type), td = type === 'task' ? all.filter(t => C.showsToday(t, d)) : all, dn = td.filter(t => C.isDone(t, d)).length;
+    return { all: all.length, td: td.length, dn, od: all.filter(t => t.freq === 'once' && t.due && t.due < C.ymd(d) && !C.isDone(t, d)).length, bs: all.reduce((m, t) => Math.max(m, C.streak(t, d)), 0) };
+  }
+  function tasksHead() {
+    const k = phStats('task');
+    return { title: X('المهام', 'Tasks'), sub: X(k.td + ' مهام النهارده · ' + k.dn + ' خلصت', k.td + ' tasks today · ' + k.dn + ' done'), btn: { t: 'task', label: X('＋ مهمة جديدة', '＋ New task') },
+      stats: [{ l: X('مهام النهارده', 'Today'), n: k.dn + '/' + k.td }, { l: X('متأخرة', 'Overdue'), n: String(k.od) }, { l: X('أطول سلسلة', 'Best streak'), n: k.bs ? '🔥 ' + k.bs : '0' }] };
+  }
+  function habitsHead() {
+    const k = phStats('habit');
+    return { title: X('العادات', 'Habits'), sub: X(k.td + ' عادات النهارده · ' + k.dn + ' خلصت', k.td + ' habits today · ' + k.dn + ' done'), btn: { t: 'habit', label: X('＋ عادة جديدة', '＋ New habit') },
+      stats: [{ l: X('عادات النهارده', 'Today'), n: k.dn + '/' + k.td }, { l: X('أطول سلسلة', 'Best streak'), n: k.bs ? '🔥 ' + k.bs : '0' }, { l: X('كل العادات', 'All habits'), n: String(k.all) }] };
+  }
   let tf = { freq: 'all', cat: 'all', q: '' }; let qaFreq = 'daily';
   function taskVM(t, d) {
     const done = C.isDone(t, d), st = C.streak(t, d);
@@ -312,7 +327,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       const dn = g.filter(t => C.isDone(t, d)).length;
       groups.push({ f, title: l + ' ', counts: dn + '/' + g.length + ' (' + Math.round(dn / g.length * 100) + '%)', tasks: g.map(t => taskVM(t, d)) });
     });
-    return { qaFreq, q: tf.q, sort: tf.sort || 'def', freq: tf.freq, cat: tf.cat, cats, groups, freqOpts: FREQ.map(([f, l]) => [f, l]) };
+    return { head: tasksHead(), qaFreq, q: tf.q, sort: tf.sort || 'def', freq: tf.freq, cat: tf.cat, cats, groups, freqOpts: FREQ.map(([f, l]) => [f, l]) };
   }
   function tasks() {
     const d = now(); const all = ofType('task');
@@ -325,7 +340,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       const dn = g.filter(t => C.isDone(t, d)).length;
       return `<h2>${l} <small class="muted">${dn}/${g.length} (${Math.round(dn / g.length * 100)}%)</small></h2><div class="box list">${g.map(t => taskRow(t, d)).join('')}</div>`;
     }).join('');
-    return `<div class="hrow"><h1>✅ المهام</h1></div>
+    return `${phHtml(tasksHead())}
     <div class="qa"><input id="qat" placeholder="＋ اكتب مهمة جديدة واضغط Enter" maxlength="200"><select id="qaf" aria-label="التكرار">${FREQ.map(([f, l]) => `<option value="${f}" ${f === qaFreq ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="qadd">إضافة</button></div>
     <div class="tool"><input type="search" id="tq" placeholder="ابحث في المهام" value="${esc(tf.q)}"></div>
     <div class="fsel"><select data-fsel="tsort" aria-label="ترتيب"><option value="def"${(tf.sort || 'def') === 'def' ? ' selected' : ''}>ترتيب: الافتراضي</option><option value="prio"${tf.sort === 'prio' ? ' selected' : ''}>ترتيب: الأولوية</option></select><select data-fsel="tfreq" aria-label="التكرار"><option value="all"${tf.freq === 'all' ? ' selected' : ''}>كل التكرارات</option><option value="today"${tf.freq === 'today' ? ' selected' : ''}>النهارده</option><option value="overdue"${tf.freq === 'overdue' ? ' selected' : ''}>المتأخرة</option>${FREQ.map(([f, l]) => `<option value="${f}"${tf.freq === f ? ' selected' : ''}>${l}</option>`).join('')}</select>${cats.length ? `<select data-fsel="tcat" aria-label="التصنيف"><option value="all">كل التصنيفات</option>${cats.map(c => `<option value="${esc(c)}"${tf.cat === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}</div>
@@ -453,7 +468,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (['book', 'movie', 'cert', 'playlist'].includes(type)) { const gs = [...new Set(catList(catGroup(type)).concat(ofType(type).map(i => i.genre).filter(Boolean)))]; if (gs.length) filters.push({ act: 'cgn', all: 'كل الأنواع', cur: gsel, opts: gs.map(g => [g, g]) }); }
     if (['cert', 'playlist'].includes(type)) { const ps = [...new Set(catList('platform').concat(ofType(type).map(i => i.platform).filter(Boolean)))]; if (ps.length) filters.push({ act: 'cpl', all: 'كل المنصات', cur: psel, opts: ps.map(g => [g, g]) }); }
     const vms = items.map(it => itemVM(it));
-    const data = { key, type, view, q, title, icon, stl, items: vms, filters, typeLabel: T[type].label, typeIcon: T[type].icon, typePlural: T[type].plural, segLabels: { gallery: X('معرض', 'Gallery'), board: X('لوحة', 'Board'), list: X('قائمة', 'List'), table: X('جدول', 'Table') }, iconTitle: icon + ' ' + title, addText: '＋ ' + T[type].label + ' جديد', emptyText: 'مفيش ' + T[type].plural + ' هنا لسه. اضغط + للإضافة' };
+    const head = { title, sub: items.length + ' ' + T[type].plural, btn: { t: type, label: '＋ ' + T[type].label + ' جديد' } };
+    const data = { head, key, type, view, q, title, icon, stl, items: vms, filters, typeLabel: T[type].label, typeIcon: T[type].icon, typePlural: T[type].plural, segLabels: { gallery: X('معرض', 'Gallery'), board: X('لوحة', 'Board'), list: X('قائمة', 'List'), table: X('جدول', 'Table') }, iconTitle: icon + ' ' + title, addText: '＋ ' + T[type].label + ' جديد', emptyText: 'مفيش ' + T[type].plural + ' هنا لسه. اضغط + للإضافة' };
     if (view === 'table') {
       data.tableFields = T[type].fields.filter(f => !['isbn', 'url'].includes(f[0])).slice(0, 5);
       const cellText = (it, f) => { const v = it[f[0]]; if (f[2] === 'select') { const o = (f[3] || []).find(x => String(x[0]) === String(v)); return o ? o[1] : ''; } if (f[2] === 'date') return v ? dfmt(v) : ''; return v == null ? '' : String(v); };
@@ -474,10 +490,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       : view === 'table' ? tableView(items, type)
       : view === 'board' ? `<div class="board">${stl.map(([s, l]) => { const g = items.filter(i => C.statusOf(i) === s); return `<div class="col"><h3>${l} (${g.length})</h3>${g.map(i => `<a class="card" href="#/item/${i.id}">${coverEl(i)}<div class="meta"><div class="nm">${esc(i.title)}</div><div class="muted">${sub(i)}</div></div></a>`).join('') || '<div class="muted" style="padding:6px">فاضي</div>'}</div>`; }).join('')}</div>`
       : `<div class="box list">${items.map(rowItem).join('')}</div>`;
-    return `<div class="hrow"><h1>${icon} ${title}</h1><button class="btn pri" data-act="add" data-t="${type}">＋ ${T[type].label} جديد</button></div>
+    return `${phHtml({ title, sub: items.length + ' ' + T[type].plural, btn: { t: type, label: '＋ ' + T[type].label + ' جديد' } })}
     <div class="tool"><input type="search" id="cq" data-k="${key}" placeholder="بحث" value="${esc(q)}"><div class="seg">${[['gallery', '▦'], ['board', '☰'], ['list', '≡'], ['table', '▤']].map(([v, l]) => `<button class="${view === v ? 'on' : ''}" data-act="view" data-t="${type}" data-v="${v}" aria-label="${({ gallery: X('معرض', 'Gallery'), board: X('لوحة', 'Board'), list: X('قائمة', 'List'), table: X('جدول', 'Table') })[v] || v}">${l}</button>`).join('')}</div></div>
     ${(() => { const sel = (act, all, cur, opts) => `<select data-fsel="${act}" data-k="${key}" aria-label="${all}"><option value="all">${all}</option>${opts.map(([v, l]) => `<option value="${esc(v)}"${cur === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`; let h = types.length > 1 ? `<select data-fsel="ctype" data-k="${key}" aria-label="النوع">${types.map(t => `<option value="${t}"${t === type ? ' selected' : ''}>${T[t].icon} ${T[t].plural}</option>`).join('')}</select>` : ''; if (stl.length) h += sel('cst', 'كل الحالات', st, stl); if (['book', 'movie', 'cert', 'playlist'].includes(type)) { const gs = [...new Set(catList(catGroup(type)).concat(ofType(type).map(i => i.genre).filter(Boolean)))]; if (gs.length) h += sel('cgn', 'كل الأنواع', gsel, gs.map(g => [g, esc(g)])); } if (['cert', 'playlist'].includes(type)) { const ps = [...new Set(catList('platform').concat(ofType(type).map(i => i.platform).filter(Boolean)))]; if (ps.length) h += sel('cpl', 'كل المنصات', psel, ps.map(g => [g, esc(g)])); } return h ? `<div class="fsel">${h}</div>` : ''; })()}
-    <div id="collection-results">${body}</div><button class="fab" data-act="add" data-t="${type}" aria-label="إضافة">+</button>`;
+    <div id="collection-results">${body}</div>`;
   }
 
   function tableView(items, type) {
@@ -506,7 +522,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       const dn = g.filter(h => C.isDone(h, d)).length;
       groups.push({ f, title: l + ' ', counts: dn + '/' + g.length, rows: g.map(h => habitVM(h, d)) });
     });
-    return { qhFreq, freqOpts: HFREQ.map(([f, l]) => [f, l]), groups };
+    return { head: habitsHead(), qhFreq, freqOpts: HFREQ.map(([f, l]) => [f, l]), groups };
   }
   function habits() {
     const d = now(); const all = ofType('habit');
@@ -515,7 +531,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       const dn = g.filter(h => C.isDone(h, d)).length;
       return `<h2>${l} <small class="muted">${dn}/${g.length}</small></h2><div class="box list">${g.map(h => habitRow(h, d)).join('')}</div>`;
     }).join('');
-    return `<div class="hrow"><h1>🔁 العادات</h1><button class="btn pri" data-act="add" data-t="habit">＋ عادة جديدة</button></div>
+    return `${phHtml(habitsHead())}
     <div class="qa"><input id="qah" placeholder="＋ اكتب عادة جديدة واضغط Enter" maxlength="200"><select id="qahf" aria-label="التكرار">${HFREQ.map(([f, l]) => `<option value="${f}" ${f === qhFreq ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="qhadd">إضافة</button></div>
     ${groups || '<div class="empty"><b>🔁</b>مفيش عادات لسه. اكتب عادة فوق أو اضغط +</div>'}`;
   }
@@ -2257,7 +2273,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       }
     } else { unmountReactPages(); $('#view').innerHTML = html; }
     if (h === '#/money') updDraft();
-    if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
+    if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review', '#/habits', '#/books', '#/movies', '#/learning', '#/plans'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
     ensureButtonLabels();
     document.body.classList.remove('menu');

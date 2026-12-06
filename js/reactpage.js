@@ -19,3 +19,9 @@ export function makePage() {
     unmount() { if (root) { root.unmount(); root = null; } }
   };
 }
+
+/* Shared page header (title, subtitle, primary action, optional stat cards). Same markup as phHtml() in app.js. */
+export function pageHead(h, d) {
+  return [h`<div class="pg-head" key="ph"><div class="pg-title"><h1>${d.title}</h1><p class="pg-sub">${d.sub}</p></div>${d.btn ? h`<button class="btn pri" data-act="add" data-t=${d.btn.t}>${d.btn.label}</button>` : ''}</div>`,
+    d.stats ? h`<div class="pg-stats" key="ps">${d.stats.map((x, i) => h`<div class="box pg-stat" key=${i}><span class="pg-stat-l">${x.l}</span><b class="pg-stat-n">${x.n}</b></div>`)}</div>` : ''];
+}
