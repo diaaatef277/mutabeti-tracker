@@ -6,8 +6,9 @@
    Reads --ds-* tokens from tokens.css, never a raw colour.
    ========================================================================== */
 /* ---- shared page header and stat cards: layout only, theme-neutral (legacy vars) ---- */
-.pg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:4px 0 14px}
-.pg-title{min-width:0;flex:1}
+.pg-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px;margin:4px 0 14px}
+.pg-title{min-width:0;flex:1 1 120px}
+.pg-head>span:not(.chip){display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;flex:0 1 auto}
 .pg-head h1{margin:0}
 .pg-sub{margin:4px 0 0;color:var(--tx2);font-size:13px}
 .pg-head .btn{flex:none;white-space:nowrap}
@@ -15,6 +16,15 @@
 .pg-stat{display:flex;flex-direction:column;gap:2px;padding:10px 12px}
 .pg-stat-l{font-size:12px;color:var(--tx2)}
 .pg-stat-n{font-size:22px;font-weight:700;line-height:1.2}
+
+/* ---- shared states: loading, error, empty (layout only, theme-neutral) ---- */
+.state{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:22px 12px;color:var(--tx2)}
+.state p{margin:0}
+.state b{font-size:26px;line-height:1}
+.state-error{color:var(--bad)}
+.state .spin{width:22px;height:22px;border-radius:50%;border:3px solid var(--bg3);border-top-color:var(--ac);animation:dsspin .8s linear infinite}
+@keyframes dsspin{to{transform:rotate(360deg)}}
+.pg-head .chip{flex:none}
 
 html[data-ds] body{background-image:none;font-size:var(--ds-fs-body);line-height:var(--ds-lh-body)}
 html[data-ds] *{letter-spacing:var(--ds-ls)}
@@ -141,6 +151,12 @@ html[data-ds] .pg-stat-n{font-size:var(--ds-fs-xl);font-weight:var(--ds-fw-bold)
 html[data-ds] .fsel{gap:var(--ds-s-2);margin-bottom:var(--ds-s-3)}
 html[data-ds] .fsel select{flex:1 1 140px;text-overflow:ellipsis}
 
+html[data-ds] .state{color:var(--ds-fg-muted);gap:var(--ds-s-2);padding:var(--ds-s-6) var(--ds-s-4)}
+html[data-ds] .state-error{color:var(--ds-bad)}
+html[data-ds] .state .spin{border-color:var(--ds-bg-hover);border-top-color:var(--ds-accent)}
+html[data-ds] .box.warn-b{border-color:var(--ds-bad);background:var(--ds-bad-soft)}
+html[data-ds] .hrow h1{margin:var(--ds-s-1) 0}
+html[data-ds] .pg-head .chip,html[data-ds] .pg-head span:not(.chip){align-self:center}
 @media(max-width:860px){
 html[data-ds] .main{margin-inline-start:0}
 html[data-ds] .wrap{padding:var(--ds-s-4) var(--ds-s-3) var(--ds-s-5)}

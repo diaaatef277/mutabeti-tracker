@@ -5,7 +5,7 @@ const weekPg = makePage(), weekH = weekPg.h, weekSt = weekPg.st;
 
 function WeekScreen(props) {
   const d = props.data;
-  return [weekH`<div class="hrow"><h1>📊 ${d.title}</h1></div>`,
+  return [weekH`<div class="pg-head"><div class="pg-title"><h1>${d.title}</h1></div></div>`,
     weekH`<div class="week-nav"><button class="btn" data-act="weekShift" data-v="-1" aria-label=${d.prevAria}>›</button><button class="btn" data-act="weekNow">${d.nowText}</button><span class="range">${d.range}</span><button class="btn" data-act="weekShift" data-v="1" aria-label=${d.nextAria}>‹</button></div>`,
     weekH`<div class="muted">${d.weekStartText} · <b id="wknum">${d.wkText}</b></div>`,
     weekH`<div class="grid g4" ref=${weekSt('margin-top:10px')}>

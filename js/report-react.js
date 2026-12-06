@@ -15,7 +15,7 @@ function RpLi(props) {
 
 function ReportScreen(props) {
   const d = props.data;
-  return [rpH`<h1 key="t">📈 ${d.title}</h1>`,
+  return [rpH`<div class="pg-head" key="t"><div class="pg-title"><h1>${d.title}</h1></div></div>`,
     rpH`<div class="mxmon" key="mon"><button class="ib2" data-mx="rmon" data-a="-1" aria-label=${d.prevAria}>${d.prevArrow}</button><b>${d.month}</b><button class="ib2" data-mx="rmon" data-a="1" aria-label=${d.nextAria}>${d.nextArrow}</button></div>`,
     rpH`<h2 key="lh">📚 ${d.learnTitle}</h2>`,
     rpH`<div class="box mxgrid" key="lg">${d.statCells.map(([l, n], ix) => rpH`<div key=${ix}><span class="muted">${l}</span><b>${n}</b></div>`)}</div>`,

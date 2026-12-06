@@ -32,7 +32,7 @@ function YpSection(props) {
 
 function YearPlanScreen(props) {
   const d = props.data;
-  return [ypH`<div class="hrow"><h1>🧭 الخطة السنوية</h1><button class="btn pri" data-act="yplan">＋ ضيف للخطة</button></div>`,
+  return [ypH`<div class="pg-head"><div class="pg-title"><h1>الخطة السنوية</h1></div><button class="btn pri" data-act="yplan">＋ ضيف للخطة</button></div>`,
     ypH`<div class="calh"><button class="btn sm" data-act="ypn" data-v="-1" aria-label="السابق">${d.prevArrow}</button><b id="ylabel">${d.y}</b><button class="btn sm" data-act="ypn" data-v="1" aria-label="التالي">${d.nextArrow}</button></div>`,
     ypH`<div class="box"><b id="ypall">${d.counts}</b> <span class="muted">${d.progressText}</span><${YpBar} pct=${d.tot} /></div>`,
     d.sections.map(s => ypH`<${YpSection} key=${s.title} s=${s} />`),

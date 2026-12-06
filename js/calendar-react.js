@@ -31,7 +31,7 @@ function CalHabitRow(props) {
 
 function CalendarScreen(props) {
   const d = props.data;
-  return [calH`<div class="hrow"><h1>📅 التقويم</h1><span><button class="btn" data-act="icsExport">⬇ ICS</button> <a class="btn" href="#/day">🕒 جدول اليوم</a> <button class="btn pri" data-act="calplan">＋ خطة في اليوم المحدد</button></span></div>`,
+  return [calH`<div class="pg-head"><div class="pg-title"><h1>التقويم</h1></div><span><button class="btn" data-act="icsExport">⬇ ICS</button> <a class="btn" href="#/day">🕒 جدول اليوم</a> <button class="btn pri" data-act="calplan">＋ خطة في اليوم المحدد</button></span></div>`,
     calH`<div class="calh"><button class="btn" data-act="calnav" data-v="-1" aria-label="الشهر اللي فات">›</button><b>${d.title}</b><button class="btn" data-act="calnav" data-v="1" aria-label="الشهر الجاي">‹</button></div>`,
     calH`<div class="cal">${d.names.map((n, i) => calH`<div class="hd" key=${i}>${n}</div>`)}${d.cells.map(c => calH`<${CalCell} key=${c.k} c=${c} />`)}</div>`,
     calH`<div class="stat2 muted">${d.legend.map(x => calH`<span key=${x.color}><i ref=${calSt('color:' + x.color)}>●</i>${x.text}</span>`)}</div>`,

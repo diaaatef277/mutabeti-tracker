@@ -651,7 +651,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const fmtMin = n => Math.floor(n / 60) + ':' + String(Math.round(n % 60)).padStart(2,'0');
     const taskTable = analytics.taskRows.length ? `<div style="overflow-x:auto"><table class="analytics-table"><thead><tr><th>${X('المهمة','Task')}</th><th class="num">${X('متوقع','Estimated')}</th><th class="num">${X('فعلي','Actual')}</th><th>${X('الفرق','Difference')}</th></tr></thead><tbody>${analytics.taskRows.map(r => `<tr><td><a href="#/item/${r.id}">${esc(r.title)}</a><div class="muted">${esc(r.subject)}</div></td><td class="num">${r.estimate ? fmtMin(r.estimate) : '—'}</td><td class="num">${fmtMin(r.actual)}</td><td>${r.estimate ? (r.actual-r.estimate < 0 ? '-' : r.actual-r.estimate > 0 ? '+' : '') + fmtMin(Math.abs(r.actual-r.estimate)) : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${X('سجّل جلسات بومودورو أو حدّد مدة متوقعة للمهام لعرض المقارنة.','Log Pomodoro sessions or set task estimates to see comparisons.')}</div>`;
     const subjectTable = analytics.subjectRows.length ? `<div style="overflow-x:auto"><table class="analytics-table"><thead><tr><th>${X('الموضوع / التصنيف','Subject / category')}</th><th class="num">${X('متوقع أسبوعيًا','Weekly estimate')}</th><th class="num">${X('فعلي','Actual')}</th><th>${X('مقارنة','Comparison')}</th></tr></thead><tbody>${analytics.subjectRows.map(r => `<tr><td>${esc(r.subject)}</td><td class="num">${r.estimate ? fmtMin(r.estimate) : '—'}</td><td class="num">${fmtMin(r.actual)}</td><td><div class="analytics-bar"><i style="width:${r.estimate ? Math.min(100, r.actual/r.estimate*100) : (r.actual ? 100 : 0)}%"></i></div></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty">${X('لا توجد بيانات وقت كافية لهذا الأسبوع.','Not enough time data for this week yet.')}</div>`;
-    return `<div class="hrow"><h1>📊 ${X('مراجعة الأسبوع','Weekly review')}</h1></div>
+    return `<div class="pg-head"><div class="pg-title"><h1>${X('مراجعة الأسبوع','Weekly review')}</h1></div></div>
     <div class="week-nav"><button class="btn" data-act="weekShift" data-v="-1" aria-label="${X('الأسبوع السابق','Previous week')}">›</button><button class="btn" data-act="weekNow">${X('الأسبوع الحالي','This week')}</button><span class="range">${range}</span><button class="btn" data-act="weekShift" data-v="1" aria-label="${X('الأسبوع التالي','Next week')}">‹</button></div>
     <div class="muted">${X('الأسبوع بيبدأ السبت','Week starts Saturday')} ${dfmt(C.ymd(ws))} · <b id="wknum">${X('الأسبوع رقم ' + C.weekNumber(ws).n + ' في ' + C.weekNumber(ws).year, 'Week ' + C.weekNumber(ws).n + ' of ' + C.weekNumber(ws).year)}</b></div>
     <div class="grid g4" style="margin-top:10px">
@@ -695,7 +695,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const sel = its.filter(x => x[0] === cal.sel && x[1].type !== 'habit').map(x => x[1]);
     const dh2 = ofType('habit').filter(h => h.freq === 'daily');
     const title = first.toLocaleDateString(state.settings.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
-    return `<div class="hrow"><h1>📅 التقويم</h1><span><button class="btn" data-act="icsExport">⬇ ICS</button> <a class="btn" href="#/day">🕒 جدول اليوم</a> <button class="btn pri" data-act="calplan">＋ خطة في اليوم المحدد</button></span></div>
+    return `<div class="pg-head"><div class="pg-title"><h1>التقويم</h1></div><span><button class="btn" data-act="icsExport">⬇ ICS</button> <a class="btn" href="#/day">🕒 جدول اليوم</a> <button class="btn pri" data-act="calplan">＋ خطة في اليوم المحدد</button></span></div>
     <div class="calh"><button class="btn" data-act="calnav" data-v="-1" aria-label="الشهر اللي فات">›</button><b>${title}</b><button class="btn" data-act="calnav" data-v="1" aria-label="الشهر الجاي">‹</button></div>
     <div class="cal">${names.map(n => `<div class="hd">${isEn() ? L(n).slice(0, 3) : ({ 'السبت': 'سبت', 'الأحد': 'أحد', 'الاثنين': 'إثنين', 'الثلاثاء': 'ثلاثاء', 'الأربعاء': 'أربعاء', 'الخميس': 'خميس', 'الجمعة': 'جمعة' })[n]}</div>`).join('')}${cells}</div>
     <div class="stat2 muted"><span><i style="color:${KC.plan}">●</i> خطة</span><span><i style="color:${KC.cert}">●</i> امتحان</span><span><i style="color:${KC.task}">●</i> مهمة بموعد</span><span><i style="color:${KC.habit}">●</i> عادة اتعملت</span></div>
@@ -751,7 +751,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const timed = all.filter(t => t.startTime).sort((a,b) => a.startTime.localeCompare(b.startTime));
     const untimed = all.filter(t => !t.startTime).sort((a,b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
     const row = t => `<div class="row"><span class="chip" style="min-width:76px;text-align:center">${t.startTime ? esc(t.startTime) : 'بدون وقت'}</span><div class="t"><a href="#/item/${t.id}"><b>${esc(t.title)}</b></a><span class="muted">${t.durationMin ? esc(String(t.durationMin)) + ' دقيقة' : 'مدة غير محددة'}${t.cat ? ' · ' + esc(t.cat) : ''}</span></div><button class="ck ${C.isDone(t,d) ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${C.isDone(t,d) ? '✓' : ''}</button></div>`;
-    return `<div class="hrow"><h1>🕒 جدول اليوم</h1><button class="btn pri" data-act="dayAddTask">＋ مهمة بوقت</button></div><div class="box"><div class="fld"><label for="day-date">اليوم</label><input id="day-date" type="date" value="${dstr}"></div><button class="btn sm" data-act="dayToday">العودة للنهارده</button></div><h2>⏰ المهام المجدولة (${timed.length})</h2><div class="box list">${timed.length ? timed.map(row).join('') : '<div class="empty">مفيش مهام محددة بوقت في اليوم ده</div>'}</div><h2>📋 مهام بدون وقت (${untimed.length})</h2><div class="box list">${untimed.length ? untimed.map(row).join('') : '<div class="empty">كل المهام محددة بوقت أو لا توجد مهام</div>'}</div>`;
+    return `<div class="pg-head"><div class="pg-title"><h1>جدول اليوم</h1></div><button class="btn pri" data-act="dayAddTask">＋ مهمة بوقت</button></div><div class="box"><div class="fld"><label for="day-date">اليوم</label><input id="day-date" type="date" value="${dstr}"></div><button class="btn sm" data-act="dayToday">العودة للنهارده</button></div><h2>⏰ المهام المجدولة (${timed.length})</h2><div class="box list">${timed.length ? timed.map(row).join('') : '<div class="empty">مفيش مهام محددة بوقت في اليوم ده</div>'}</div><h2>📋 مهام بدون وقت (${untimed.length})</h2><div class="box list">${untimed.length ? untimed.map(row).join('') : '<div class="empty">كل المهام محددة بوقت أو لا توجد مهام</div>'}</div>`;
   }
 
   function fieldInput(f, val, attr) {
@@ -838,7 +838,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
 
   function settings() {
     const th = document.documentElement.getAttribute('data-theme') || 'auto', ac = document.documentElement.getAttribute('data-accent') || 'green';
-    return `<h1>⚙️ الإعدادات</h1>
+    return `<div class="pg-head"><div class="pg-title"><h1>الإعدادات</h1></div></div>
     <div class="box"><div class="fld"><label>اسمك (يظهر في الترحيب)</label><input id="sname" value="${esc(state.settings.name || '')}"></div>
     <div class="fld"><label>اللغة / Language</label><div class="seg" style="display:inline-flex"><button class="${state.settings.lang !== 'en' ? 'on' : ''}" data-act="lang" data-v="ar">العربية</button><button class="${state.settings.lang === 'en' ? 'on' : ''}" data-act="lang" data-v="en">English</button></div></div>
     <div class="fld"><label>المظهر</label><div class="seg" style="display:inline-flex">${[['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']].map(([v, l]) => `<button class="${th === v ? 'on' : ''}" data-act="theme" data-v="${v}">${l}</button>`).join('')}</div></div>
@@ -862,7 +862,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const has = !!pinRec(), web = /^https?:$/.test(location.protocol);
     const sw = !web ? X('مفتوح كملف على الجهاز (file://): التثبيت وخدمة العمل بدون نت مش متاحين بالشكل ده.', 'Opened as a local file (file://): install and the offline service are not available this way.') : pw.sw === 'ready' ? X('✓ جاهز للعمل بدون نت وللتثبيت.', '✓ Ready for offline use and install.') : pw.sw === 'fail' ? X('ملف sw.js مش موجود جنب الصفحة على السيرفر، فالتخزين للعمل بدون نت مش شغال. ارفعه جنبها.', 'sw.js was not found next to this page on the server, so offline caching is off. Upload it next to the page.') : X('بيتجهّز…', 'Setting up…');
     return {
-      title: '⚙️ الإعدادات',
+      title: 'الإعدادات',
       nameLabel: 'اسمك (يظهر في الترحيب)', name: state.settings.name || '',
       langLabel: 'اللغة / Language', langs: [{ v: 'ar', l: 'العربية', on: state.settings.lang !== 'en' }, { v: 'en', l: 'English', on: state.settings.lang === 'en' }],
       themeLabel: 'المظهر', themes: [['auto', 'تلقائي'], ['light', 'فاتح'], ['dark', 'داكن']].map(p => ({ v: p[0], l: p[1], on: th === p[0] })),
@@ -911,11 +911,11 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function inboxItems() { state.settings.inbox = Array.isArray(state.settings.inbox) ? state.settings.inbox : []; return state.settings.inbox; }
   function morePage() {
     const links = [['#/movies','🎬','الأفلام والمسلسلات'],['#/learning','🎓','التعلّم'],['#/plans','🗺️','الخطط'],['#/calendar','📅','التقويم'],['#/day','🕒','جدول اليوم'],['#/week','📊','إحصائيات الأسبوع'],['#/review','📝','المراجعة الأسبوعية'],['#/inbox','📥','صندوق الوارد'],['#/goals','🎯','أهداف السنة'],['#/report','📈','التقرير الشهري'],['#/yearplan','🧭','الخطة السنوية'],['#/settings','⚙️','الإعدادات']];
-    return `<h1>☰ المزيد</h1><div class="box list">${links.map(x => `<a class="row" href="${x[0]}"><span style="font-size:22px">${x[1]}</span><b class="t">${x[2]}</b><span class="muted">‹</span></a>`).join('')}</div>`;
+    return `<div class="pg-head"><div class="pg-title"><h1>المزيد</h1></div></div><div class="box list">${links.map(x => `<a class="row" href="${x[0]}"><span style="font-size:22px">${x[1]}</span><b class="t">${x[2]}</b><span class="muted">‹</span></a>`).join('')}</div>`;
   }
   function inboxPage() {
     const items = inboxItems();
-    return `<div class="hrow"><h1>📥 صندوق الوارد</h1><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? items.slice().reverse().map(x => `<div class="row"><div class="t"><b>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.text)}</a>` : esc(x.text)}</b><span class="muted">${x.url ? '🔗 ' + esc(linkHost(x.url)) + ' · ' : ''}${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف">🗑</button></div>`).join('') : '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div>'}</div>`;
+    return `<div class="pg-head"><div class="pg-title"><h1>صندوق الوارد</h1></div><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? items.slice().reverse().map(x => `<div class="row"><div class="t"><b>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.text)}</a>` : esc(x.text)}</b><span class="muted">${x.url ? '🔗 ' + esc(linkHost(x.url)) + ' · ' : ''}${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف">🗑</button></div>`).join('') : '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div>'}</div>`;
   }
   function reviewData() {
     const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
@@ -924,7 +924,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function reviewPage() {
     const r = reviewData();
-    return `<h1>📝 المراجعة الأسبوعية</h1><p class="muted">الأسبوع الذي يبدأ ${r.weekLabel}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3">${esc(r.good)}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3">${esc(r.hard)}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3">${esc(r.next)}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
+    return `<div class="pg-head"><div class="pg-title"><h1>المراجعة الأسبوعية</h1></div></div><p class="muted">الأسبوع الذي يبدأ ${r.weekLabel}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3">${esc(r.good)}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3">${esc(r.hard)}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3">${esc(r.next)}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
   }
   function saveWeeklyReview() { const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {}; state.settings.weeklyReviews[ws] = { good: ($('#review-good') || {}).value || '', hard: ($('#review-hard') || {}).value || '', next: ($('#review-next') || {}).value || '', updated: Date.now() }; save(); toast('اتحفظت المراجعة الأسبوعية'); }
   function exportCalendarICS() {
@@ -1024,7 +1024,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const e = ex(); let body = ''; // autoLog()/genRecurring() run once in renderInner(); a render path must not write to storage
     if (mx.tab === 'buy') body = mxBuy(); else if (mx.tab === 'lists') body = mxLists(); else if (mx.tab === 'loans') body = mxLoans(); else if (mx.tab === 'scan') body = mxScan(); else if (mx.tab === 'items') body = mxItems(); else body = mxSum();
     const fab = (mx.tab === 'sum' || mx.tab === 'buy') ? `<button class="fab" data-mx="buyadd" aria-label="${X('إضافة مشتريات', 'Add purchase')}">＋</button>` : '';
-    return `<h1>💰 ${X('المصاريف', 'Expenses')}</h1>${mxTabs()}${(mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' && false) ? mxMonthBar() : ''}${body}${fab}`;
+    return `<div class="pg-head"><div class="pg-title"><h1>${X('المصاريف', 'Expenses')}</h1></div></div>${mxTabs()}${(mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' && false) ? mxMonthBar() : ''}${body}${fab}`;
   }
   function monthCompareCard() {
     const k = curM(), prev = mshift(k, -1), a = mxCalc(k), b = mxCalc(prev);
@@ -1978,10 +1978,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     sheet(`<h3>💾 النسخة الاحتياطية</h3><p class="muted">البيانات محفوظة على جهازك فقط. اعمل نسخة احتياطية من وقت للتاني.</p><div class="big-btns"><button class="btn pri" data-act="export">تصدير ملف</button><label class="btn" style="cursor:pointer">استيراد ملف<input type="file" id="bkifile" accept=".json,.txt,application/json,text/plain" hidden></label></div>`);
     const bi = $('#bkifile'); if (bi) bi.onchange = (e) => { onImportFile(e); closeSheet(); };
   }
-  function confirmDel(title, onYes) {
-    sheet(`<h3>🗑 حذف</h3><p>متأكد إنك عايز تحذف العنصر ده؟</p>${title ? `<p><b>${esc(title)}</b></p>` : ''}<div class="big-btns"><button class="btn bad" id="cdel-y">حذف</button><button class="btn" id="cdel-n">إلغاء</button></div>`);
+  const stateHtml = (kind, msg, extra) => `<div class="state state-${kind}" role="${kind === 'error' ? 'alert' : 'status'}">${kind === 'loading' ? '<i class="spin" aria-hidden="true"></i>' : kind === 'error' ? '<b aria-hidden="true">⚠️</b>' : ''}<p>${msg}</p>${extra || ''}</div>`;
+  function confirmDialog(o, onYes) {
+    sheet(`<h3>${o.icon ? o.icon + ' ' : ''}${o.title}</h3>${o.body ? `<p>${o.body}</p>` : ''}${o.item ? `<p><b>${esc(o.item)}</b></p>` : ''}<div class="big-btns"><button class="btn ${o.danger ? 'bad' : 'pri'}" id="cdel-y">${o.ok}</button><button class="btn" id="cdel-n">${o.cancel}</button></div>`);
     $('#cdel-y').onclick = () => { closeSheet(); onYes(); };
     $('#cdel-n').onclick = () => closeSheet();
+  }
+  function confirmDel(title, onYes) {
+    confirmDialog({ icon: '🗑', title: 'حذف', body: 'متأكد إنك عايز تحذف العنصر ده؟', item: title, ok: 'حذف', cancel: 'إلغاء', danger: true }, onYes);
   }
   function bkBanner() {
     const st = state.settings; if (!state.items.length || (st.bkSnooze && st.bkSnooze > Date.now())) return '';
@@ -2072,7 +2076,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function goalsPage() {
     const gs = sortedGoals();
-    return `<div class="hrow"><h1>🎯 أهداف السنة</h1><button class="btn pri" data-act="gedit" data-id="">＋ هدف جديد</button></div>
+    return `<div class="pg-head"><div class="pg-title"><h1>أهداف السنة</h1></div><button class="btn pri" data-act="gedit" data-id="">＋ هدف جديد</button></div>
     <p class="muted">التقدم بيتحسب تلقائي من الكتب والكورسات والمهام المرتبطة. لأهداف العدد، بيتحسب اللي تخلصه بعد إنشاء الهدف مع رقم تبدأ بيه.</p>
     ${gs.length ? gs.map(gRow).join('') : '<div class="empty"><b>🎯</b>مفيش أهداف لسه. اضغط هدف جديد</div>'}`;
   }
@@ -2196,7 +2200,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const all = cs.concat(bk, ex); const tot = all.length ? Math.round(all.reduce((a, x) => a + C.progress(x), 0) / all.length * 100) : 0;
     const dn = all.filter(isFin).length;
     const sec = (t, arr, empty) => `<h2>${t} <small class="muted">${arr.filter(isFin).length}/${arr.length}</small></h2>${arr.length ? `<div class="box list">${arr.map(i => planRow(i, y)).join('')}</div>` : `<div class="box muted">${empty}</div>`}`;
-    return `<div class="hrow"><h1>🧭 الخطة السنوية</h1><button class="btn pri" data-act="yplan">＋ ضيف للخطة</button></div>
+    return `<div class="pg-head"><div class="pg-title"><h1>الخطة السنوية</h1></div><button class="btn pri" data-act="yplan">＋ ضيف للخطة</button></div>
     <div class="calh"><button class="btn sm" data-act="ypn" data-v="-1" aria-label="السابق">${isEn() ? '←' : '→'}</button><b id="ylabel">${esc(y)}</b><button class="btn sm" data-act="ypn" data-v="1" aria-label="التالي">${isEn() ? '→' : '←'}</button></div>
     <div class="box"><b id="ypall">${dn}/${all.length}</b> <span class="muted">خلصت من الخطة · ${tot}%</span><div class="bar ${tot >= 100 ? 'ok' : ''}"><i style="width:${tot}%"></i></div></div>
     ${sec('🎓 كورسات للإنجاز', cs, 'مفيش كورسات في خطة السنة دي. اضغط ضيف للخطة')}
@@ -2229,7 +2233,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function showCrash(err) {
     const v = $('#view'); if (!v) return;
-    v.innerHTML = `<div class="box warn-b"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
+    v.innerHTML = `<div class="box warn-b state-error" role="alert"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
   const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()), '#/settings': () => mountSettings($('#view'), settingsData()) };
   function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); unmountMoney(); unmountSettings(); }
@@ -2981,7 +2985,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const histSummary = v => { const e = v.exp || {}; const n = k => Array.isArray(e[k]) ? e[k].length : 0; return X(v.items.length + ' عنصر، ' + (v.log || []).length + ' سجل نشاط، ' + (n('tx') + n('inc')) + ' حركة مصاريف', v.items.length + ' items, ' + (v.log || []).length + ' activity entries, ' + (n('tx') + n('inc')) + ' expense entries'); };
   async function sbHistList() {
     if (!sbSess) return;
-    const sh = sheet(`<h3>🕘 ${X('استرجاع نسخة قديمة', 'Restore an older version')}</h3><p class="muted">${X('بيحمّل النسخ المحفوظة...', 'Loading saved versions...')}</p>`);
+    const sh = sheet(`<h3>🕘 ${X('استرجاع نسخة قديمة', 'Restore an older version')}</h3>${stateHtml('loading', X('بيحمّل النسخ المحفوظة...', 'Loading saved versions...'))}`);
     try {
       const tok = await sbToken(); if (!tok) { sbStat('out'); closeSheet(); return; }
       const r = await sbFetch('/rest/v1/app_state_history?select=id,rev,saved_at&user_id=eq.' + sbSess.uid + '&order=id.desc&limit=40', { headers: { Authorization: 'Bearer ' + tok } });
@@ -2991,7 +2995,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       sheet(`<h3>🕘 ${X('استرجاع نسخة قديمة', 'Restore an older version')}</h3>${html}<div class="big-btns"><button class="btn" id="hist-x">${X('إغلاق', 'Close')}</button></div>`);
       $('#hist-x').onclick = () => closeSheet();
       document.querySelectorAll('#sheet [data-hid]').forEach(b => { b.onclick = () => sbHistPick(Number(b.dataset.hid)); });
-    } catch (e) { sheet(`<h3>🕘 ${X('استرجاع نسخة قديمة', 'Restore an older version')}</h3><p>${X('مقدرتش أحمّل النسخ. اتأكد من النت وجرب تاني.', 'Could not load versions. Check your connection and try again.')}</p><div class="big-btns"><button class="btn" id="hist-x">${X('إغلاق', 'Close')}</button></div>`); $('#hist-x').onclick = () => closeSheet(); }
+    } catch (e) { sheet(`<h3>🕘 ${X('استرجاع نسخة قديمة', 'Restore an older version')}</h3>${stateHtml('error', X('مقدرتش أحمّل النسخ. اتأكد من النت وجرب تاني.', 'Could not load versions. Check your connection and try again.'))}<div class="big-btns"><button class="btn" id="hist-x">${X('إغلاق', 'Close')}</button></div>`); $('#hist-x').onclick = () => closeSheet(); }
   }
   async function sbHistPick(id) {
     if (!sbSess || !Number.isInteger(id)) return;

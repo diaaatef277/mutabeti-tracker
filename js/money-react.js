@@ -146,7 +146,7 @@ function MxItemsBody(props) {
 
 function MoneyScreen(props) {
   const d = props.data;
-  return [mxH`<h1 key="t">💰 ${d.title}</h1>`,
+  return [mxH`<div class="pg-head" key="t"><div class="pg-title"><h1>${d.title}</h1></div></div>`,
     mxH`<div class="fsel" key="tabs"><select data-fsel="mxtab" aria-label=${d.sectionAria}>${d.tabs.map(t => mxH`<option key=${t.v} value=${t.v} ref=${d.curTab === t.v ? mxSelAttr : null}>${t.label}</option>`)}</select></div>`,
     d.monthBar ? mxH`<div class="mxmon" key="mon"><button class="ib2" data-mx="mon" data-a="-1" aria-label=${d.monthBar.prevAria}>${d.monthBar.prevArrow}</button><b>${d.monthBar.label}</b><button class="ib2" data-mx="mon" data-a="1" aria-label=${d.monthBar.nextAria}>${d.monthBar.nextArrow}</button></div>` : '',
     d.sum ? mxH`<${MxSumBody} key="sum" s=${d.sum} />` : '',
