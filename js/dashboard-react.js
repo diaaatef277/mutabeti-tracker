@@ -67,7 +67,7 @@ function DashPeriod(props) {
 
 function DashScreen(props) {
   const d = props.data;
-  return [dashH`<div class="banner" key="banner"><h1>${d.bannerTitle}</h1><div class="muted">${d.bannerDate}</div>
+  return [dashH`<div class="banner" key="banner"><div class="pg-head"><div class="pg-title"><h1>${d.bannerTitle}</h1><p class="pg-sub">${d.bannerDate}</p></div></div>
     <div class="acts2"><button class="btn pri" data-act="add" data-t="task">＋ مهمة</button><button class="btn" data-act="add" data-t="book">＋ كتاب</button><button class="btn" data-act="add" data-t="movie">＋ فيلم</button><button class="btn" data-act="add" data-t="plan">＋ خطة</button><button class="btn" data-act="add">＋ حاجة تانية</button></div>
     <div class="gs"><input type="search" id="gq" placeholder="🔎 دوّر في كل حاجة (مهام، كتب، شهادات، مصاريف، طلبات...)" /></div><div id="gres"></div><div class="qa" ref=${dashSt('margin-top:10px')}><input id="inbox-quick" maxLength="240" placeholder="📥 التقط فكرة أو حاجة بسرعة…" /><button class="btn" data-act="inboxAddQuick">＋</button></div></div>`,
     d.recovery ? dashH`<div class="bk" key="rec"><span ref=${dashSt('font-size:22px')}>⚠️</span><b>${d.recovery}</b><button class="btn pri sm" data-act="dlraw">تنزيل النسخة المحفوظة</button><button class="btn sm" data-act="dismissraw">تمام</button></div>` : '',

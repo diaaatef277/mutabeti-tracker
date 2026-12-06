@@ -10,7 +10,7 @@ function GoalBox(g) {
 
 function GoalsScreen(props) {
   const rows = props.rows;
-  return [goalsH`<div class="hrow"><h1>🎯 أهداف السنة</h1><button class="btn pri" data-act="gedit" data-id="">＋ هدف جديد</button></div>`,
+  return [goalsH`<div class="pg-head"><div class="pg-title"><h1>أهداف السنة</h1></div><button class="btn pri" data-act="gedit" data-id="">＋ هدف جديد</button></div>`,
     goalsH`<p class="muted">التقدم بيتحسب تلقائي من الكتب والكورسات والمهام المرتبطة. لأهداف العدد، بيتحسب اللي تخلصه بعد إنشاء الهدف مع رقم تبدأ بيه.</p>`,
     rows.length ? rows.map(g => goalsH`<${GoalBox} key=${g.id} ...${g} />`) : goalsH`<div class="empty"><b>🎯</b>مفيش أهداف لسه. اضغط هدف جديد</div>`];
 }

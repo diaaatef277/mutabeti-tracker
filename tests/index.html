@@ -601,8 +601,8 @@
     A.w.location.hash = '#/settings'; A.w.__app.render();
     const outBtn = await waitFor(() => A.d.querySelector('[data-sb="out"]'), 5000);
     log(!!outBtn, 'T24a second tab booted and first tab shows the signed-in cloud box');
-    A.w.confirm = () => true;
     outBtn.click();
+    const outYes = await waitFor(() => A.d.querySelector('#cdel-y'), 3000); if (outYes) outYes.click();
     const locked = await waitFor(() => B.d.getElementById('authscr'), 8000);
     log(!!locked, 'T24b signing out in one tab brings up the sign-in screen in the other tab');
     A.w.localStorage.setItem('mutabeti_v2_sb', j(Object.assign({}, SESS, { email: 'again@example.com' })));
@@ -895,7 +895,7 @@
     log(!!shown, 'T34h the full photo is loaded from the device', shown ? 'blob url ok' : 'no blob url');
     const del = d.querySelector('[data-mx="phdel"]');
     log(!!del, 'T34i the photo can be deleted from the viewer');
-    if (del) { w.confirm = () => true; del.click(); await sleep(700); }
+    if (del) { del.click(); const yes = await waitFor(() => d.querySelector('#cdel-y'), 3000); if (yes) yes.click(); await sleep(700); }
     const tx2 = (w.__app.state.exp.tx || [])[0];
     log(!!tx2 && !tx2.ph, 'T34j deleting the photo keeps the purchase itself', tx2 ? 'amt ' + tx2.amt : 'tx gone');
   });

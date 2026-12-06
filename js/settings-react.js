@@ -9,7 +9,7 @@ const stFileRef = el => { if (!el) return; stOrd('type', 'id', 'accept')(el); el
 
 function StHead(props) {
   const d = props.d;
-  return [stH`<h1 key="t">${d.title}</h1>`,
+  return [stH`<div class="pg-head" key="t"><div class="pg-title"><h1>${d.title}</h1></div></div>`,
     stH`<div class="box" key="b"><div class="fld"><label>${d.nameLabel}</label><input id="sname" defaultValue=${d.name} ref=${stNameRef} /></div>
     <div class="fld"><label>${d.langLabel}</label><div class="seg" ref=${stSt('display:inline-flex')}>${d.langs.map(x => stH`<button key=${x.v} class=${x.on ? 'on' : ''} data-act="lang" data-v=${x.v}>${x.l}</button>`)}</div></div>
     <div class="fld"><label>${d.themeLabel}</label><div class="seg" ref=${stSt('display:inline-flex')}>${d.themes.map(x => stH`<button key=${x.v} class=${x.on ? 'on' : ''} data-act="theme" data-v=${x.v}>${x.l}</button>`)}</div></div>

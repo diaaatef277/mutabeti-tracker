@@ -10,7 +10,7 @@ function DayRow(props) {
 
 function DayScreen(props) {
   const d = props.data;
-  return [dayH`<div class="hrow"><h1>🕒 جدول اليوم</h1><button class="btn pri" data-act="dayAddTask">＋ مهمة بوقت</button></div>`,
+  return [dayH`<div class="pg-head"><div class="pg-title"><h1>جدول اليوم</h1></div><button class="btn pri" data-act="dayAddTask">＋ مهمة بوقت</button></div>`,
     dayH`<div class="box"><div class="fld"><label for="day-date">اليوم</label><input id="day-date" type="date" defaultValue=${d.dstr} /></div><button class="btn sm" data-act="dayToday">العودة للنهارده</button></div>`,
     dayH`<h2>${d.timedTitle}</h2>`,
     dayH`<div class="box list">${d.timed.length ? d.timed.map(t => dayH`<${DayRow} key=${t.id} t=${t} />`) : dayH`<div class="empty">مفيش مهام محددة بوقت في اليوم ده</div>`}</div>`,

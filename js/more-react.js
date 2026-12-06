@@ -7,7 +7,7 @@ const MORE_LINKS = [['#/movies', '🎬', 'الأفلام والمسلسلات'],
 
 function MoreScreen() {
   const rows = MORE_LINKS.map(x => moreH`<a class="row" href=${x[0]} key=${x[0]}><span style=${{ fontSize: '22px' }}>${x[1]}</span><b class="t">${x[2]}</b><span class="muted">‹</span></a>`);
-  return [moreH`<h1>☰ المزيد</h1>`,
+  return [moreH`<div class="pg-head"><div class="pg-title"><h1>المزيد</h1></div></div>`,
     moreH`<div class="box list">${rows}</div>`];
 }
 
