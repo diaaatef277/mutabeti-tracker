@@ -367,3 +367,4 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .lockdlg-b{background:var(--bg);border:1px solid var(--bd);border-radius:16px;padding:16px;width:min(360px,92vw);box-shadow:0 20px 70px rgba(0,0,0,.35)}
 .lockdlg-b h3{margin:0 0 8px;font-size:18px;font-weight:800}
 .lockdlg-b p{margin:0 0 4px;color:var(--tx2)}
+.dhead .pg-acts{display:flex;gap:6px;align-items:center;flex:none}

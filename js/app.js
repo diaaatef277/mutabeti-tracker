@@ -822,8 +822,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const quotes = (it.quotes || []).map((x, i) => `<div class="tl"><span>“${esc(x.t)}”</span><button class="x" data-act="delquote" data-id="${it.id}" data-i="${i}" aria-label="حذف">×</button></div>`).join('');
     const subtasks = (it.type === 'task' ? (it.subtasks || []) : []).map((x, i) => `<div class="tl ${x.done ? 'd' : ''}"><button class="ck ${x.done ? 'on' : ''}" data-act="subtaskTick" data-id="${it.id}" data-subid="${x.id}" aria-label="${x.done ? 'إلغاء إنجاز' : 'إنجاز المهمة الفرعية'}">${x.done ? '✓' : ''}</button><input class="tinp" data-subtask-edit="${x.id}" data-id="${it.id}" value="${esc(x.t)}" aria-label="تعديل المهمة الفرعية"><button class="x" data-act="subtaskDel" data-id="${it.id}" data-subid="${x.id}" aria-label="حذف المهمة الفرعية">×</button></div>`).join('');
     const linkedNotes = ['book','playlist','cert'].includes(it.type) ? (it.linkedNotes || []).map(x => `<div class="box" style="margin:8px 0"><div class="muted" style="font-size:12px;margin-bottom:5px">${x.created ? dfmt(x.created) : 'ملاحظة مرتبطة'}</div><textarea class="notes" data-linked-note-edit="${x.id}" data-id="${it.id}" rows="3" aria-label="تعديل الملاحظة المرتبطة">${esc(x.text)}</textarea><div class="big-btns"><button class="btn sm pri" data-act="linkedNoteSave" data-id="${it.id}" data-noteid="${x.id}">حفظ التعديل</button><button class="btn sm bad" data-act="linkedNoteDel" data-id="${it.id}" data-noteid="${x.id}">حذف</button></div></div>`).join('') : '';
-    return `<div style="margin:0 0 8px"><button class="btn sm" data-act="back">→ رجوع</button></div>${hasCover ? `<div class="hero" style="--g:${grad(it)}">${u ? `<img src="${esc(u)}" alt="" onerror="this.remove()">` : ''}<div class="acts"><label class="btn sm" style="cursor:pointer">📷 صورة من الجهاز<input type="file" accept="image/*" id="cfile" hidden></label><button class="btn sm" data-act="coverurl" data-id="${it.id}">🔗 رابط</button>${it.type === 'book' || it.type === 'movie' ? `<button class="btn sm" data-act="autocover" data-id="${it.id}">🔎 تلقائي</button>` : ''}${it.cover ? `<button class="btn sm" data-act="coverrm" data-id="${it.id}">إزالة</button>` : ''}</div></div>` : '<div style="height:6px"></div>'}
-    <div class="dhead" ${hasCover ? '' : 'style="margin-top:8px"'}>${hasCover ? `<div class="poster">${coverEl(it)}</div>` : ''}<div class="ttl"><textarea class="big" rows="2" data-f="title" aria-label="العنوان">${esc(it.title)}</textarea><span class="chip">${tdef.icon} ${tdef.label}</span> <button class="favb" data-act="fav" data-id="${it.id}" aria-label="مفضلة">${it.fav ? '⭐' : '☆'}</button></div></div>
+    return `${hasCover ? `<div class="hero" style="--g:${grad(it)}">${u ? `<img src="${esc(u)}" alt="" onerror="this.remove()">` : ''}<div class="acts"><label class="btn sm" style="cursor:pointer">📷 صورة من الجهاز<input type="file" accept="image/*" id="cfile" hidden></label><button class="btn sm" data-act="coverurl" data-id="${it.id}">🔗 رابط</button>${it.type === 'book' || it.type === 'movie' ? `<button class="btn sm" data-act="autocover" data-id="${it.id}">🔎 تلقائي</button>` : ''}${it.cover ? `<button class="btn sm" data-act="coverrm" data-id="${it.id}">إزالة</button>` : ''}</div></div>` : '<div style="height:6px"></div>'}
+    <div class="dhead" ${hasCover ? '' : 'style="margin-top:8px"'}>${hasCover ? `<div class="poster">${coverEl(it)}</div>` : ''}<div class="ttl pg-title"><textarea class="big" rows="2" data-f="title" aria-label="العنوان">${esc(it.title)}</textarea><p class="pg-sub"><span class="chip">${tdef.icon} ${tdef.label}</span></p></div><span class="pg-acts"><button class="favb" data-act="fav" data-id="${it.id}" aria-label="مفضلة">${it.fav ? '⭐' : '☆'}</button><button class="btn sm" data-act="back">→ رجوع</button></span></div>
     ${hasCover ? `<div class="muted" style="margin-top:8px" id="coverhint">${it.type === 'book' || it.type === 'movie' ? `مفيش صورة؟ <a style="color:var(--ac)" target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=${title}">دوّر على ${it.type === 'book' ? 'غلاف' : 'بوستر'}</a> وانزّل الصورة وارفعها من الجهاز.` : ''}</div>` : ''}
     ${prog}${detAlert(it, d)}
     <div class="props"><div class="prop"><label>الأيقونة</label><input data-f="icon" value="${esc(it.icon || '')}" placeholder="${tdef.icon}" maxlength="4"></div>${tdef.fields.filter(f => visible(f, it)).map(f => `<div class="prop"><label>${f[1]}</label>${fieldInput(f, it[f[0]])}</div>`).join('')}</div>
@@ -873,7 +873,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       groups: ['book', 'movie', 'course', 'platform'].map(g => ({ g, label: CAT_LABEL[g], cats: catList(g).map((c, i) => ({ i, c })), ph: 'تصنيف جديد واضغط Enter', add: 'إضافة', reset: 'رجوع للقائمة الأصلية', editAria: 'تعديل التصنيف', delAria: 'حذف' })),
       cloud: {
         title: X('الحفظ السحابي', 'Cloud sync'),
-        signedIn: !!sbSess, email: sbSess ? (sbSess.email || '') : '', stat: sbSess ? sbStatText() : '',
+        signedIn: !!sbSess, email: sbSess ? (sbSess.email || '') : '', stat: sbSess ? sbStatText() : '', statKind: sbSess ? sbStatKind() : '',
         signedAs: X('متصل بحساب', 'Signed in as'),
         now: X('زامن دلوقتي', 'Sync now'), out: X('تسجيل الخروج', 'Sign out'), hist: X('استرجاع نسخة قديمة', 'Restore an older version'),
         desc: X('سجّل دخول عشان بياناتك تتحفظ على السحابة وتظهر على كل أجهزتك. التطبيق بيفضل شغال على الجهاز حتى من غير نت.', 'Sign in to save your data in the cloud and see it on all your devices. The app keeps working on this device even offline.'),
@@ -1783,8 +1783,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'csv': exportExpensesCSV(); break;
       case 'mshare': waShare(monthShareText()); break;
       case 'lshare': { const l = (e.lists || []).find(x => x.id === v); if (l) waShare(listShareText(l)); break; }
-      case 'sgadd': { const name = window.prompt(X('اسم هدف الادخار', 'Savings goal name')); if (!name || !name.trim()) break; const target = mn(window.prompt(X('المبلغ المستهدف بالجنيه', 'Target amount in EGP'), '1000')); if (!(target > 0)) { toast('اكتب مبلغًا صحيحًا'); break; } e.savingsGoals = Array.isArray(e.savingsGoals) ? e.savingsGoals : []; e.savingsGoals.push({ id: uid(), name: name.trim().slice(0,80), target, saved: 0, created: today() }); save(); render(); break; }
-      case 'sgaddfund': { const g = (e.savingsGoals || []).find(x => x.id === v); if (!g) break; const amt = mn(window.prompt(X('المبلغ المضاف للادخار', 'Amount added to savings'), '')); if (!(amt > 0)) break; g.saved = r2(mn(g.saved) + amt); save(); render(); break; }
+      case 'sgadd': { (async () => { const name = await askText({ title: X('هدف ادخار جديد', 'New savings goal'), label: X('اسم هدف الادخار', 'Savings goal name'), ok: X('التالي', 'Next') }); if (!name || !name.trim()) return; const t = await askText({ title: X('هدف ادخار جديد', 'New savings goal'), label: X('المبلغ المستهدف بالجنيه', 'Target amount in EGP'), value: '1000', type: 'number' }); const target = mn(t); if (!(target > 0)) { toast('اكتب مبلغًا صحيحًا'); return; } e.savingsGoals = Array.isArray(e.savingsGoals) ? e.savingsGoals : []; e.savingsGoals.push({ id: uid(), name: name.trim().slice(0,80), target, saved: 0, created: today() }); save(); render(); })(); break; }
+      case 'sgaddfund': { (async () => { const g = (e.savingsGoals || []).find(x => x.id === v); if (!g) return; const amt = mn(await askText({ title: esc(g.name), label: X('المبلغ المضاف للادخار', 'Amount added to savings'), type: 'number', ok: X('أضف', 'Add') })); if (!(amt > 0)) return; g.saved = r2(mn(g.saved) + amt); save(); render(); })(); break; }
       case 'sgdel': ask(X('تحذف هدف الادخار؟', 'Delete savings goal?'), () => { addTombstone('savingsGoals', v); e.savingsGoals = (e.savingsGoals || []).filter(x => x.id !== v); save(); render(); }); break;
       case 'iper': mx.ip = +v; render(); break;
       case 'isort': mx.is = v; render(); break;
@@ -1828,7 +1828,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'lbuy': { const l = e.lists.find(x => x.id === v); if (!l) break; const ck = l.items.filter(i => i.ck); const noP = ck.filter(i => !(mn(i.p) > 0)).length; const items = ck.filter(i => mn(i.p) > 0).map(i => ({ n: i.n, q: mn(i.q) > 0 ? mn(i.q) : 1, p: mn(i.p) })); if (!items.length) { toast(X('اكتب سعر الأصناف المعلّمة الأول', 'Enter prices for the checked items first')); return; } e.tx.push({ id: uid(), d: today(), amt: itemsSum(items), cat: l.cat, note: l.title, items, src: 'list' }); l.items = l.items.filter(i => !i.ck || !(mn(i.p) > 0)); mx.m = today().slice(0, 7); save(); toast(X('اتسجلت المشتريات', 'Purchase recorded') + (noP ? X(` (${noP} من غير سعر فضلوا في القائمة)`, ` (${noP} without price stayed on the list)`) : '')); render(); break; }
       case 'eadd': { const n = $('#mxe-n').value.trim(); if (!n) { toast(X('اكتب الصنف', 'Enter the item')); return; } const o = { n, q: mn($('#mxe-q').value) > 0 ? mn($('#mxe-q').value) : 1, cat: $('#mxe-c').value, store: $('#mxe-s').value, who: $('#mxe-w').value.trim(), prio: $('#mxe-p').value }; const rec = $('#mxe-r').checked; const x = Object.assign({ id: uid(), done: false, d: today() }, o); if (rec) { e.errTpl = e.errTpl || []; const tid = uid(); e.errTpl.push(Object.assign({ id: tid, on: true }, o)); e.tplDone = e.tplDone || []; e.tplDone.push(tid + '|' + mkey(now())); x.tpl = tid; } erq().unshift(x); save(); render(); break; }
       case 'tpldel': e.errTpl = (e.errTpl || []).filter(t => t.id !== v); addTombstone('errTpl', v); save(); render(); break;
-      case 'hhb': { const cur0 = mn(e.hhBudget) || ''; const r = window.prompt(X('ميزانية مشتريات البيت الشهرية (اكتب 0 للإلغاء)', 'Monthly household shopping budget (0 to remove)'), cur0); if (r !== null) { e.hhBudget = Math.max(0, mn(r)); save(); render(); } break; }
+      case 'hhb': { (async () => { const cur0 = mn(e.hhBudget) || ''; const r = await askText({ title: X('ميزانية مشتريات البيت', 'Household shopping budget'), label: X('ميزانية مشتريات البيت الشهرية (اكتب 0 للإلغاء)', 'Monthly household shopping budget (0 to remove)'), value: cur0, type: 'number' }); if (r !== null) { e.hhBudget = Math.max(0, mn(r)); save(); render(); } })(); break; }
       case 'ef': { const [k, val] = v.split('|'); mx.ef = Object.assign({}, mx.ef || {}, { [k]: val }); render(); break; }
       case 'eck': { const x = erq().find(z => z.id === v); if (!x) break; if (x.done) { ask(X('تلغي علامة "اتشترى" وتشيل المشتريات المرتبطة؟', 'Un-mark as bought and remove its purchase?'), () => { errandUndo(x); save(); render(); }); } else errandPaySheet(v); break; }
       case 'epsave': { const x = erq().find(z => z.id === v); const p = mn($('#mxep-p').value), q = mn($('#mxep-q').value) > 0 ? mn($('#mxep-q').value) : 1; if (!x || !(p > 0)) { toast(X('اكتب السعر', 'Enter the price')); return; } const d = $('#mxep-d').value || today(); x.q = q; x.p = p; x.done = true; x.bd = d; e.tx.filter(t => t.er === x.id).forEach(t => addTombstone('tx', t.id)); e.tx = e.tx.filter(t => t.er !== x.id); e.tx.push({ id: uid(), d, amt: lineTot(x), cat: x.cat, note: stName(x.store) + (x.who ? ' · ' + x.who : ''), items: [{ n: x.n, q, p }], src: 'errand', er: x.id }); mx.m = d.slice(0, 7); save(); closeSheet(); toast(X('اتسجل وخُصم من المرتب', 'Recorded and deducted')); render(); break; }
@@ -2000,6 +2000,30 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return d;
   }
   const confirmOverAsk = o => new Promise(res => { confirmOver(o, () => res(true), () => res(false)); });
+  function dlgOver(html) {
+    const d = document.createElement('div'); d.className = 'sheet sheet-over'; d.id = 'dlgx';
+    d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div>${html}</div>`;
+    document.body.appendChild(d);
+    return { d, close: () => d.remove() };
+  }
+  const askText = o => new Promise(res => {
+    const { d, close } = dlgOver(`<h3>${o.title}</h3><div class="fld"><label>${o.label}</label><input id="as-t" type="${o.type === 'number' ? 'number' : 'text'}" inputmode="${o.type === 'number' ? 'decimal' : 'text'}" value="${esc(o.value == null ? '' : String(o.value))}"></div><div class="big-btns"><button class="btn pri" id="as-y">${o.ok || X('حفظ', 'Save')}</button><button class="btn" id="as-n">${o.cancel || X('إلغاء', 'Cancel')}</button></div>`);
+    const inp = d.querySelector('#as-t');
+    const fin = v => { close(); res(v); };
+    d.querySelector('#as-y').onclick = () => fin(inp ? inp.value : '');
+    d.querySelector('#as-n').onclick = () => fin(null);
+    d.addEventListener('click', e => { if (e.target === d) fin(null); });
+    if (inp) { try { inp.focus(); inp.select(); } catch (e) { } inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); fin(inp.value); } }; }
+  });
+  const askChoice = o => new Promise(res => {
+    const btns = o.options.map((x, i) => `<button class="btn ${i === 0 ? 'pri' : ''}" id="ac-${i}">${x[1]}</button>`).join('');
+    const { d, close } = dlgOver(`<h3>${o.title}</h3><p>${o.body}</p><div class="big-btns">${btns}<button class="btn" id="ac-n">${o.cancel || X('إلغاء', 'Cancel')}</button></div>`);
+    const fin = v => { close(); res(v); };
+    o.options.forEach((x, i) => { const b = d.querySelector('#ac-' + i); if (b) b.onclick = () => fin(x[0]); });
+    d.querySelector('#ac-n').onclick = () => fin(null);
+    d.addEventListener('click', e => { if (e.target === d) fin(null); });
+  });
   function bkBanner() {
     const st = state.settings; if (!state.items.length || (st.bkSnooze && st.bkSnooze > Date.now())) return '';
     const age = st.lastBackup ? (Date.now() - st.lastBackup) / 864e5 : null;
@@ -2846,7 +2870,16 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   const sbEmptyOf = s => !s.items.length && !(s.log && s.log.length) && !(s.settings.inbox && s.settings.inbox.length) && !(s.settings.weeklyReviews && Object.keys(s.settings.weeklyReviews).length) && !(s.settings.enPlan && (s.settings.enPlan.start || Object.keys(s.settings.enPlan.days || {}).length || Object.keys(s.settings.enPlan.weeks || {}).length || Object.keys(s.settings.enPlan.tests || {}).length)) && !(s.exp && ['inc','loans','tx','lists','fixed','errands','errTpl','savingsGoals'].some(k => Array.isArray(s.exp[k]) && s.exp[k].length));
   const sbEmpty = () => sbEmptyOf(state);
-  function sbStat(t) { sbMsg = t; const el = $('#sbstat'); if (el) el.textContent = sbStatText(); }
+  function sbStat(t) { sbMsg = t; const el = $('#sbstat'); if (el) el.innerHTML = sbStatHtml(); }
+  function sbStatKind() {
+    if (sbMsg === 'busy') return 'loading';
+    if (sbMsg === 'err' || sbMsg === 'newer' || sbMsg === 'out') return 'error';
+    return '';
+  }
+  function sbStatHtml() {
+    if (!sbSess) return '';
+    return stateHtml(sbStatKind(), sbStatText());
+  }
   function sbStatText() {
     if (!sbSess) return '';
     if (sbMsg === 'busy') return X('بيتزامن...', 'Syncing...');
@@ -2869,8 +2902,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const accountChanged = sbMeta.uid !== sbSess.uid;
     let switchChoice = 'merge';
     if (accountChanged && !sbEmpty()) {
-      const choice = window.prompt(X('الحساب الحالي مختلف عن آخر حساب تمت مزامنته. اختر: 1 = استخدام بيانات الحساب السحابي واستبدال بيانات هذا الجهاز، 2 = دمج بيانات هذا الجهاز مع الحساب الجديد، 3 = إلغاء المزامنة. لا يتم أي تغيير قبل اختيارك.', 'This is a different cloud account. Choose: 1 = use cloud data and replace this device, 2 = merge this device data into the new account, 3 = cancel sync. Nothing changes until you choose.'), '3');
-      if (choice === '1') switchChoice = 'cloud'; else if (choice === '2') switchChoice = 'merge'; else { sbStat(''); return; }
+      const choice = await askChoice({ title: X('حساب مختلف', 'Different account'), body: X('الحساب الحالي مختلف عن آخر حساب تمت مزامنته. لا يتم أي تغيير قبل اختيارك.', 'This is a different cloud account than the last one synced. Nothing changes until you choose.'), options: [['cloud', X('استخدم بيانات السحابة واستبدل الجهاز', 'Use cloud data, replace this device')], ['merge', X('ادمج بيانات هذا الجهاز مع الحساب الجديد', 'Merge this device data into the new account')]], cancel: X('إلغاء المزامنة', 'Cancel sync') });
+      if (choice === 'cloud') switchChoice = 'cloud'; else if (choice === 'merge') switchChoice = 'merge'; else { sbStat(''); return; }
     }
     if (navigator.onLine === false) { sbStat('off'); return; }
     sbBusy = true; sbStat('busy');
@@ -2987,7 +3020,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function cloudBox() {
     const h = `<h2>☁️ ${X('الحفظ السحابي', 'Cloud sync')}</h2><div class="box">`;
-    if (sbSess) return h + `<p class="muted">${X('متصل بحساب', 'Signed in as')} <b dir="ltr">${esc(sbSess.email || '')}</b><br><span id="sbstat">${esc(sbStatText())}</span></p><div class="big-btns"><button class="btn pri" data-sb="now">${X('زامن دلوقتي', 'Sync now')}</button><button class="btn" data-sb="out">${X('تسجيل الخروج', 'Sign out')}</button></div><div class="big-btns"><button class="btn" data-sb="hist">${X('استرجاع نسخة قديمة', 'Restore an older version')}</button></div></div>`;
+    if (sbSess) return h + `<p class="muted">${X('متصل بحساب', 'Signed in as')} <b dir="ltr">${esc(sbSess.email || '')}</b></p><div id="sbstat">${sbStatHtml()}</div><div class="big-btns"><button class="btn pri" data-sb="now">${X('زامن دلوقتي', 'Sync now')}</button><button class="btn" data-sb="out">${X('تسجيل الخروج', 'Sign out')}</button></div><div class="big-btns"><button class="btn" data-sb="hist">${X('استرجاع نسخة قديمة', 'Restore an older version')}</button></div></div>`;
     return h + `<p class="muted">${X('سجّل دخول عشان بياناتك تتحفظ على السحابة وتظهر على كل أجهزتك. التطبيق بيفضل شغال على الجهاز حتى من غير نت.', 'Sign in to save your data in the cloud and see it on all your devices. The app keeps working on this device even offline.')}</p>
     <div class="fld"><label>${X('الإيميل', 'Email')}</label><input id="sbem" type="email" autocomplete="username" dir="ltr"></div>
     <div class="fld"><label>${X('الباسورد', 'Password')}</label><input id="sbpw" type="password" autocomplete="current-password" dir="ltr"></div>
@@ -3030,7 +3063,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       };
     } catch (e) { toast(X('مقدرتش أفتح النسخة دي', 'Could not open that version')); }
   }
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-sb]'); if (!b) return; const a = b.dataset.sb; if (a === 'in') sbLogin(); else if (a === 'out') sbLogout(); else if (a === 'hist') sbHistList(); else if (a === 'now') { sbMeta.dirty = sbMeta.dirty || sbJson() !== sbSent; sbSync().then(() => { const el = $('#sbstat'); if (el) el.textContent = sbStatText(); }); } });
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-sb]'); if (!b) return; const a = b.dataset.sb; if (a === 'in') sbLogin(); else if (a === 'out') sbLogout(); else if (a === 'hist') sbHistList(); else if (a === 'now') { sbMeta.dirty = sbMeta.dirty || sbJson() !== sbSent; sbSync().then(() => { const el = $('#sbstat'); if (el) el.innerHTML = sbStatHtml(); }); } });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'sbpw') sbLogin(); });
   window.addEventListener('online', () => { sbSync(); photoFlush(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });

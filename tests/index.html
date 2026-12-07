@@ -291,9 +291,11 @@
     log(p && Object.keys(JSON.parse(ls(r.w, 'mutabeti_v2')).items[0].done).length === 2, 'T12b merged ticks are also saved on the device');
     // first sign-in on a device that has data, user picks "merge"
     r = await boot({ mutabeti_v2: j(mk({ '2026-11-25': '2026-11-25' })), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS) }, handler(mk({ '2026-11-26': '2026-11-26' })));
-    r.w.prompt = () => '2'; r.w.eval('0'); await sleep(100);
-    // trigger another sync cycle with the merge choice
+    r.w.eval('0'); await sleep(100);
+    // trigger another sync cycle with the merge choice (the shared dialog's merge button)
     r.w.dispatchEvent(new r.w.Event('online'));
+    const mb = await waitFor(() => r.d.getElementById('ac-1'), 8000);
+    if (mb) mb.click();
     p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
     keys = p ? Object.keys(p.body.data.items.find(x => x.id === 'a').done).sort().join(',') : 'no PATCH';
     log(keys === '2026-11-25,2026-11-26', 'T12c merge on first sign-in keeps ticks from both', keys);
