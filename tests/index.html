@@ -273,7 +273,10 @@
     ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)), mutabeti_pin: rec, mutabeti_pin_ts: String(Date.now() - 10 * 60 * 1000) }, c => ({ status: 500 })));
     await waitFor(() => d.getElementById('lockforgot'));
     const removed = []; const orig = w.Storage.prototype.removeItem; w.Storage.prototype.removeItem = function (k) { removed.push(k); return orig.call(this, k); };
-    w.confirm = () => true; d.getElementById('lockforgot').click();
+    d.getElementById('lockforgot').click();
+    const ly = await waitFor(() => d.getElementById('lockdlg-y'));
+    if (ly) ly.click();
+    await sleep(50);
     log(removed.includes('mutabeti_v2') && removed.includes('mutabeti_v2_sbmeta'), 'T11a forgot PIN clears local data and the sync meta', removed.join(','));
   });
 
