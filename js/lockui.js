@@ -6,6 +6,16 @@ import { mountLock, unmountLock } from './lock-react.js';
 export function createLockUI(D) {
   const { X, toast, render } = D;
   let lockedAt = 0, fails = (() => { try { return Math.min(4, Math.max(0, parseInt(localStorage.getItem(PINK + '_f'), 10) || 0)); } catch (e) { return 0; } })(); let blockUntil = (() => { try { return +localStorage.getItem(PINK + '_bu') || 0; } catch (e) { return 0; } })();
+  function eraseConfirm(lockEl, onYes) {
+    if (lockEl.querySelector('#lockdlg')) return;
+    const box = document.createElement('div'); box.id = 'lockdlg'; box.className = 'lockdlg';
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.innerHTML = `<div class="lockdlg-b"><h3>⚠️ ${X('تأكيد', 'Confirm')}</h3><p>${X('لو نسيت الرقم الحل الوحيد إنك تمسح كل بيانات التطبيق من الجهاز ده (وتستورد نسخة احتياطية بعدها). تمسح؟', 'If you forgot the PIN the only way in is to erase all app data on this device (then import a backup). Erase?')}</p><div class="big-btns"><button class="btn bad" id="lockdlg-y">${X('امسح البيانات', 'Erase data')}</button><button class="btn" id="lockdlg-n">${X('إلغاء', 'Cancel')}</button></div></div>`;
+    lockEl.appendChild(box);
+    const y = box.querySelector('#lockdlg-y'), n = box.querySelector('#lockdlg-n');
+    if (y) { y.onclick = () => { box.remove(); onYes(); }; try { y.focus(); } catch (e) { } }
+    if (n) n.onclick = () => box.remove();
+  }
   function showLock() {
     if (document.getElementById('lock')) return; document.body.classList.add('locked');
     const d = document.createElement('div'); d.id = 'lock';
@@ -14,7 +24,7 @@ export function createLockUI(D) {
     document.body.appendChild(d); const inp = d.querySelector('#lockin'); setTimeout(() => inp.focus(), 50);
     const go = async () => { const m = d.querySelector('#lockmsg'); if (Date.now() < blockUntil) { m.textContent = X('استنى شوية وحاول تاني', 'Wait a moment and retry'); return; } const r = pinRec(); if (!r) { unmountLock(); d.remove(); document.body.classList.remove('locked'); return; } let verified = false; try { const v = await verifyPin(inp.value, r); verified = v.ok; if (verified && v.legacy) await migratePin(r, inp.value); } catch (err) { m.textContent = X('القفل الآمن غير متاح في هذا المتصفح. افتح التطبيق عبر HTTPS أو متصفح حديث.', 'Secure PIN support is unavailable. Open the app over HTTPS in a modern browser.'); return; } if (verified) { fails = 0; try { localStorage.removeItem(PINK + '_f'); } catch (e) { } unmountLock(); d.remove(); document.body.classList.remove('locked'); pinTouch(); pinScheduleLock(); } else { fails++; try { localStorage.setItem(PINK + '_f', String(fails)); } catch (e) { } inp.value = ''; m.textContent = X('الرقم غلط', 'Wrong PIN'); if (fails >= 5) { blockUntil = Date.now() + 30000; try { localStorage.setItem(PINK + '_bu', String(blockUntil)); localStorage.removeItem(PINK + '_f'); } catch (e) { } fails = 0; m.textContent = X('محاولات كتير، استنى ٣٠ ثانية', 'Too many tries, wait 30 seconds'); } } };
     d.querySelector('#lockgo').onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
-    d.querySelector('#lockforgot').onclick = () => { if (window.confirm(X('لو نسيت الرقم الحل الوحيد إنك تمسح كل بيانات التطبيق من الجهاز ده (وتستورد نسخة احتياطية بعدها). تمسح؟', 'If you forgot the PIN the only way in is to erase all app data on this device (then import a backup). Erase?'))) { try { localStorage.removeItem(PINK); localStorage.removeItem(KEY); localStorage.removeItem(KEY + '_sbmeta'); } catch (e) { } location.reload(); } };
+    d.querySelector('#lockforgot').onclick = () => eraseConfirm(d, () => { try { localStorage.removeItem(PINK); localStorage.removeItem(KEY); localStorage.removeItem(KEY + '_sbmeta'); } catch (e) { } location.reload(); });
   }
   function lockSettingsBox() {
     const has = !!pinRec();

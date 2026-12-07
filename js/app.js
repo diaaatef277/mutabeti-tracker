@@ -1777,7 +1777,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function mxClick(b) {
     if (extrasClick(b)) return;
     const a = b.dataset.mx, v = b.dataset.a, e = ex();
-    const cf = m => window.confirm(m);
     const ask = (m, fn) => confirmDialog({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: esc(m), ok: X('تأكيد', 'Confirm'), cancel: X('إلغاء', 'Cancel'), danger: true }, fn);
     switch (a) {
       case 'tab': mx.tab = v; render(); break;
@@ -1818,7 +1817,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'ldel': ask(X('تحذف السلفة وكل دفعاتها؟', 'Delete this loan and its payments?'), () => { e.loans = e.loans.filter(x => x.id !== v); addTombstone('loans', v); save(); render(); }); break;
       case 'lsave': loanSave(v); break;
       case 'pay': paySheet(v); break;
-      case 'psave': { const l = e.loans.find(x => x.id === v), amt = mn($('#mxp-a').value); if (!l || !(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } if (amt > loanLeft(l) + 0.005 && !cf(X('المبلغ أكبر من المتبقي. تكمل؟', 'More than the remaining amount. Continue?'))) return; l.pays = l.pays || []; l.pays.push({ id: uid(), d: $('#mxp-d').value || today(), amt }); save(); closeSheet(); render(); break; }
+      case 'psave': { const l = e.loans.find(x => x.id === v), amt = mn($('#mxp-a').value); if (!l || !(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dt = $('#mxp-d').value || today(); const add = () => { l.pays = l.pays || []; l.pays.push({ id: uid(), d: dt, amt }); save(); closeSheet(); render(); }; if (amt > loanLeft(l) + 0.005) { confirmOver({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('المبلغ أكبر من المتبقي. تكمل؟', 'More than the remaining amount. Continue?'), ok: X('تأكيد', 'Confirm'), cancel: X('إلغاء', 'Cancel'), danger: true }, add); return; } add(); break; }
       case 'pdel': { const [li, pi] = v.split('|'); const l = e.loans.find(x => x.id === li); if (l) ask(X('تحذف الدفعة؟', 'Delete this payment?'), () => { l.pays = l.pays.filter(x => x.id !== pi); addTombstone('pays', pi); save(); render(); }); break; }
       case 'lnew': { const t = $('#mxl-title').value.trim(); if (!t) { toast(X('اكتب اسم القائمة', 'Enter a list name')); return; } e.lists.push({ id: uid(), title: t, cat: $('#mxl-cat').value, items: [] }); save(); render(); break; }
       case 'lpre': { const names = (isEn() ? PRE_EN : PRESET)[v]; e.lists.push({ id: uid(), title: X(v === 'food' ? 'بقالة' : v === 'med' ? 'علاج' : 'باقات وتجديدات', v === 'food' ? 'Groceries' : v === 'med' ? 'Medicine' : 'Plan renewals'), cat: v, items: names.map(n => ({ id: uid(), n, q: 1, p: 0, ck: false })) }); save(); render(); break; }
@@ -1989,6 +1988,18 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function confirmDel(title, onYes) {
     confirmDialog({ icon: '🗑', title: 'حذف', body: 'متأكد إنك عايز تحذف العنصر ده؟', item: title, ok: 'حذف', cancel: 'إلغاء', danger: true }, onYes);
   }
+  function confirmOver(o, onYes, onNo) {
+    const d = document.createElement('div'); d.className = 'sheet sheet-over'; d.id = 'cdlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = `<div><h3>${o.icon ? o.icon + ' ' : ''}${o.title}</h3>${o.body ? `<p>${o.body}</p>` : ''}${o.item ? `<p><b>${esc(o.item)}</b></p>` : ''}<div class="big-btns"><button class="btn ${o.danger ? 'bad' : 'pri'}" id="cdel-y">${o.ok}</button><button class="btn" id="cdel-n">${o.cancel}</button></div></div>`;
+    d.addEventListener('click', e => { if (e.target === d) { d.remove(); if (onNo) onNo(); } });
+    document.body.appendChild(d);
+    const y = d.querySelector('#cdel-y'), n = d.querySelector('#cdel-n');
+    if (y) y.onclick = () => { d.remove(); if (onYes) onYes(); };
+    if (n) n.onclick = () => { d.remove(); if (onNo) onNo(); };
+    ensureButtonLabels();
+    return d;
+  }
+  const confirmOverAsk = o => new Promise(res => { confirmOver(o, () => res(true), () => res(false)); });
   function bkBanner() {
     const st = state.settings; if (!state.items.length || (st.bkSnooze && st.bkSnooze > Date.now())) return '';
     const age = st.lastBackup ? (Date.now() - st.lastBackup) / 864e5 : null;
@@ -2881,7 +2892,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         if (row && row.data && Number(row.data.v) > 2) { sbStat('newer'); return; }
         const same = sbMeta.uid === sbSess.uid;
         if (!row) {
-          if (!same && switchChoice === 'cloud' && !sbEmpty()) { if (!window.confirm(X('الحساب السحابي الجديد لا يحتوي على بيانات. هل تريد بدءه فارغًا ومسح بيانات هذا الجهاز؟', 'The new cloud account is empty. Start it empty and replace this device data?'))) { sbStat(''); return; } state = { v: 2, items: [], log: [], settings: { name: '', views: {}, _tombstones: [] } }; sbApplyLocal(state); }
+          if (!same && switchChoice === 'cloud' && !sbEmpty()) { const goEmpty = await confirmOverAsk({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('الحساب السحابي الجديد لا يحتوي على بيانات. هل تريد بدءه فارغًا ومسح بيانات هذا الجهاز؟', 'The new cloud account is empty. Start it empty and replace this device data?'), ok: X('ابدأ فارغًا', 'Start empty'), cancel: X('إلغاء', 'Cancel'), danger: true }); if (!goEmpty) { sbStat(''); return; } state = { v: 2, items: [], log: [], settings: { name: '', views: {}, _tombstones: [] } }; sbApplyLocal(state); }
           if (sbEmpty() && !same) { sbMeta = { rev: 0, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSaveMeta(); sbSent = sbJson(); break; }
           try { localStorage.setItem(KEY + '_presync', JSON.stringify(state)); } catch (e) { }
           const ver = sbVer;
