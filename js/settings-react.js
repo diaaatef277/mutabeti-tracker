@@ -29,7 +29,7 @@ function StCloud(props) {
   const c = props.c;
   return [stH`<h2 key="h">☁️ ${c.title}</h2>`,
     c.signedIn
-      ? stH`<div class="box" key="b"><p class="muted">${c.signedAs} <b dir="ltr">${c.email}</b><br/><span id="sbstat">${c.stat}</span></p><div class="big-btns"><button class="btn pri" data-sb="now">${c.now}</button><button class="btn" data-sb="out">${c.out}</button></div><div class="big-btns"><button class="btn" data-sb="hist">${c.hist}</button></div></div>`
+      ? stH`<div class="box" key="b"><p class="muted">${c.signedAs} <b dir="ltr">${c.email}</b></p><div id="sbstat">${c.stat ? stH`<div class=${'state state-' + c.statKind} role=${c.statKind === 'error' ? 'alert' : 'status'}>${c.statKind === 'loading' ? stH`<i class="spin" aria-hidden="true"></i>` : c.statKind === 'error' ? stH`<b aria-hidden="true">⚠️</b>` : ''}<p>${c.stat}</p></div>` : ''}</div><div class="big-btns"><button class="btn pri" data-sb="now">${c.now}</button><button class="btn" data-sb="out">${c.out}</button></div><div class="big-btns"><button class="btn" data-sb="hist">${c.hist}</button></div></div>`
       : stH`<div class="box" key="b"><p class="muted">${c.desc}</p>
     <div class="fld"><label>${c.emailLabel}</label><input id="sbem" type="email" autoComplete="username" dir="ltr" /></div>
     <div class="fld"><label>${c.pwLabel}</label><input id="sbpw" type="password" autoComplete="current-password" dir="ltr" /></div>
