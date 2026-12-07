@@ -124,7 +124,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const bar = it => `<div class="bar ${pct(it) >= 100 ? 'ok' : ''}"><i style="width:${pct(it)}%"></i></div>`;
   function subParts(it) {
     const d = now(); const p = [];
-    if (it.type === 'book') { if (it.author) p.push(['text', it.author]); if (C.num(it.pages)) p.push(['text', `${C.num(it.read)}/${C.num(it.pages)} ص`]); }
+    if (it.type === 'book') { const pg = C.num(it.pages) ? `${C.num(it.read)}/${C.num(it.pages)} ` + (isEn() ? 'p' : 'ص') : null; if (isEn()) { if (pg) p.push(['text', pg]); if (it.author) p.push(['text', it.author]); } else { if (it.author) p.push(['text', it.author]); if (pg) p.push(['text', pg]); } }
     if (it.type === 'movie') { if (it.year) p.push(['text', it.year]); if (it.rating) p.push(['stars', +it.rating]); }
     if (it.type === 'playlist') { p.push(['text', `باقي ${C.remaining(it)} من ${C.num(it.total)}`]); }
     if (it.type === 'cert') { const dl = C.daysLeft(it.date, d); if (dl != null) p.push(['text', dl > 0 ? `باقي ${dl} يوم` : dl === 0 ? 'الامتحان النهارده' : 'عدّى']); p.push(['text', `${pct(it)}%`]); }
