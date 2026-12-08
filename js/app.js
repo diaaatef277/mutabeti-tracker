@@ -74,7 +74,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     dataRevision++; summaryCache.clear();
     const json = JSON.stringify(state);
     try { try { localStorage.setItem(KEY, json); try { snapTake(json); } catch (e3) { } } finally { try { syncDirty(); } catch (e2) { } } }
-    catch (e) { if (!memoryOnly) { memoryOnly = true; toast('تعذّر الحفظ (المساحة ممتلئة أو التخزين مقفول)، اعمل نسخة احتياطية'); } }
+    catch (e) {
+      // Out of space: the automatic snapshots are ours to lose, the data is not. Free them and try the data once more.
+      let ok = false;
+      try { localStorage.removeItem(SNAPKEY); localStorage.setItem(KEY, json); ok = true; } catch (e2) { }
+      if (ok) { try { syncDirty(); } catch (e3) { } }
+      else if (!memoryOnly) { memoryOnly = true; toast('تعذّر الحفظ (المساحة ممتلئة أو التخزين مقفول)، اعمل نسخة احتياطية'); }
+    }
   }
   // Rolling automatic snapshots kept on this device. They live under their own key, outside the data key and outside the sync protocol, so a bad import, a wrong wipe or a bug stays recoverable while offline or signed out.
   const SNAPKEY = KEY + '_snaps', SNAP_GAP = 15 * 60000, SNAP_MAX = 6, SNAP_BYTES = 1600000;
@@ -86,7 +92,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       if (l.length && l[0].j === json) return;
       l.unshift({ t: now, j: json });
       let s = JSON.stringify(l);
-      while (l.length > 1 && (l.length > SNAP_MAX || s.length > SNAP_BYTES)) { l.pop(); s = JSON.stringify(l); }
+      // Snapshots share the device's storage with the data itself, so they are also capped against the size of that data:
+      // never more than half as much again as the state they protect, so a full device costs the newest history first.
+      const share = Math.max(200000, Math.min(SNAP_BYTES, Math.round(json.length * 1.5)));
+      while (l.length > 1 && (l.length > SNAP_MAX || s.length > share)) { l.pop(); s = JSON.stringify(l); }
       localStorage.setItem(SNAPKEY, s);
     } catch (e) { }
   }
