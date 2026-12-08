@@ -1001,6 +1001,55 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('T52 user text is shown, never executed, on every screen', async () => {
+    const XSS = '<img src=x onerror="window.__xss=1">';
+    const XSS2 = '"><svg onload="window.__xss=2">';
+    const st = baseState([]);
+    st.settings.name = XSS;
+    st.settings.inbox = [{ id: 'inb0000001', text: XSS, created: '2026-12-01', kind: 'note' }];
+    st.items.push(Object.assign(item('a', XSS), { notes: XSS2, todos: [{ t: XSS, d: false }], subtasks: [{ id: 'sub0000001', t: XSS, done: false }], cat: XSS }));
+    st.items.push(Object.assign(item('b', XSS2), { type: 'book', author: XSS, linkedNotes: [{ id: 'ln00000001', text: XSS, created: '2026-12-01' }] }));
+    st.exp = { inc: [{ id: 'inc0000001', d: '2026-12-01', amt: 100, note: XSS }], tx: [{ id: 'tx00000001', d: '2026-12-02', amt: 50, note: XSS2, items: [{ n: XSS, q: 1, p: 50 }] }], loans: [{ id: 'ln00000002', who: XSS, amt: 100, pays: [] }], lists: [{ id: 'ls00000001', title: XSS, items: [{ id: 'li00000001', n: XSS2, q: 1, p: 0 }] }], fixed: [{ id: 'fx00000001', n: XSS, amt: 10, day: 1, cat: 'tel' }] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    const routes = ['#/', '#/tasks', '#/books', '#/money', '#/inbox', '#/settings', '#/day', '#/week', '#/calendar', '#/report', '#/goals', '#/review', '#/more', '#/item/a', '#/item/b', '#/learning', '#/yearplan'];
+    for (const r of routes) { w.__app.go(r); await sleep(320); }
+    log(!w.__xss, 'T52a no payload executed anywhere', String(w.__xss || ''));
+    log(d.querySelectorAll('img[src="x"], svg[onload]').length === 0, 'T52b no injected element exists in the page');
+    w.__app.go('#/tasks'); await sleep(400);
+    log(d.body.textContent.includes('onerror'), 'T52c the payload shows as text where the title is shown');
+  });
+
+  await T('T53 the dialogs that quote his words quote them safely', async () => {
+    const XSS = '<img src=x onerror="window.__xss=1">';
+    const st = baseState([]);
+    st.items.push(Object.assign(item('a', XSS), { notes: 'ملاحظة' }));
+    st.exp = { inc: [], tx: [], loans: [], lists: [], fixed: [], savingsGoals: [{ id: 'sg00000001', name: XSS, target: 1000, saved: 0, created: '2026-12-01' }] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/item/a'); await sleep(400);
+    const del = d.querySelector('[data-act="del"]');
+    if (del) { del.click(); await sleep(500); }
+    log(!w.__xss, 'T53a opening the delete dialog with a hostile title executes nothing');
+    const dlg = d.querySelector('#sheet') || d.querySelector('.dlg') || d.body;
+    log(dlg && dlg.textContent.includes('onerror'), 'T53b and the title appears as text in the dialog');
+    const sheet = d.getElementById('sheet');
+    if (sheet) sheet.click();
+    await sleep(300);
+    w.__app.go('#/money'); await sleep(400);
+    const fund = d.querySelector('[data-mx="sgaddfund"]');
+    if (fund) { fund.click(); await sleep(500); }
+    log(!w.__xss, 'T53c the savings dialog titled with a goal name executes nothing');
+    const sh2 = d.getElementById('sheet');
+    if (sh2) sh2.click();
+    await sleep(300);
+    const ta = d.createElement('textarea'); ta.id = 'jtxt'; ta.value = JSON.stringify(st); d.body.appendChild(ta);
+    const ib = d.createElement('button'); ib.setAttribute('data-act', 'importtxt'); d.body.appendChild(ib); ib.click();
+    await sleep(700);
+    log(!w.__xss, 'T53d the import preview of hostile data executes nothing');
+    log(d.body.textContent.includes('استيراد') || d.body.textContent.includes('Import') || d.body.textContent.includes('onerror'), 'T53e the preview still opens');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
