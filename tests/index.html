@@ -1001,6 +1001,25 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('T43 the import says what actually changed', async () => {
+    const local = baseState([item('a', 'مهمة ١'), item('b', 'مهمة ٢')]);
+    const { w, d } = await boot({ mutabeti_v2: j(local), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const backup = { v: 2, items: [item('a', 'مهمة ١'), item('b', 'مهمة ٢'), item('c', 'مهمة ٣'), Object.assign(item('d', 'كتاب'), { type: 'book' })], log: [{ id: 'l1', d: '2026-12-01', k: 'p' }], settings: { name: '', views: {}, _tombstones: [] } };
+    w.__app.importText(JSON.stringify(backup));
+    const okBtn = await waitFor(() => d.querySelector('[data-act="importConfirm"]'), 4000);
+    log(!!okBtn, 'T43a the preview still comes before the restore');
+    if (okBtn) okBtn.click();
+    await sleep(700);
+    const r = w.__app.lastImportReport;
+    log(!!r && r.before.items === 2 && r.after.items === 4, 'T43b the report counts items before and after', r ? r.before.items + '->' + r.after.items : 'none');
+    const task = r && r.rows.find(x => x.b === 2 && x.a === 3);
+    log(!!task && task.d === 1, 'T43c the tasks row shows 2 -> 3 with +1', task ? j(task) : 'no row');
+    log(!!r && r.before.log === 0 && r.after.log === 1, 'T43d focus sessions are counted', r ? r.before.log + '->' + r.after.log : '');
+    const shown = d.getElementById('sheet');
+    log(!!shown && /تقرير الاستيراد/.test(shown.textContent), 'T43e the report is on screen after the restore', shown ? shown.textContent.slice(0, 40) : 'no sheet');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

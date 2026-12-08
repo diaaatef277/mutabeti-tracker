@@ -2429,12 +2429,27 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     sheet(`<h3>📦 ${X('معاينة النسخة الاحتياطية','Backup preview')}</h3><p class="muted">${X('راجع محتويات الملف قبل استبدال بيانات التطبيق.','Review the backup contents before replacing app data.')}</p><div class="import-preview-grid"><div class="box"><b>${v.items.length}</b><div class="muted">${X('عنصر','Items')}</div></div><div class="box"><b>${(v.log||[]).filter(l=>l.k==='p'&&l.kind!=='break').length}</b><div class="muted">${X('جلسة تركيز','Focus sessions')}</div></div><div class="box"><b>${expCounts}</b><div class="muted">${X('سجل مالي','Finance records')}</div></div><div class="box"><b>${lost}</b><div class="muted">${X('عناصر غير صالحة تم استبعادها','Invalid items excluded')}</div></div></div><div class="box list">${counts.length ? counts.map(x=>`<div class="row"><span>${x.label}</span><b>${x.n}</b></div>`).join('') : `<div class="empty">${X('لا توجد عناصر','No items')}</div>`}</div><div class="muted">${X('البيانات الحالية على هذا الجهاز','Current items on this device')}: ${state.items.length}. ${X('سيتم حفظ نسخة منها قبل الاستبدال.','A copy will be saved before replacement.')}</div>${lost ? `<p class="muted" style="color:var(--warn)">⚠️ ${X('بعض السجلات غير الصالحة سيتم استبعادها.','Some invalid records will be excluded.')}</p>` : ''}<div class="big-btns"><button class="btn pri" data-act="importConfirm">${X('تأكيد الاستعادة','Confirm restore')}</button><button class="btn" data-act="importCancel">${X('إلغاء','Cancel')}</button></div>`);
     return true;
   }
+  // The import used to end on a one-line toast. It now says what actually changed on this device: per type before -> after,
+  // plus focus sessions and money records, so a restore can be checked instead of trusted.
+  let lastImportReport = null;
+  const moneyCount = e => e ? ['tx','inc','loans','lists','fixed','errands','savingsGoals'].reduce((n,k)=>n+(Array.isArray(e[k])?e[k].length:0),0) : 0;
+  const countByType = items => { const m = {}; (items||[]).forEach(i => { if (i && i.type) m[i.type] = (m[i.type]||0)+1; }); return m; };
+  const importSnapshot = s => ({ items: (s.items||[]).length, byType: countByType(s.items), log: (s.log||[]).length, money: moneyCount(s.exp) });
+  function showImportReport(before, after) {
+    const types = [['task','المهام','Tasks'],['habit','العادات','Habits'],['book','الكتب','Books'],['movie','الأفلام','Movies'],['playlist','الكورسات','Courses'],['cert','الشهادات','Certificates'],['plan','الخطط','Plans']];
+    const rows = types.map(([k,a,e]) => ({ label: X(a,e), b: before.byType[k]||0, a: after.byType[k]||0 })).map(r => Object.assign(r, { d: r.a - r.b })).filter(r => r.b || r.a);
+    lastImportReport = { before, after, rows };
+    const dl = d => d === 0 ? '—' : (d > 0 ? '+' + d : String(d));
+    sheet(`<h3>📦 ${X('تقرير الاستيراد','Import report')}</h3><p class="muted">${X('إيه اللي اتغير على الجهاز بعد الاستعادة.','What changed on this device after the restore.')}</p><div class="box list">${rows.length ? rows.map(r => `<div class="row"><span>${esc(r.label)}</span><b>${r.b} → ${r.a} <small class="muted">${dl(r.d)}</small></b></div>`).join('') : `<div class="empty">${X('مفيش عناصر','No items')}</div>`}</div><div class="box list"><div class="row"><span>${X('جلسات التركيز','Focus sessions')}</span><b>${before.log} → ${after.log} <small class="muted">${dl(after.log - before.log)}</small></b></div><div class="row"><span>${X('سجلات مالية','Finance records')}</span><b>${before.money} → ${after.money} <small class="muted">${dl(after.money - before.money)}</small></b></div></div><div class="big-btns"><button class="btn pri" data-act="importdone">${X('تمام','Done')}</button></div>`);
+  }
   function confirmImport() {
     const v = pendingImport; if (!v) return;
     pendingImport = null;
     try { localStorage.setItem(KEY + '_prev', JSON.stringify(state)); } catch (e) { }
+    const before = importSnapshot(state);
     v.items.forEach(it => { if (['book', 'movie', 'cert', 'playlist'].includes(it.type) && isFin(it) && !it.doneDate) it.doneDate = '0000-00-00'; });
-    state = v; save(); closeSheet(); toast(X('تم الاستيراد: ','Imported: ') + v.items.length + X(' عنصر',' items')); go('#/');
+    state = v; save();
+    showImportReport(before, importSnapshot(state)); // replaces the preview sheet in place; the home screen comes when he closes it
   }
   function onImportFile(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => doImport(String(r.result)); r.readAsText(f); e.target.value = ''; }
 
@@ -2566,6 +2581,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'restoreprev': { try { const raw = localStorage.getItem(KEY + '_prev'); if (raw) doImport(raw); } catch (e) { } break; }
       case 'snaprest': { snapRestore(+(b.dataset.i || 0)); break; }
       case 'importConfirm': confirmImport(); break;
+      case 'importdone': closeSheet(); go('#/'); break;
       case 'importCancel': pendingImport = null; closeSheet(); break;
       case 'reloadapp': location.reload(); break;
       case 'snooze': state.settings.bkSnooze = Date.now() + 864e5; save(); render(); break;
@@ -3069,7 +3085,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
-  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush };
+  window.__app = { get state() { return state; }, get lastImportReport() { return lastImportReport; }, Core: C, render, go, importText: doImport, photoFlush };
   render();
   setTimeout(() => { photoFlush(); }, 1500);
   if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }
