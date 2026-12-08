@@ -20,6 +20,10 @@ export function makePage() {
   };
 }
 
+/* A cover or avatar image removes itself when the file behind it is gone. The old templates wrote the inline
+   onerror attribute; React sets it through a ref, and five screens were each carrying the same one-liner. */
+export const imgOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
+
 /* Shared page header (title, subtitle, primary action, optional stat cards). Same markup as phHtml() in app.js. */
 export function pageHead(h, d) {
   return [h`<div class="pg-head" key="ph"><div class="pg-title"><h1>${d.title}</h1><p class="pg-sub">${d.sub}</p></div>${d.btn ? h`<button class="btn pri" data-act="add" data-t=${d.btn.t}>${d.btn.label}</button>` : ''}</div>`,

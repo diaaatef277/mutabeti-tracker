@@ -1,12 +1,11 @@
 /* React: the Year plan screen (🧭) rendered with React 18 via js/reactpage.js (vendored UMD + htm, no build step). Markup, attributes and behavior match the old yearPlan() string template exactly; all data and text are computed in app.js (yearPlanData) and actions still flow through the delegated data-act handlers. */
-import { makePage } from './reactpage.js';
+import { makePage, imgOnerr } from './reactpage.js';
 
 const ypPg = makePage(), ypH = ypPg.h, ypSt = ypPg.st;
-const ypOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
 
 function YpCover(props) {
   const it = props.it;
-  return ypH`<div class="cov " ref=${ypSt('--g:' + it.coverGrad)}><div class="ph"><b>${it.icon}</b>${it.title}</div>${it.coverSrc ? ypH`<img src=${it.coverSrc} alt="" loading="lazy" ref=${ypOnerr} />` : ''}</div>`;
+  return ypH`<div class="cov " ref=${ypSt('--g:' + it.coverGrad)}><div class="ph"><b>${it.icon}</b>${it.title}</div>${it.coverSrc ? ypH`<img src=${it.coverSrc} alt="" loading="lazy" ref=${imgOnerr} />` : ''}</div>`;
 }
 
 function YpSub(props) {
