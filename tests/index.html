@@ -1001,6 +1001,20 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('T59 a React-rendered screen owns its own nodes', async () => {
+    const bk = Object.assign(item('b1', 'كتاب'), { type: 'book' });
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([bk])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/item/b1'; w.__app.render(); await sleep(700);
+    const inp = d.querySelector('#cfile');
+    log(!!inp, 'T59a the detail screen renders the cover picker');
+    log(!!inp && typeof inp.onchange !== 'function', 'T59b nothing attaches a property handler to the React-rendered input', inp ? String(inp.onchange) : 'no input');
+    log(!!d.querySelector('#view [data-act="coverurl"]'), 'T59c the cover actions still render on the React screen');
+    let threw = '';
+    try { if (inp) { inp.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(150); } } catch (e) { threw = String(e && e.message || e); }
+    log(!threw, 'T59d the delegated change handler runs without touching a missing file', threw || 'no error');
+    w.location.hash = '#/'; w.__app.render(); await sleep(200);
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
