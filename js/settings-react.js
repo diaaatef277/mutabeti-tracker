@@ -55,6 +55,7 @@ function StLock(props) {
     <div class="fld"><label>${L.l1}</label><input id="pin1" type="password" inputMode="numeric" maxLength="12" autoComplete="off" /></div>
     <div class="fld"><label>${L.l2}</label><input id="pin2" type="password" inputMode="numeric" maxLength="12" autoComplete="off" /></div>
     ${L.has ? stH`<div class="fld" key="cur"><label>${L.l0}</label><input id="pin0" type="password" inputMode="numeric" maxLength="12" autoComplete="off" /></div>` : ''}
+    <p class="muted pinhint">${L.hint}</p>
     <div class="big-btns"><button class="btn pri" data-mx="pinset">${L.set}</button>${L.off ? stH`<button class="btn bad" data-mx="pinoff" key="off">${L.off}</button>` : ''}</div></div>`];
 }
 

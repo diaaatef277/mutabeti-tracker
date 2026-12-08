@@ -896,7 +896,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         desc: X('رقم سري بيتطلب عند فتح التطبيق وبعد ما تغيب عنه ٥ دقايق أو أكتر. ده قفل شاشة بس: البيانات نفسها مش متشفّرة، ومحدش يقدر يفتح التطبيق من غير الرقم، لكن اللي معاه جهازك ومعاه خبرة ممكن يوصلها من المتصفح. لو نسيت الرقم لازم تمسح البيانات.', 'A PIN is required when the app opens and after you have been away for 5 minutes or more. This is a screen lock only: the data is not encrypted. If you forget the PIN you must erase the data.'),
         l1: has ? X('رقم جديد (٤ إلى ١٢ رقم)', 'New PIN (4 to 12 digits)') : X('الرقم السري (٤ إلى ١٢ رقم)', 'PIN (4 to 12 digits)'),
         l2: X('أكّد الرقم', 'Confirm PIN'), l0: X('الرقم الحالي', 'Current PIN'),
-        set: has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock'), off: has ? X('إلغاء القفل', 'Turn off lock') : null
+        set: has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock'), off: has ? X('إلغاء القفل', 'Turn off lock') : null,
+        hint: X('٦ أرقام أو أكتر أأمن من ٤. القفل بيبطّأ المحاولات على التطبيق، لكنه مش حماية من التخمين لو حد أخد نسخة من بيانات المتصفح.', "Six digits or more is safer than four. The lock slows attempts inside the app, but it is not protection against guessing if someone copies the browser's data.")
       },
       install: {
         title: '📲 ' + X('التثبيت والعمل بدون نت', 'Install and offline'),

@@ -368,3 +368,4 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .lockdlg-b h3{margin:0 0 8px;font-size:18px;font-weight:800}
 .lockdlg-b p{margin:0 0 4px;color:var(--tx2)}
 .dhead .pg-acts{display:flex;gap:6px;align-items:center;flex:none}
+.pinhint{margin:0 0 10px;font-size:13px;line-height:1.5}
