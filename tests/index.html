@@ -1001,6 +1001,24 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('T39 imported money data is cleaned before it reaches the ledger', async () => {
+    const st = baseState([]);
+    st.exp = { inc: [], loans: [], tx: [{ id: 't1', d: '2026-12-01', amt: 'abc' }, { id: 't2', d: 'not-a-date', amt: 50 }],
+      fixed: [{ id: 'f1', n: 'Net', amt: 'x', day: 99, start: 'bad' }, { id: 'f2', n: 'Rent', amt: 3000, day: -4, start: '2026-12' }],
+      errands: [], errTpl: [{ id: 'p1', n: 'Milk', q: -3 }], lists: [], fxskip: [], tplDone: [] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const e = w.__app.state.exp || {};
+    const t1 = (e.tx || []).find(x => x.id === 't1'), t2 = (e.tx || []).find(x => x.id === 't2');
+    log(!!t1 && typeof t1.amt === 'number' && t1.amt === 0, 'T39a an unusable expense amount becomes a number', t1 && typeof t1.amt + ':' + t1.amt);
+    log(!!t2 && t2.amt === 50 && /^\d{4}-\d{2}-\d{2}$/.test(String(t2.d)), 'T39b a good amount survives and a bad date is replaced', t2 && t2.amt + ' ' + t2.d);
+    const f1 = (e.fixed || []).find(x => x.id === 'f1'), f2 = (e.fixed || []).find(x => x.id === 'f2');
+    log(!!f1 && f1.amt === 0 && f1.day === 1 && f1.start === undefined, 'T39c a fixed expense with a broken amount, day and start month is cleaned', j(f1));
+    log(!!f2 && f2.day === 1 && f2.start === '2026-12', 'T39d a day outside the month is clamped and a good start month kept', j(f2));
+    const tp = (e.errTpl || []).find(x => x.id === 'p1');
+    log(!!tp && tp.q === 1, 'T39e a recurring errand with a negative quantity becomes one', tp && tp.q);
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
