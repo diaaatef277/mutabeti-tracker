@@ -1,11 +1,12 @@
 /* React: the Dashboard screen (🏠) rendered with React 18 via js/reactpage.js (vendored UMD + htm, no build step). Markup, attributes and behavior match the old dashboard() + mxMini() string templates exactly; all data and text are computed in app.js (dashboardData) and actions still flow through the delegated data-act/data-fsel handlers. */
-import { makePage, imgOnerr } from './reactpage.js';
+import { makePage, imgOnerr, X } from './reactpage.js';
 
 const dashPg = makePage(), dashH = dashPg.h, dashSt = dashPg.st;
+const dashOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
 
 function DashCover(props) {
   const it = props.it, cls = props.cls || '';
-  return dashH`<div class=${'cov ' + cls} ref=${dashSt('--g:' + it.coverGrad)}><div class="ph"><b>${it.icon}</b>${it.title}</div>${it.coverSrc ? dashH`<img src=${it.coverSrc} alt="" loading="lazy" ref=${imgOnerr} />` : ''}</div>`;
+  return dashH`<div class=${'cov ' + cls} ref=${dashSt('--g:' + it.coverGrad)}><div class="ph"><b>${it.icon}</b>${it.title}</div>${it.coverSrc ? dashH`<img src=${it.coverSrc} alt="" loading="lazy" ref=${dashOnerr} />` : ''}</div>`;
 }
 
 function DashSub(props) {
