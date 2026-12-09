@@ -1850,7 +1850,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-mx]'); if (b) { e.preventDefault(); mxClick(b); } });
   document.addEventListener('input', e => {
-    const el = e.target, k = el.dataset && el.dataset.mxi; if (!k) return; const p = k.split('|');
+    const el = e.target, k = el.dataset && el.dataset.mxi;
+    if (el && el.id && el.id.indexOf('newcat-') === 0) ckeep[el.id] = el.value;
+    if (!k) return; const p = k.split('|');
     if (k === 'pt') mx.pasteTxt = el.value; else if (k === 'jt') mx.jsonTxt = el.value;
     else if (k === 'cq') { mx.cq = el.value; debounceSearch('mx-price', () => updateOnly('#mx-price-results', mxCompare())); }
     else if (k === 'buyq') { mx.buyq = el.value; debounceSearch('mx-buy', () => updateOnly('#buy-results', `<div id="buy-results">${mxBuyResults()}</div>`)); }
@@ -2261,12 +2263,23 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     });
   }
   let lastRoute = null;
+  // The new-category fields commit on Enter or the add button, and every render remounts the React tree, so a
+  // category name typed but not yet added used to vanish. Keep it per field and put it back after each render;
+  // catAdd clears its own key once the category is added.
+  const ckeep = {};
+  function cRestore() {
+    for (const id in ckeep) {
+      const el = document.getElementById(id);
+      if (el && el.value !== ckeep[id]) el.value = ckeep[id];
+    }
+  }
   function render() {
     const y = window.scrollY, route = location.hash || '#/';
     try { renderInner(); } catch (err) { console.error(err); showCrash(err); }
     hydratePhotos();
     try { window.scrollTo(0, route === lastRoute ? y : 0); } catch (e) { }
     lastRoute = route;
+    cRestore();
   }
   function showCrash(err) {
     const v = $('#view'); if (!v) return;
@@ -2617,7 +2630,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     renderCmd(); $('#cmdq').addEventListener('input', renderCmd); setTimeout(() => $('#cmdq') && $('#cmdq').focus(), 40);
   }
   function setCats(g, l) { state.settings.cats = state.settings.cats || {}; if (l) state.settings.cats[g] = l; else delete state.settings.cats[g]; save(); render(); }
-  function catAdd(g) { const el = $('#newcat-' + g); const v = el && el.value.trim(); if (!v) return; const l = catList(g).slice(); if (l.includes(v)) { toast('التصنيف موجود'); return; } l.push(v); setCats(g, l); }
+  function catAdd(g) { const el = $('#newcat-' + g); const v = el && el.value.trim(); if (!v) return; const l = catList(g).slice(); if (l.includes(v)) { toast('التصنيف موجود'); return; } l.push(v); delete ckeep['newcat-' + g]; setCats(g, l); }
   document.addEventListener('change', e => {
     if (e.target && e.target.dataset && e.target.dataset.enDay) {
       const p = enPlanState(), k = e.target.dataset.enDay;
