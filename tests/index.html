@@ -1972,6 +1972,21 @@
     log(!w.__app.state.items[0].due, 'T77c a real clear still removes the date', String(w.__app.state.items[0].due));
   });
 
+  await T('T78 a review week label says which year it is', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'أ', hard: '', next: '', updated: 1 }, '2028-01-01': { good: 'ب', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/review'); await sleep(900);
+    const chips = [...d.querySelectorAll('[data-act="rvweek"]')];
+    const labels = chips.map(c => c.textContent.trim());
+    log(labels.length >= 2, 'T78a both weeks are listed', labels.join(' | '));
+    log(labels.some(x => /2026/.test(x)) && labels.some(x => /2028/.test(x)), 'T78b each chip names its year', labels.join(' | '));
+    const byWeek = k => { const c = chips.find(x => x.dataset.w === k); return c ? c.textContent.trim() : ''; };
+    log(/2028/.test(byWeek('2028-01-01')) && /2026/.test(byWeek('2026-11-28')), 'T78c each week carries its own year', byWeek('2028-01-01') + ' | ' + byWeek('2026-11-28'));
+    const head = (d.querySelector('.muted') || {}).textContent || '';
+    log(/\d{4}/.test(head), 'T78d the heading names the year too', head.trim().slice(0, 60));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
