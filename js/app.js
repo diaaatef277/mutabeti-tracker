@@ -185,8 +185,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
     return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
   };
-  const dmyField = (attr, iso) => `<input ${attr} type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(dmyOf(iso))}">`;
-  const dateVal = sel => { const el = typeof sel === 'string' ? $(sel) : sel; return isoOfDmy(el ? el.value : ''); };
+  // A date field is a visible dd/mm/yyyy box with the device's own date input laid over it, invisible. Tapping
+  // anywhere on the box opens the phone's calendar picker, which is what he uses; the box always reads dd/mm/yyyy
+  // and the input holds ISO, so nothing that is not a real date can be typed or displayed.
+  const dmyField = (attr, iso) => `<span class="dtwrap"><span class="dttext${iso ? '' : ' empty'}" aria-hidden="true">${esc(dmyOf(iso) || 'dd/mm/yyyy')}</span><input ${attr} type="date" value="${esc(iso || '')}"></span>`;
+  const dtSync = el => { const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return; const v = dmyOf(el.value); t.textContent = v || 'dd/mm/yyyy'; t.classList.toggle('empty', !v); };
+  // A native date input only ever holds '' or yyyy-mm-dd, so this returns ISO or '' and never a bad date.
+  const dateVal = sel => { const el = typeof sel === 'string' ? $(sel) : sel; const v = String(el && el.value != null ? el.value : '').trim(); if (!v) return ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) && isoOfDmy(v) ? v : null; };
   const badDate = () => toast(X('التاريخ لازم يكون يوم/شهر/سنة', 'Date must be dd/mm/yyyy'));
   const stars = n => n ? `<span class="stars">${'★'.repeat(n)}</span>` : '';
   const pct = it => Math.round(C.progress(it) * 100);
@@ -1983,6 +1988,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const q = mn($('#mxq-' + id).value); l.items.push({ id: uid(), n, q: q > 0 ? q : 1, p: mn($('#mxpr-' + id).value), ck: false }); save(); render(); setTimeout(() => { const el = $('#mxn-' + id); if (el) el.focus(); }, 30);
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-mx]'); if (b) { e.preventDefault(); mxClick(b); } });
+  // The visible dd/mm/yyyy box follows its date input, on both the plain and the React-rendered screens.
+  ['input', 'change'].forEach(ev => document.addEventListener(ev, e => { const el = e.target; if (el && el.matches && el.matches('.dtwrap input[type=date]')) dtSync(el); }, true));
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset && el.dataset.mxi;
     if (k === 'rvg' || k === 'rvh' || k === 'rvn') { rv[k === 'rvg' ? 'good' : k === 'rvh' ? 'hard' : 'next'] = el.value; return; }
@@ -1993,7 +2000,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (k === 'pt') mx.pasteTxt = el.value; else if (k === 'jt') mx.jsonTxt = el.value;
     else if (k === 'cq') { mx.cq = el.value; debounceSearch('mx-price', () => updateOnly('#mx-price-results', mxCompare())); }
     else if (k === 'buyq') { mx.buyq = el.value; debounceSearch('mx-buy', () => updateOnly('#buy-results', `<div id="buy-results">${mxBuyResults()}</div>`)); }
-    else if (mx.draft) { const d = mx.draft; if (k === 'dd') { const iso = isoOfDmy(el.value); if (iso) d.d = iso; } else if (k === 'ds') d.store = el.value; else if (k === 'dc') d.cat = el.value; else if (p[0] === 'dn') d.items[+p[1]].n = el.value; else if (p[0] === 'dq') d.items[+p[1]].q = el.value; else if (p[0] === 'dp') d.items[+p[1]].p = el.value; updDraft(); }
+    else if (mx.draft) { const d = mx.draft; if (k === 'dd') { const iso = dateVal(el); if (iso) d.d = iso; } else if (k === 'ds') d.store = el.value; else if (k === 'dc') d.cat = el.value; else if (p[0] === 'dn') d.items[+p[1]].n = el.value; else if (p[0] === 'dq') d.items[+p[1]].q = el.value; else if (p[0] === 'dp') d.items[+p[1]].p = el.value; updDraft(); }
   });
   document.addEventListener('change', e => {
     const el = e.target; if (el.id === 'cfile') { onCoverFile(e); return; } // the cover picker lives on a React-rendered screen, so the handler is delegated here instead of being attached to the node
@@ -2558,7 +2565,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const title = $('#f-title').value.trim();
     if (!title) { toast('اكتب العنوان الأول'); $('#f-title').focus(); return; }
     const it = Object.assign({ id: uid(), type, title, created: C.ymd(now()), todos: [], notes: '' }, DEFAULTS[type]);
-    document.querySelectorAll('#sheet [data-new]').forEach(el => { const k = el.dataset.f; const f = T[type].fields.find(x => x[0] === k); let v = el.value; if (f[2] === 'date') { const iso = isoOfDmy(v); if (iso === null) return; v = iso; } if (f[2] === 'num' || k === 'rating') v = C.num(v); if ((k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) return; if (k === 'weeklyEstimateMin' && (el.value === '' || !(v >= 1) || v > 1000000)) return; it[k] = v; });
+    document.querySelectorAll('#sheet [data-new]').forEach(el => { const k = el.dataset.f; const f = T[type].fields.find(x => x[0] === k); let v = el.value; if (f[2] === 'date') { const iso = dateVal(el); if (iso === null) return; v = iso; } if (f[2] === 'num' || k === 'rating') v = C.num(v); if ((k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) return; if (k === 'weeklyEstimateMin' && (el.value === '' || !(v >= 1) || v > 1000000)) return; it[k] = v; });
     if (it.type === 'task' || it.type === 'habit') it.done = {};
     if (it.type === 'task' && it.freq !== 'once') delete it.due;
     if (it.type === 'task' && it.freq !== 'weekly') delete it.wd;
@@ -2855,7 +2862,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       delete fkeep['en|' + w];
       p.tests[w] = { score, _u: Date.now() }; save(); toast(X('تم حفظ الدرجة','Score saved')); return;
     }
-    if (e.target.id === 'day-date') { const iso = isoOfDmy(e.target.value); if (iso === null) return; if (iso) { dayViewDate = iso; render(); } return; }
+    if (e.target.id === 'day-date') { const iso = dateVal(e.target); if (iso === null) return; if (iso) { dayViewDate = iso; render(); } return; }
     if (e.target.dataset && e.target.dataset.subtaskEdit) { const it0 = find(e.target.dataset.id), st = it0 && (it0.subtasks || []).find(x => x.id === e.target.dataset.subtaskEdit), v = e.target.value.trim(); if (st && v) { st.t = v.slice(0,500); st.updated = Date.now(); save(); } else if (st) { e.target.value = st.t; toast('اكتب اسم المهمة الفرعية'); } return; }
     if (e.target.dataset && e.target.dataset.fsel) { const d = e.target.dataset, v = e.target.value, q0 = qs[d.k] || {}; if (d.fsel === 'ctype') qs[d.k] = Object.assign(q0, { t: v, st: 'all' }); else if (d.fsel === 'cst') qs[d.k] = Object.assign(q0, { st: v }); else if (d.fsel === 'cgn') qs[d.k] = Object.assign(q0, { g: v }); else if (d.fsel === 'cpl') qs[d.k] = Object.assign(q0, { pl: v }); else if (d.fsel === 'tsort') tf.sort = v; else if (d.fsel === 'tfreq') tf.freq = v; else if (d.fsel === 'tcat') tf.cat = v; else if (d.fsel === 'mxtab') mx.tab = v; else if (d.fsel === 'iper') mx.ip = +v; else if (d.fsel === 'isort') mx.is = v; render(); return; }
     if (e.target.dataset && e.target.dataset.te != null && e.target.dataset.id) {
@@ -2871,7 +2878,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const id = location.hash.split('/')[2]; const it = find(id); if (!it) return;
     delete fkeep['f|' + id + '|' + k];
     const f = T[it.type].fields.find(x => x[0] === k);
-    let v = el.value; if (f && f[2] === 'date') { const iso = isoOfDmy(v); if (iso === null) { toast('التاريخ لازم يكون يوم/شهر/سنة'); return; } v = iso; } if (f && (f[2] === 'num')) v = C.num(v); if (k === 'rating') v = C.num(v);
+    let v = el.value; if (f && f[2] === 'date') { const iso = dateVal(el); if (iso === null) { toast('التاريخ لازم يكون يوم/شهر/سنة'); return; } v = iso; } if (f && (f[2] === 'num')) v = C.num(v); if (k === 'rating') v = C.num(v);
     if (it.type === 'task' && (k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) { delete it[k]; addTombstone(k === 'startTime' ? 'taskField_startTime' : 'taskField_durationMin', it.id); save(); render(); return; }
     if (it.type === 'task' && k === 'startTime' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v))) { delete it[k]; save(); render(); return; }
     if (k === 'title') { v = v.replace(/\s+/g, ' ').trim(); if (!v) { el.value = it.title; toast('العنوان مينفعش يبقى فاضي'); return; } }

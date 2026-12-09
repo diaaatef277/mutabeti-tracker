@@ -1687,38 +1687,72 @@
     log(p3.length === 3 && s3 === 100, 'T68c three equal categories still total 100', p3.join('+') + '=' + s3);
   });
 
-  await T('T69 date fields are dd/mm/yyyy and store ISO', async () => {
+  await T('T69 date fields open the device picker, read dd/mm/yyyy and store ISO', async () => {
     const st = baseState([]);
     st.exp = { inc: [], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
     const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const box = () => { const t = d.querySelector('#mxb2-d'); const w2 = t ? t.closest('.dtwrap') : null; const x = w2 ? w2.querySelector('.dttext') : null; return x ? x.textContent.trim() : ''; };
     w.__app.go('#/money'); await sleep(900);
     const buy = d.querySelector('[data-mx="buyadd"]');
     if (buy) buy.click();
     await sleep(500);
     const f = d.getElementById('mxb2-d');
-    log(!!f && f.type === 'text' && /^\d{2}\/\d{2}\/\d{4}$/.test(f.value), 'T69a the purchase date field shows dd/mm/yyyy', f ? f.type + ' ' + f.value : 'missing');
+    log(!!f && f.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(f.value), 'T69a the purchase date field is a native date input holding ISO', f ? f.type + ' ' + f.value : 'missing');
+    log(/^\d{2}\/\d{2}\/\d{4}$/.test(box()), 'T69b the visible box reads dd/mm/yyyy', box());
     if (f) {
       d.getElementById('mxb2-a').value = '120';
-      f.value = '05/03/2026';
+      f.value = '2026-03-05'; f.dispatchEvent(new w.Event('change', { bubbles: true }));
+      await sleep(300);
       const save = d.querySelector('[data-mx="bsave2"]'); if (save) save.click();
       await sleep(700);
       const tx = w.__app.state.exp.tx;
-      log(tx.length === 1 && tx[0].d === '2026-03-05', 'T69b a date typed as dd/mm/yyyy is stored as ISO', JSON.stringify(tx.map(t => t.d)));
+      log(tx.length === 1 && tx[0].d === '2026-03-05', 'T69c the picked day is stored as ISO', JSON.stringify(tx.map(t => t.d)));
     }
     w.__app.go('#/day'); await sleep(900);
     const dd = d.getElementById('day-date');
-    log(!!dd && dd.type === 'text' && /^\d{2}\/\d{2}\/\d{4}$/.test(dd.value), 'T69c the Today schedule date field shows dd/mm/yyyy', dd ? dd.type + ' ' + dd.value : 'missing');
+    const ddBox = dd && dd.closest('.dtwrap') ? dd.closest('.dtwrap').querySelector('.dttext').textContent.trim() : '';
+    log(!!dd && dd.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(dd.value) && /^\d{2}\/\d{2}\/\d{4}$/.test(ddBox), 'T69d the Today schedule date is a picker that reads dd/mm/yyyy', dd ? dd.type + ' ' + dd.value + ' / ' + ddBox : 'missing');
     const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
     const b2 = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     b2.w.__app.go('#/item/a'); await sleep(1000);
     const df = b2.d.querySelector('[data-f="due"]');
-    log(!!df && df.type === 'text' && df.value === '20/12/2026', 'T69d the item date field shows dd/mm/yyyy', df ? df.type + ' ' + df.value : 'missing');
+    const dBox = df && df.closest('.dtwrap') ? df.closest('.dtwrap').querySelector('.dttext').textContent.trim() : '';
+    log(!!df && df.type === 'date' && df.value === '2026-12-20' && dBox === '20/12/2026', 'T69e the task due date is a picker showing 20/12/2026', df ? df.type + ' ' + df.value + ' / ' + dBox : 'missing');
     if (df) {
-      df.value = '05/03/2026';
+      df.value = '2026-03-05';
       df.dispatchEvent(new b2.d.defaultView.Event('change', { bubbles: true }));
       await sleep(500);
-      log(b2.w.__app.state.items[0].due === '2026-03-05', 'T69e editing the item date stores ISO', String(b2.w.__app.state.items[0].due));
+      log(b2.w.__app.state.items[0].due === '2026-03-05', 'T69f editing the due date stores ISO', String(b2.w.__app.state.items[0].due));
     }
+  });
+
+  await T('T76 every date field keeps the device picker and can never show a bare digit string', async () => {
+    const st = baseState([]);
+    st.exp = { inc: [], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const dateInputs = () => [...d.querySelectorAll('input[type="date"]')];
+    const textDates = () => [...d.querySelectorAll('input[type="text"]')].filter(el => /dd\/mm\/yyyy/i.test(el.getAttribute('placeholder') || '') || /^\d{2}\/\d{2}\/\d{4}$/.test(el.value || ''));
+    w.__app.go('#/money'); await sleep(900);
+    const buy = d.querySelector('[data-mx="buyadd"]'); if (buy) buy.click(); await sleep(500);
+    log(dateInputs().length >= 1, 'T76a the purchase sheet has a native date input', dateInputs().length + ' date inputs');
+    log(textDates().length === 0, 'T76b no dd/mm/yyyy text field is left in the sheet', textDates().map(x => x.id || x.getAttribute('data-mxi')).join(',') || 'none');
+    const f = d.getElementById('mxb2-d');
+    if (f) {
+      f.value = '2222222222'; f.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(200);
+      log(f.value === '', 'T76c ten bare digits are refused by the field', JSON.stringify(f.value));
+      const shown = f.closest('.dtwrap') ? f.closest('.dtwrap').querySelector('.dttext').textContent.trim() : '';
+      log(shown === 'dd/mm/yyyy', 'T76d the box falls back to the placeholder instead of showing digits', shown);
+      log(d.body.innerHTML.indexOf('2222222222') < 0, 'T76e the digits appear nowhere on the screen', d.body.innerHTML.indexOf('2222222222') < 0 ? 'absent' : 'present');
+      f.value = '2026-07-09'; f.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(200);
+      log(f.closest('.dtwrap').querySelector('.dttext').textContent.trim() === '09/07/2026', 'T76f the box follows the picked day in dd/mm/yyyy', f.closest('.dtwrap').querySelector('.dttext').textContent.trim());
+    }
+    w.__app.go('#/day'); await sleep(900);
+    log(!!d.querySelector('#day-date') && d.querySelector('#day-date').type === 'date', 'T76g the Today schedule field keeps the picker', String(d.querySelector('#day-date') && d.querySelector('#day-date').type));
+    const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
+    const b2 = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    b2.w.__app.go('#/item/a'); await sleep(1000);
+    const due = b2.d.querySelector('[data-f="due"]');
+    log(!!due && due.type === 'date', 'T76h the task due date keeps the picker', due ? due.type : 'missing');
   });
 
   await T('T70 the weekly table fits a phone width with every day visible', async () => {
