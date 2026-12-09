@@ -1049,6 +1049,21 @@
     log(!!f2 && f2.day === 1 && f2.start === '2026-12', 'T39d a day outside the month is clamped and a good start month kept', j(f2));
     const tp = (e.errTpl || []).find(x => x.id === 'p1');
     log(!!tp && tp.q === 1, 'T39e a recurring errand with a negative quantity becomes one', tp && tp.q);
+  await T('T40 the sync runs as one unit, so the account question is asked once', async () => {
+    const seed = syncSeed([item('a', 'local')], 3, true);
+    const meta = JSON.parse(seed.mutabeti_v2_sbmeta); meta.uid = 'other-uid'; seed.mutabeti_v2_sbmeta = j(meta);
+    const { w, d, calls } = await boot(seed, c => c.method === 'GET' ? { body: [{ data: baseState([item('b', 'cloud')]), rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+    await waitFor(() => d.getElementById('topadd'));
+    const mergeBtn = () => [...d.querySelectorAll('button')].filter(b => /ادمج بيانات هذا الجهاز/.test(b.textContent));
+    w.__app.sync(); w.__app.sync(); w.__app.sync();
+    await waitFor(() => mergeBtn().length > 0, 6000);
+    await sleep(500);
+    log(mergeBtn().length === 1, 'T40a three sync calls at once ask the account question once', 'buttons=' + mergeBtn().length);
+    const b0 = mergeBtn()[0]; if (b0) b0.click();
+    await waitFor(() => calls.filter(c => c.method === 'PATCH').length >= 1, 8000);
+    await sleep(900);
+    const patches = calls.filter(c => c.method === 'PATCH').length;
+    log(patches === 1, 'T40b answering once produces one write, not two', 'patches=' + patches);
   });
 
   const failed = results.filter(x => !x).length;
