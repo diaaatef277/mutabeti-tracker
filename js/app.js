@@ -2899,6 +2899,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   async function sbSync() {
     if (!sbSess) return;
     if (sbBusy) { sbRetryPending = true; return; }
+    sbBusy = true;
+    try { await sbSyncLocked(); }
+    catch (e) { }
+    finally { sbBusy = false; const retry = sbRetryPending; sbRetryPending = false; if (retry && sbSess && sbMeta.dirty && navigator.onLine !== false) { clearTimeout(sbT); sbT = setTimeout(sbSync, 350); } }
+  }
+  // The lock covers the whole run, the account-switch question included, so a second tab, a sign-in and an
+  // automatic sync can never reach that question at the same time and write twice.
+  async function sbSyncLocked() {
     const accountChanged = sbMeta.uid !== sbSess.uid;
     let switchChoice = 'merge';
     if (accountChanged && !sbEmpty()) {
@@ -2906,7 +2914,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       if (choice === 'cloud') switchChoice = 'cloud'; else if (choice === 'merge') switchChoice = 'merge'; else { sbStat(''); return; }
     }
     if (navigator.onLine === false) { sbStat('off'); return; }
-    sbBusy = true; sbStat('busy');
+    sbStat('busy');
     try {
       for (let round = 0; round < 3; round++) {
         const tok = await sbToken(); if (!tok) { sbStat('out'); return; }
@@ -3069,7 +3077,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
-  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush };
+  window.__app = { get state() { return state; }, Core: C, render, go, sync: sbSync, photoFlush };
   render();
   setTimeout(() => { photoFlush(); }, 1500);
   if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }
