@@ -1923,6 +1923,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset && el.dataset.mxi; if (!k) return; const p = k.split('|');
     if (k === 'rvg' || k === 'rvh' || k === 'rvn') { rv[k === 'rvg' ? 'good' : k === 'rvh' ? 'hard' : 'next'] = el.value; return; }
+    const el = e.target, k = el.dataset && el.dataset.mxi;
+    if (el && el.id && QKEEP.indexOf(el.id) !== -1) { qkeep[el.id] = el.value; }
+    if (!k) return; const p = k.split('|');
     if (k === 'pt') mx.pasteTxt = el.value; else if (k === 'jt') mx.jsonTxt = el.value;
     else if (k === 'cq') { mx.cq = el.value; debounceSearch('mx-price', () => updateOnly('#mx-price-results', mxCompare())); }
     else if (k === 'buyq') { mx.buyq = el.value; debounceSearch('mx-buy', () => updateOnly('#buy-results', `<div id="buy-results">${mxBuyResults()}</div>`)); }
@@ -2334,12 +2337,25 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     });
   }
   let lastRoute = null;
+  // Quick-add rows sit on screens that re-render on a timer and after every tap, and each render remounts the
+  // React tree, so a half-typed task or habit used to vanish. Keep what is typed per field and put it back after
+  // each render; each handler clears its own key once the item is added.
+  const qkeep = {};
+  const QKEEP = ['qat', 'qah', 'newtodo', 'inbox-input', 'inbox-quick'];
+  function qRestore() {
+    for (const id of QKEEP) {
+      const el = document.getElementById(id);
+      if (el && qkeep[id] != null && el.value !== qkeep[id]) el.value = qkeep[id];
+    }
+  }
+  function qClear(id) { qkeep[id] = ''; }
   function render() {
     const y = window.scrollY, route = location.hash || '#/';
     try { renderInner(); } catch (err) { console.error(err); showCrash(err); }
     hydratePhotos();
     try { window.scrollTo(0, route === lastRoute ? y : 0); } catch (e) { }
     lastRoute = route;
+    qRestore();
   }
   function showCrash(err) {
     const v = $('#view'); if (!v) return;
@@ -2549,6 +2565,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
 
   function quickAdd() {
     const i = $('#qat'); const v = i.value.trim(); if (!v) { toast('اكتب المهمة الأول'); i.focus(); return; }
+    qClear('qat');
     qaFreq = $('#qaf').value;
     const it = Object.assign({ id: uid(), type: 'task', title: v, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: qaFreq });
     if (tf.cat !== 'all') it.cat = tf.cat;
@@ -2556,6 +2573,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function quickAddHabit() {
     const i = $('#qah'); const v = i.value.trim(); if (!v) { toast('اكتب العادة الأول'); i.focus(); return; }
+    qClear('qah');
     qhFreq = $('#qahf').value;
     state.items.push(Object.assign({ id: uid(), type: 'habit', title: v, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.habit, { freq: qhFreq }));
     state.fresh = false; save(); toast('تمت إضافة العادة'); render(); const n = $('#qah'); if (n) n.focus();
@@ -2628,7 +2646,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       }
       case 'todo': it.todos[+b.dataset.i].d = !it.todos[+b.dataset.i].d; save(); render(); break;
       case 'deltodo': it.todos.splice(+b.dataset.i, 1); save(); render(); break;
-      case 'addtodo': { const i = $('#newtodo'); if (i.value.trim()) { it.todos = it.todos || []; it.todos.push({ t: i.value.trim(), d: false }); save(); render(); $('#newtodo').focus(); } break; }
+      case 'addtodo': { const i = $('#newtodo'); if (i.value.trim()) { qClear('newtodo'); it.todos = it.todos || []; it.todos.push({ t: i.value.trim(), d: false }); save(); render(); $('#newtodo').focus(); } break; }
       case 'subtaskAdd': { const el = $('#new-subtask'), v = el && el.value.trim(); if (!it || !v) break; it.subtasks = Array.isArray(it.subtasks) ? it.subtasks : []; it.subtasks.push({ id: uid(), t: v.slice(0,500), done: false, updated: Date.now() }); save(); render(); break; }
       case 'subtaskTick': { if (!it || !Array.isArray(it.subtasks)) break; const st = it.subtasks.find(x => x.id === b.dataset.subid); if (!st) break; st.done = !st.done; st.updated = Date.now(); save(); render(); break; }
       case 'subtaskDel': { if (!it || !Array.isArray(it.subtasks)) break; const sid = b.dataset.subid; addTombstone('subtask', sid); it.subtasks = it.subtasks.filter(x => x.id !== sid); save(); render(); break; }
@@ -2640,7 +2658,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'fav': it.fav = !it.fav; save(); render(); break;
       case 'back': if (history.length > 1) history.back(); else go('#/'); break;
       case 'qadd': quickAdd(); break;
-      case 'inboxAdd': case 'inboxAddQuick': { const el = a === 'inboxAddQuick' ? $('#inbox-quick') : $('#inbox-input'); const text = el && el.value.trim(); if (!text) { if (el) el.focus(); break; } const u = linkUrl(text); if (u) { linkSheet(u); break; } inboxItems().push({ id: uid(), text, created: C.ymd(now()) }); save(); toast('اتضافت لصندوق الوارد'); render(); break; }
+      case 'inboxAdd': case 'inboxAddQuick': { const el = a === 'inboxAddQuick' ? $('#inbox-quick') : $('#inbox-input'); const text = el && el.value.trim(); if (!text) { if (el) el.focus(); break; } if (el && el.id) qClear(el.id); const u = linkUrl(text); if (u) { linkSheet(u); break; } inboxItems().push({ id: uid(), text, created: C.ymd(now()) }); save(); toast('اتضافت لصندوق الوارد'); render(); break; }
       case 'linkSave': linkSave(); break;
       case 'inboxDel': { addTombstone('inbox', id); state.settings.inbox = inboxItems().filter(x => x.id !== id); save(); render(); break; }
       case 'inboxTask': { const x = inboxItems().find(z => z.id === id); if (!x) break; addTombstone('inbox', id); state.items.push(Object.assign({ id: uid(), type: 'task', title: x.text, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: 'once', due: C.ymd(now()) })); state.settings.inbox = inboxItems().filter(z => z.id !== id); save(); toast('اتحولت لمهمة'); go('#/tasks'); break; }

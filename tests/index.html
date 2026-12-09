@@ -1512,6 +1512,25 @@
     const after = d.getElementById('review-good') ? d.getElementById('review-good').value : '';
     const kept = ((w.__app.state.settings.weeklyReviews || {})[ws] || {}).good;
     log(after === 'نص مش محفوظ' && kept === 'أسبوع هادي', 'T62e an unsaved edit survives navigation and does not overwrite the saved one', after + ' / stored: ' + kept);
+  await T('T63 quick-add rows keep what he typed across a re-render', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+    w.location.hash = '#/tasks'; w.__app.render(); await sleep(600);
+    type(d.getElementById('qat'), 'اشتري لبن');
+    w.__app.render(); await sleep(300);
+    log(d.getElementById('qat').value === 'اشتري لبن', 'T63a the task quick-add keeps its text', d.getElementById('qat').value);
+    d.getElementById('qat').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(800);
+    log((w.__app.state.items || []).some(i => (i.title || '') === 'اشتري لبن') && d.getElementById('qat').value === '', 'T63b adding the task works and clears the field', (w.__app.state.items || []).map(i => i.title).join(','));
+    w.location.hash = '#/habits'; w.__app.render(); await sleep(600);
+    type(d.getElementById('qah'), 'قراءة 10 صفحات');
+    w.__app.render(); await sleep(300);
+    log(d.getElementById('qah').value === 'قراءة 10 صفحات', 'T63c the habit quick-add keeps its text', d.getElementById('qah').value);
+    w.location.hash = '#/inbox'; w.__app.render(); await sleep(600);
+    const ib = d.getElementById('inbox-input') || d.getElementById('inbox-quick');
+    type(ib, 'فكرة مشروع');
+    w.__app.render(); await sleep(300);
+    const ib2 = d.getElementById('inbox-input') || d.getElementById('inbox-quick');
+    log(!!ib2 && ib2.value === 'فكرة مشروع', 'T63d the inbox capture keeps its text', ib2 ? ib2.value : 'gone');
     w.location.hash = '#/'; w.__app.render(); await sleep(300);
   });
 
