@@ -1740,6 +1740,55 @@
     log(!!lastR && lastR.right <= box.right + 1, 'T70d the last day is not cut off', lastR ? Math.round(lastR.right) + ' <= ' + Math.round(box.right) : 'none');
   });
 
+  await T('T67 weekly reviews keep one entry per week, older weeks stay reachable and an empty form does not wipe one', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة كويسة', hard: 'قديم صعب', next: 'قديم جاي', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const store = () => w.__app.state.settings.weeklyReviews || {};
+    const curKey = w.__app.Core.ymd(w.__app.Core.weekStart(new Date()));
+    w.__app.go('#/review'); await sleep(700);
+    const chips = [...d.querySelectorAll('[data-act="rvweek"]')].map(b => b.dataset.w);
+    log(chips.indexOf('2026-11-28') > -1 && chips.indexOf(curKey) > -1, 'T67a the screen lists every week that has a review', chips.join(','));
+    const old = d.querySelector('[data-act="rvweek"][data-w="2026-11-28"]');
+    log(!!old, 'T67b the older week is reachable from the screen', old ? 'button present' : 'no button');
+    if (old) { old.click(); await sleep(700); }
+    const g = d.getElementById('review-good');
+    log(!!g && g.value === 'قديمة كويسة', 'T67c an older week opens with its own text', g ? g.value : 'no field');
+    if (g) { g.value = 'قديمة معدلة'; g.dispatchEvent(new w.Event('input', { bubbles: true })); }
+    d.querySelector('[data-act="reviewSave"]').click(); await sleep(800);
+    const keys = Object.keys(store()).sort();
+    log(keys.length === 1 && keys[0] === '2026-11-28' && store()['2026-11-28'].good === 'قديمة معدلة', 'T67d editing an old review updates that week and adds no duplicate', keys.join(','));
+    log(!store()[curKey], 'T67e the current week is not written when an older one is edited', JSON.stringify(store()[curKey] || {}));
+    w.__app.go('#/review'); await sleep(600);
+    ['review-good', 'review-hard', 'review-next'].forEach(id => { const el = d.getElementById(id); if (el) { el.value = ''; el.dispatchEvent(new w.Event('input', { bubbles: true })); } });
+    d.querySelector('[data-act="reviewSave"]').click(); await sleep(800);
+    log(!!store()['2026-11-28'] && store()['2026-11-28'].good === 'قديمة معدلة', 'T67f an empty form does not wipe a saved review', String((store()['2026-11-28'] || {}).good || '').slice(0, 24));
+  });
+
+  await T('T72 an unsaved review draft survives the week chips and is never saved on its own', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة كويسة', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const store = () => w.__app.state.settings.weeklyReviews || {};
+    const curKey = w.__app.Core.ymd(w.__app.Core.weekStart(new Date()));
+    const field = () => d.getElementById('review-good');
+    const setG = v => { const el = field(); el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    w.__app.go('#/review'); await sleep(800);
+    setG('مسودة الأسبوع الحالي');
+    chip(curKey).click(); await sleep(800);
+    log(field().value === 'مسودة الأسبوع الحالي', 'T72a clicking the week that is already open keeps the unsaved text', field().value);
+    chip('2026-11-28').click(); await sleep(800);
+    log(field().value === 'قديمة كويسة', 'T72b the older week opens with its own saved text', field().value);
+    setG('مسودة الأسبوع القديم');
+    chip(curKey).click(); await sleep(800);
+    log(field().value === 'مسودة الأسبوع الحالي', 'T72c coming back to a week brings its draft back', field().value);
+    log(!store()[curKey], 'T72d switching weeks saves nothing by itself', JSON.stringify(store()[curKey] || {}));
+    log(!!store()['2026-11-28'] && store()['2026-11-28'].good === 'قديمة كويسة', 'T72e the saved review of the other week is untouched', String((store()['2026-11-28'] || {}).good || ''));
+    chip('2026-11-28').click(); await sleep(800);
+    log(field().value === 'مسودة الأسبوع القديم', 'T72f the older week keeps its own unsaved draft too', field().value);
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

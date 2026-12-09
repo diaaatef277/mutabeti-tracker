@@ -31,3 +31,4 @@ Object.assign(EN, {"مفيش الكتب هنا لسه": "No books here yet", "م
 Object.assign(EN, {"مفيش مهام هنا. اكتب مهمة في المربع اللي فوق واضغط «إضافة»": "No tasks here. Type a task in the box above and press \"Add\""});
 Object.assign(EN, {"اكتب مهمة في المربع اللي فوق واضغط «إضافة»": "Type a task in the box above and press \"Add\""});
 Object.assign(EN, {"اكتب مهمة في المربع اللي فوق واضغط": "Type a task in the box above and press"});
+Object.assign(EN, {'مراجعة قديمة': 'Older review', 'الأسبوع الذي يبدأ': 'Week starting'});
