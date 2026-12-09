@@ -953,13 +953,22 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   // ---------- quick capture, more menu and weekly reflection ----------
   function inboxItems() { state.settings.inbox = Array.isArray(state.settings.inbox) ? state.settings.inbox : []; return state.settings.inbox; }
+  // Duplicate detection: the same note, or the same link once the host, path and query are normalised.
+  const inboxKey = s => String(s == null ? '' : s).trim().toLowerCase().replace(/\s+/g, ' ');
+  const inboxUrlKey = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '').toLowerCase() + x.pathname.replace(/\/+$/, '') + (x.search || ''); } catch (e) { return inboxKey(u); } };
+  function inboxDup(text, url) { const k = inboxKey(text), uk = url ? inboxUrlKey(url) : ''; return inboxItems().find(z => (uk && z.url && inboxUrlKey(z.url) === uk) || (k && inboxKey(z.text) === k)); }
+  // The list clamps a long note and shows the link destination; the full value stays in the element's title.
+  const inboxClamp = (t, n) => { const v = String(t == null ? '' : t); return v.length > n ? v.slice(0, n - 1).trimEnd() + '…' : v; };
+  const inboxDest = u => { try { const x = new URL(u); return x.hostname.replace(/^www\./, '') + (x.pathname && x.pathname !== '/' ? x.pathname : '') + (x.search || ''); } catch (e) { return String(u || ''); } };
   function morePage() {
     const links = [['#/movies','🎬','الأفلام والمسلسلات'],['#/learning','🎓','التعلّم'],['#/plans','🗺️','الخطط'],['#/calendar','📅','التقويم'],['#/day','🕒','جدول اليوم'],['#/week','📊','إحصائيات الأسبوع'],['#/review','📝','المراجعة الأسبوعية'],['#/inbox','📥','صندوق الوارد'],['#/goals','🎯','أهداف السنة'],['#/report','📈','التقرير الشهري'],['#/yearplan','🧭','الخطة السنوية'],['#/settings','⚙️','الإعدادات']];
     return `<div class="pg-head"><div class="pg-title"><h1>المزيد</h1></div></div><div class="box list">${links.map(x => `<a class="row" href="${x[0]}"><span style="font-size:22px">${x[1]}</span><b class="t">${x[2]}</b><span class="muted">‹</span></a>`).join('')}</div>`;
   }
   function inboxPage() {
     const items = inboxItems();
-    return `<div class="pg-head"><div class="pg-title"><h1>صندوق الوارد</h1></div><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? items.slice().reverse().map(x => `<div class="row"><div class="t"><b>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.text)}</a>` : esc(x.text)}</b><span class="muted">${x.url ? '🔗 ' + esc(linkHost(x.url)) + ' · ' : ''}${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف">🗑</button></div>`).join('') : '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div>'}</div>`;
+    const rows = items.slice().reverse().map(x => { const full = String(x.text == null ? '' : x.text), shown = inboxClamp(full, 64); return `<div class="row"><div class="t"><b class="ell" title="${esc(full)}">${x.url ? `<a href="${esc(x.url)}" title="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(shown)}</a>` : esc(shown)}</b><span class="muted">${x.url ? `🔗 <span dir="ltr" title="${esc(x.url)}">${esc(inboxClamp(inboxDest(x.url), 48))}</span> · ` : ''}${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}" aria-label="تحويل لمهمة: ${esc(full)}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف من صندوق الوارد: ${esc(full)}">🗑</button></div>`; }).join('');
+    const empty = '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div><p class="muted">الصق أي لينك أو اكتب فكرة في المربع اللي فوق، وهتلاقيها هنا. «تحويل لمهمة» تحولها لمهمة، و🗑 تمسحها.</p>';
+    return `<div class="pg-head"><div class="pg-title"><h1>صندوق الوارد</h1></div><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? rows : empty}</div>`;
   }
   // The weekly review keeps what he is typing in memory until he saves it. Every render unmounts and remounts the
   // React screen, so an uncontrolled field would otherwise come back holding the saved value and swallow the edit,
@@ -1722,7 +1731,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const l = mx.link; if (!l) return;
     const te = $('#mxlk-t'), ke = $('#mxlk-k');
     const t = ((te && te.value.trim()) || l.title || 'لينك').slice(0, 200), k = (ke && ke.value) || l.type;
-    if (k === 'note') { inboxItems().push({ id: uid(), text: t, url: l.url, kind: 'note', created: C.ymd(now()) }); mx.link = null; save(); closeSheet(); toast(X('اتحفظ اللينك في الوارد', 'Link saved to the inbox')); render(); return; }
+    if (k === 'note') { if (inboxDup(t, l.url)) { mx.link = null; save(); closeSheet(); toast(X('الحاجة دي موجودة في الوارد', 'This is already in your inbox')); render(); return; } inboxItems().push({ id: uid(), text: t, url: l.url, kind: 'note', created: C.ymd(now()) }); mx.link = null; save(); closeSheet(); toast(X('اتحفظ اللينك في الوارد', 'Link saved to the inbox')); render(); return; }
     const it = Object.assign({ id: uid(), type: k, title: t, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS[k] || {});
     if (k === 'playlist') it.url = l.url; else it.link = l.url;
     state.items.push(it); mx.link = null; save(); closeSheet();
@@ -2680,10 +2689,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'fav': it.fav = !it.fav; save(); render(); break;
       case 'back': if (history.length > 1) history.back(); else go('#/'); break;
       case 'qadd': quickAdd(); break;
-      case 'inboxAdd': case 'inboxAddQuick': { const el = a === 'inboxAddQuick' ? $('#inbox-quick') : $('#inbox-input'); const text = el && el.value.trim(); if (!text) { if (el) el.focus(); break; } if (el && el.id) qClear(el.id); const u = linkUrl(text); if (u) { linkSheet(u); break; } inboxItems().push({ id: uid(), text, created: C.ymd(now()) }); save(); toast('اتضافت لصندوق الوارد'); render(); break; }
+      case 'inboxAdd': case 'inboxAddQuick': { const el = a === 'inboxAddQuick' ? $('#inbox-quick') : $('#inbox-input'); const text = el && el.value.trim(); if (!text) { if (el) el.focus(); break; } if (el && el.id) qClear(el.id); const u = linkUrl(text); if (inboxDup(text, u || null)) { toast(X('الحاجة دي موجودة في الوارد', 'This is already in your inbox')); render(); break; } if (u) { linkSheet(u); break; } inboxItems().push({ id: uid(), text, created: C.ymd(now()) }); save(); toast('اتضافت لصندوق الوارد'); render(); break; }
       case 'linkSave': linkSave(); break;
       case 'inboxDel': { addTombstone('inbox', id); state.settings.inbox = inboxItems().filter(x => x.id !== id); save(); render(); break; }
-      case 'inboxTask': { const x = inboxItems().find(z => z.id === id); if (!x) break; addTombstone('inbox', id); state.items.push(Object.assign({ id: uid(), type: 'task', title: x.text, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: 'once', due: C.ymd(now()) })); state.settings.inbox = inboxItems().filter(z => z.id !== id); save(); toast('اتحولت لمهمة'); go('#/tasks'); break; }
+      case 'inboxTask': { const x = inboxItems().find(z => z.id === id); if (!x) break; confirmDialog({ icon: '✅', title: X('تحويل لمهمة', 'Turn into a task'), body: X('هيتحول العنصر ده لمهمة في المهام، ويتشال من صندوق الوارد.', 'This item becomes a task and leaves the inbox.'), item: x.text, ok: X('تحويل', 'Convert'), cancel: X('إلغاء', 'Cancel') }, () => { addTombstone('inbox', id); state.items.push(Object.assign({ id: uid(), type: 'task', title: x.text, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: 'once', due: C.ymd(now()) })); state.settings.inbox = inboxItems().filter(z => z.id !== id); save(); toast('اتحولت لمهمة'); go('#/tasks'); }); break; }
       case 'reviewSave': saveWeeklyReview(); break;
       case 'enStartPlan': { const p = enPlanState(); if (!p.start) { p.start = C.ymd(now()); save(); render(); } break; }
       case 'enWeekTick': { const p = enPlanState(), w = String(Math.max(1, Math.min(12, Number(b.dataset.w) || 1))), old = p.weeks[w] || {}; if (!p.start) p.start = C.ymd(now()); p.weeks[w] = { done: old.done ? 0 : 1, _u: Date.now() }; save(); render(); break; }

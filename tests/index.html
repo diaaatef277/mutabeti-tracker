@@ -1669,6 +1669,44 @@
     w.location.hash = '#/'; w.__app.render(); await sleep(250);
   });
 
+  await T('T66 the inbox guides an empty list, clamps long text, blocks duplicates and asks before converting', async () => {
+    const longText = 'ملاحظة طويلة جدا للتأكد إن النص الطويل بيتقص في صندوق الوارد وبيبان كامل في التلميح';
+    const link = 'https://example.com/very/long/path/segment/that/goes/on/and/on/0123456789abcdef';
+    const st = baseState([]); st.settings.inbox = [];
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const view = () => d.getElementById('view');
+    w.location.hash = '#/inbox'; w.__app.render(); await sleep(800);
+    log(/الصق أي لينك/.test(view().innerText), 'T66a an empty inbox explains what to do', view().innerText.slice(0, 100).replace(/\n/g, ' / '));
+    const add = async (text) => { w.location.hash = '#/inbox'; w.__app.render(); await sleep(500); const i = d.getElementById('inbox-input'); i.value = text; d.querySelector('[data-act="inboxAdd"]').click(); await sleep(700); };
+    await add(longText);
+    const rowB = view().querySelector('.row b');
+    log(!!rowB && rowB.textContent.length < longText.length && /…$/.test(rowB.textContent), 'T66b a long note is clamped in the list', rowB ? rowB.textContent.length + ' chars of ' + longText.length : 'no row');
+    log(!!rowB && rowB.getAttribute('title') === longText, 'T66c the full text stays available on the element', rowB ? String(rowB.getAttribute('title')).slice(0, 40) : 'none');
+    await add(longText);
+    const dup = (w.__app.state.settings.inbox || []).filter(x => x.text === longText);
+    log(dup.length === 1, 'T66d adding the same note twice keeps one item', 'count=' + dup.length);
+    const toastEl = [...d.querySelectorAll('.toast')].pop();
+    log(!!toastEl && /موجودة في الوارد/.test(toastEl.textContent), 'T66e the app says it is already in the inbox', toastEl ? toastEl.textContent : 'no toast');
+    w.__app.state.settings.inbox.push({ id: 'inb0000009', text: 'مقال طويل', url: link, kind: 'note', created: '2026-12-09' });
+    w.location.hash = '#/inbox'; w.__app.render(); await sleep(700);
+    const a = view().querySelector('a[href="' + link + '"]');
+    log(!!a, 'T66f the saved link is a real link', a ? a.getAttribute('href') : 'none');
+    log(!!a && a.getAttribute('title') === link, 'T66g the destination is visible on the link', a ? String(a.getAttribute('title')).slice(0, 50) : 'none');
+    log(/example\.com/.test(view().innerText), 'T66h the hostname is shown next to it');
+    const conv = view().querySelector('[data-act="inboxTask"]');
+    const del = view().querySelector('[data-act="inboxDel"]');
+    log(!!conv && /مقال طويل/.test(conv.getAttribute('aria-label') || ''), 'T66i the convert button names the item', conv ? conv.getAttribute('aria-label') : 'none');
+    log(!!del && /مقال طويل/.test(del.getAttribute('aria-label') || ''), 'T66j the delete button names the item too', del ? del.getAttribute('aria-label') : 'none');
+    const before = (w.__app.state.items || []).length;
+    conv.click(); await sleep(700);
+    const dlg = d.getElementById('sheet');
+    log(!!dlg && !!dlg.querySelector('#cdel-y'), 'T66k converting asks first', dlg ? dlg.innerText.replace(/\n/g, ' / ').slice(0, 60) : 'no dialog');
+    log((w.__app.state.items || []).length === before && (w.__app.state.settings.inbox || []).some(x => x.id === 'inb0000009'), 'T66l nothing changes until it is confirmed');
+    if (dlg && dlg.querySelector('#cdel-y')) dlg.querySelector('#cdel-y').click();
+    await sleep(900);
+    log((w.__app.state.items || []).length === before + 1 && !(w.__app.state.settings.inbox || []).some(x => x.id === 'inb0000009'), 'T66m confirming converts it and takes it out of the inbox');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

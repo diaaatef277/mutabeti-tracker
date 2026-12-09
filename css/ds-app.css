@@ -172,3 +172,7 @@ html[data-ds] .lockdlg-b{background:var(--ds-bg-raised);border-color:var(--ds-bo
 html[data-ds] .lockdlg-b h3{font-size:var(--ds-fs-lg);font-weight:var(--ds-fw-semibold)}
 html[data-ds] .lockdlg-b p{color:var(--ds-fg-muted)}
 html[data-ds] .dhead .pg-acts{display:flex;gap:var(--ds-s-2);align-items:center;flex:none}
+/* Inbox: a long note or link is cut with an ellipsis in the list; the full text stays in the element's title. */
+.list .row .t{min-width:0;overflow:hidden}
+.list .row .t b.ell{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list .row .t .muted{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
