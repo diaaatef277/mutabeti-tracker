@@ -1025,6 +1025,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // through this marker, so a tab holding unsaved review text drops it instead of saving it over the new data.
   // An ordinary same-account sync writes the data without the marker, and drafts are kept there.
   const rvMarkReplace = () => { try { localStorage.setItem(KEY + '_replaced', String(Date.now())); } catch (e) { } };
+  // A replacement is handled once per tab. The marker is remembered after it is taken, so an ordinary state event
+  // that arrives a moment later (another tab editing a task) cannot throw away a draft started after the replacement.
+  let rvSeenReplace = 0;
+  const rvTakeReplace = () => { let m = 0; try { m = Number(localStorage.getItem(KEY + '_replaced')) || 0; } catch (e) { } if (!m || m === rvSeenReplace) return false; rvSeenReplace = m; return true; };
   const rvSavedOf = w => { const r = state.settings.weeklyReviews[w] || {}; return { good: r.good || '', hard: r.hard || '', next: r.next || '' }; };
   const rvDiffers = (a, b) => !!a && (a.good !== b.good || a.hard !== b.hard || a.next !== b.next);
   function reviewData() {
@@ -2798,7 +2802,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'inboxDel': { addTombstone('inbox', id); state.settings.inbox = inboxItems().filter(x => x.id !== id); save(); render(); break; }
       case 'inboxTask': { const x = inboxItems().find(z => z.id === id); if (!x) break; addTombstone('inbox', id); state.items.push(Object.assign({ id: uid(), type: 'task', title: x.text, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: 'once', due: C.ymd(now()) })); state.settings.inbox = inboxItems().filter(z => z.id !== id); save(); toast('اتحولت لمهمة'); go('#/tasks'); break; }
       case 'reviewSave': saveWeeklyReview(); break;
-      case 'rvweek': { const w = b.dataset.w || null, curW = rv.ws || C.ymd(C.weekStart(now())); if (!w || w === curW) break; rv = { ws: rv.ws, sel: w, base: rv.base, good: rv.good, hard: rv.hard, next: rv.next }; render(); break; }
+      case 'rvweek': { const w = b.dataset.w || null, curW = rv.ws || C.ymd(C.weekStart(now())); if (!w || w === curW) break; rv = { ws: rv.ws, sel: w, base: rv.base, good: rv.good, hard: rv.hard, next: rv.next }; render(); const nb = document.querySelector('[data-act="rvweek"][data-w="' + w + '"]'); if (nb) { try { nb.focus(); } catch (e) { } } break; }
       case 'enStartPlan': { const p = enPlanState(); if (!p.start) { p.start = C.ymd(now()); save(); render(); } break; }
       case 'enWeekTick': { const p = enPlanState(), w = String(Math.max(1, Math.min(12, Number(b.dataset.w) || 1))), old = p.weeks[w] || {}; if (!p.start) p.start = C.ymd(now()); p.weeks[w] = { done: old.done ? 0 : 1, _u: Date.now() }; save(); render(); break; }
       case 'weekShift': weekOffset = Math.max(-260, Math.min(260, weekOffset + Number(b.dataset.v || 0))); render(); break;
@@ -2983,10 +2987,12 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (ev.key !== KEY || !ev.newValue) return;
     try {
       const v = C.validate(JSON.parse(ev.newValue)); if (!v) return;
-      let replacedAt = 0; try { replacedAt = Number(localStorage.getItem(KEY + '_replaced')) || 0; } catch (e) { }
-      if (replacedAt && Date.now() - replacedAt < 15000) rvForget();
+      const replaced = rvTakeReplace();
+      if (replaced) rvForget();
       state = v; dataRevision++; summaryCache.clear(); const ae = document.activeElement;
-      if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) { extStale = false; extBar(false); render(); }
+      // A replacement also redraws the screen even if a field had the caret: the data it was showing is gone, so
+      // leaving the old text there would be a form that no longer belongs to anything.
+      if (replaced || (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)))) { extStale = false; extBar(false); render(); }
       else { extStale = true; extBar(true); }
     } catch (e) { }
   });
