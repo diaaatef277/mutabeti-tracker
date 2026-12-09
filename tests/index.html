@@ -1207,6 +1207,16 @@
     d.getElementById('sheet').click(); await sleep(700);
     log(!d.getElementById('extbar'), 'T47c closing the form clears the flag', d.getElementById('extbar') ? 'still there' : 'gone');
     log(d.body.textContent.includes('مهمة جديدة'), 'T47d and the screen then shows the other tab change');
+  await T('T48 money rounds the way docs/money-rounding.md says', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    const M = w.__app.Money;
+    log(M.lineTot({ q: 3, p: 0.335 }) === 1.01, 'T48a a line is rounded once (3 x 0.335 = 1.01)', M.lineTot({ q: 3, p: 0.335 }));
+    const perLine = M.itemsSum([{ q: 1, p: 0.005 }, { q: 1, p: 0.005 }]);
+    log(perLine === 0.02, 'T48b totals sum the rounded lines, not the raw sum', perLine);
+    log(M.fm(1234.567) === '1,234.57', 'T48c display is two decimals with separators', M.fm(1234.567));
+    log(M.loanLeft({ amt: 100, pays: [{ amt: 33.335 }] }) === 66.66, 'T48d what is left on a loan is rounded, ties as documented', M.loanLeft({ amt: 100, pays: [{ amt: 33.335 }] }));
+    log(M.r2(0.1 + 0.2) === 0.3, 'T48e float noise does not survive r2', M.r2(0.1 + 0.2));
   });
 
   const failed = results.filter(x => !x).length;

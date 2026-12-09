@@ -3192,6 +3192,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   window.__app = { get state() { return state; }, get saveFailed() { return saveFailed; }, Core: C, render, go, photoFlush };
   window.__app = { get state() { return state; }, Core: C, render, go, sync: sbSync, photoFlush };
   window.__app = { get state() { return state; }, get lastImportReport() { return lastImportReport; }, Core: C, render, go, importText: doImport, photoFlush };
+  window.__app = { get state() { return state; }, Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, render, go, photoFlush };
   render();
   setTimeout(() => { photoFlush(); }, 1500);
   if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }
