@@ -27,6 +27,8 @@ export function makePage() {
 /* A cover or avatar image removes itself when the file behind it is gone. The old templates wrote the inline
    onerror attribute; React sets it through a ref, and five screens were each carrying the same one-liner. */
 export const imgOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
+// Dates are typed and shown as dd/mm/yyyy everywhere; storage stays ISO (yyyy-mm-dd).
+export const dmyOf = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso)); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
 
 /* Shared page header (title, subtitle, primary action, optional stat cards). Same markup as phHtml() in app.js. */
 export function pageHead(h, d) {
