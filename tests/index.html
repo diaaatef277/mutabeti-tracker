@@ -1888,6 +1888,23 @@
     log(saved.good === 'new', 'T72j2 saving the untouched week keeps the synced text', String(saved.good || ''));
   });
 
+  await T('T74 the saved theme and accent are applied before the first paint', async () => {
+    const html = await (await fetch('../index.html', { cache: 'no-store' })).text();
+    const themeAt = html.search(/<script>[^<]*mutabeti_v2[^<]*_theme/);
+    const dsAt = html.indexOf('js/ds.js');
+    const cssAt = html.search(/<link rel="stylesheet"/);
+    log(themeAt > -1, 'T74a the head carries an inline script that reads the saved theme', themeAt > -1 ? 'at ' + themeAt : 'missing');
+    log(themeAt > -1 && cssAt > -1 && themeAt < cssAt, 'T74b it runs before the first stylesheet, so nothing is painted before it', 'script=' + themeAt + ' css=' + cssAt);
+    log(themeAt > -1 && dsAt > -1 && themeAt < dsAt, 'T74c it runs before js/ds.js, which reads data-theme to pick its palette', 'script=' + themeAt + ' ds=' + dsAt);
+    log(/data-accent/.test(html.slice(themeAt, themeAt + 900)), 'T74d it applies the saved accent too', 'accent handled');
+    const st = baseState([]);
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'dark', mutabeti_v2_accent: 'blue' }, () => ({ status: 500 }));
+    log(d.documentElement.getAttribute('data-theme') === 'dark', 'T74e a saved dark theme ends up on the document', String(d.documentElement.getAttribute('data-theme')));
+    log(d.documentElement.getAttribute('data-accent') === 'blue', 'T74f a saved accent ends up on the document', String(d.documentElement.getAttribute('data-accent')));
+    const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
+    log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
