@@ -1001,6 +1001,39 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('T44 every write path stores already-valid data and a delete leaves a tombstone', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'مهمة'), item('k', 'محفوظة')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const C = w.__app.Core;
+    const stored = () => JSON.parse(ls(w, 'mutabeti_v2'));
+    const canon = o => Array.isArray(o) ? o.map(canon) : (o && typeof o === 'object' ? Object.keys(o).sort().reduce((a, k) => { a[k] = canon(o[k]); return a; }, {}) : o);
+    const clean = () => { const s = stored(); return JSON.stringify(canon(C.validate(JSON.parse(JSON.stringify(s))))) === JSON.stringify(canon(s)); };
+    addIncome(w, '10'); await sleep(250);
+    log(clean(), 'T44a after adding an income the stored state is already valid');
+    w.__app.go('#/tasks'); await sleep(400);
+    const tick = d.querySelector('[data-act="tick"]'); if (tick) tick.click(); await sleep(350);
+    log(clean(), 'T44b after ticking a task the stored state is still valid');
+    const bad = { v: 2, items: [item('a', 'مهمة'), item('k', 'محفوظة'), { id: 'x1', type: 'nope', title: '??' }], log: [], settings: { name: '', views: {}, _tombstones: [] } };
+    w.__app.go('#/settings'); await sleep(500);
+    const inp = d.getElementById('ifile');
+    const dt = new w.DataTransfer(); dt.items.add(new w.File([JSON.stringify(bad)], 'backup.json', { type: 'application/json' }));
+    inp.files = dt.files; inp.dispatchEvent(new w.Event('change', { bubbles: true }));
+    const okBtn = await waitFor(() => d.querySelector('[data-act="importConfirm"]'), 6000);
+    log(!!okBtn, 'T44c the import preview appears for a chosen file');
+    if (okBtn) okBtn.click(); await sleep(700);
+    const s1 = stored();
+    log(!s1.items.some(x => x.id === 'x1'), 'T44d an invalid record never reaches storage', s1.items.map(x => x.id).join(','));
+    log(clean(), 'T44e after an import the stored state is still valid');
+    w.__app.go('#/item/k'); await sleep(500);
+    const del = d.querySelector('[data-act="del"]'); if (del) del.click(); await sleep(400);
+    const conf = [...d.querySelectorAll('button')].filter(b => /تأكيد|حذف/.test(b.textContent)).pop();
+    if (conf) conf.click(); await sleep(600);
+    const s2 = stored();
+    log(!s2.items.some(x => x.id === 'k'), 'T44f the deleted item is gone', s2.items.map(x => x.id).join(','));
+    log((s2.settings._tombstones || []).some(x => x.kind === 'item' && x.id === 'k'), 'T44g the delete left a tombstone', JSON.stringify((s2.settings._tombstones || []).map(x => x.id)));
+    log(clean(), 'T44h the state after a delete is still valid');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
