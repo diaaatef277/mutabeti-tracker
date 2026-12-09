@@ -1932,6 +1932,29 @@
     log(/\d{4}/.test(head), 'T78d the heading names the year too', head.trim().slice(0, 60));
   });
 
+  await T('T79 editing one review field does not undo a newer saved value in another', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'A', hard: 'B', next: 'C', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const store = () => w.__app.state.settings.weeklyReviews || {};
+    const field = id => d.getElementById(id);
+    const set = (id, v) => { const el = field(id); el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+    w.__app.go('#/review'); await sleep(800);
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    if (chip('2026-11-28')) { chip('2026-11-28').click(); await sleep(700); }
+    set('review-good', 'A2');
+    // A newer value for another field lands from another device while he is still typing.
+    store()['2026-11-28'].hard = 'B2';
+    w.__app.go('#/'); await sleep(400); w.__app.go('#/review'); await sleep(900);
+    log(field('review-good').value === 'A2', 'T79a his own edit is still there', field('review-good').value);
+    log(field('review-hard').value === 'B2', 'T79b the untouched field shows the newer saved value', field('review-hard').value);
+    const save = d.querySelector('[data-act="reviewSave"]');
+    if (save) { save.click(); await sleep(800); }
+    const r = store()['2026-11-28'] || {};
+    log(r.good === 'A2', 'T79c saving keeps his edit', String(r.good));
+    log(r.hard === 'B2', 'T79d saving does not undo the newer saved value', String(r.hard));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

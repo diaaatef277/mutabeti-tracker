@@ -1012,15 +1012,17 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const cur = C.ymd(C.weekStart(now()));
     state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
     // The draft has to be recorded before the week list is built, so the week he just typed in is still on it.
-    if (rv.ws) { const typed = { good: rv.good, hard: rv.hard, next: rv.next }; if (rvDiffers(typed, rv.base || rvSavedOf(rv.ws))) rvDrafts[rv.ws] = typed; else delete rvDrafts[rv.ws]; }
+    // Keep only the fields he actually changed, measured against the snapshot the form loaded. Storing the whole
+    // form would let a stale copy of an untouched field overwrite a newer value that synced in while he typed.
+    if (rv.ws) { const base = rv.base || rvSavedOf(rv.ws), diff = {}; let any = false; [['good', rv.good], ['hard', rv.hard], ['next', rv.next]].forEach(([k, v]) => { if (v !== base[k]) { diff[k] = v; any = true; } }); if (any) rvDrafts[rv.ws] = diff; else delete rvDrafts[rv.ws]; }
     const weeks = reviewWeeks();
     const ws = rv.sel && weeks.some(x => x.w === rv.sel) ? rv.sel : cur;
     // Keep what he actually typed against the week it was typed in, and nothing else: an untouched form is not a
     // draft, so a week he only looked at still reloads whatever the saved review says now, including a newer copy
     // that synced in from another device while he was away from that week.
-    const d = rvDrafts[ws], saved = rvSavedOf(ws);
-    rv = { ws, sel: ws, base: saved, good: d ? d.good : saved.good, hard: d ? d.hard : saved.hard, next: d ? d.next : saved.next };
-    return { week: ws, isCurrent: ws === cur, weeks, weekLabel: dfmt(ws, { day: 'numeric', month: 'short', year: 'numeric' }), good: rv.good, hard: rv.hard, next: rv.next, drafted: !!d };
+    const d = rvDrafts[ws] || {}, saved = rvSavedOf(ws), pick = k => Object.prototype.hasOwnProperty.call(d, k) ? d[k] : saved[k];
+    rv = { ws, sel: ws, base: saved, good: pick('good'), hard: pick('hard'), next: pick('next') };
+    return { week: ws, isCurrent: ws === cur, weeks, weekLabel: dfmt(ws, { day: 'numeric', month: 'short', year: 'numeric' }), good: rv.good, hard: rv.hard, next: rv.next, drafted: Object.keys(d).length > 0 };
   }
   function reviewPage() {
     const r = reviewData();
@@ -2831,7 +2833,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'importtxt': doImport($('#jtxt').value); break;
       case 'demo': demo(); break;
       case 'wipe':
-        if (b.dataset.sure) { state = { v: 2, items: [], log: [], settings: { name: '', views: {} } }; save(); toast('تم المسح'); go('#/'); }
+        if (b.dataset.sure) { rvForget(); state = { v: 2, items: [], log: [], settings: { name: '', views: {} } }; save(); toast('تم المسح'); go('#/'); }
         else { b.dataset.sure = '1'; b.textContent = wipeSignedIn() ? 'هيمسح السحابة وكل أجهزتك. اضغط تاني للتأكيد' : 'اضغط تاني للتأكيد'; }
         break;
     }
