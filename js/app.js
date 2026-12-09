@@ -267,8 +267,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     state.items.forEach(it => {
       if (!isCourse(it)) return;
       const bd = behindDays(it, d);
-      if (bd > 0) alerts.push({ id: it.id, icon: '⏰', title: it.title, muted: X('متأخر عن الخطة ','Behind plan') + bd + X(' يوم','days') });
-      if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) alerts.push({ id: it.id, icon: '🔔', title: it.code || it.title, muted: dl < 0 ? X('الشهادة انتهت، جدّدها','Certificate expired, renew it') : dl === 0 ? X('الشهادة بتنتهي النهارده','Certificate expires today') : X('الشهادة بتنتهي بعد ','Certificate expires in') + dl + X(' يوم، جدّدها','days, renew it') }); }
+      if (bd > 0) alerts.push({ id: it.id, icon: '⏰', title: it.title, muted: X('متأخر عن الخطة ','Behind plan ') + bd + X(' يوم',' days') });
+      if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) alerts.push({ id: it.id, icon: '🔔', title: it.code || it.title, muted: dl < 0 ? X('الشهادة انتهت، جدّدها','Certificate expired, renew it') : dl === 0 ? X('الشهادة بتنتهي النهارده','Certificate expires today') : X('الشهادة بتنتهي بعد ','Certificate expires in ') + dl + X(' يوم، جدّدها',' days, renew it') }); }
     });
     let backup = null;
     { const st2 = state.settings; const snoozed = st2.bkSnooze && st2.bkSnooze > Date.now(); const age = st2.lastBackup ? (Date.now() - st2.lastBackup) / 864e5 : null; if (state.items.length && !snoozed && !(age != null && age < 7)) backup = age == null ? X('لسه معملتش نسخة احتياطية، اعملها دلوقتي عشان بياناتك ما تضيعش','No backup yet. Make one now so your data is safe') : X('عدّى أكتر من أسبوع على آخر نسخة احتياطية','More than a week since the last backup'); }
