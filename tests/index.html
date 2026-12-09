@@ -565,6 +565,34 @@
     log(latin.length === 0, 'T22d Arabic mode: no English aria-labels (view buttons, quick add)', latin.join(' | '));
   });
 
+  await T('T22e English mode: a converted screen carries no bare Arabic in its source', async () => {
+    // The visible-text scan in T22a only sees what a seed happens to render. This one reads the screen's own source,
+    // so a section that is empty in the seed cannot hide an untranslated string. The list grows as screens are converted.
+    const CONVERTED = ['js/dashboard-react.js'];
+    const strip = src => src
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:])\/\/[^\n]*/g, '$1')
+      .replace(/X\(\s*'(?:[^'\\]|\\.)*'\s*,\s*'(?:[^'\\]|\\.)*'\s*\)/g, '');
+    const AR = /[\u0600-\u06FF]+(?:[ \u060C،]+[\u0600-\u06FF]+)*/g;
+    const left = [];
+    for (const f of CONVERTED) {
+      const src = strip(await (await fetch('/' + f)).text());
+      (src.match(AR) || []).forEach(m => left.push(f + ': ' + m.trim()));
+    }
+    log(left.length === 0, 'T22e converted screens carry no bare Arabic outside X(ar, en)', [...new Set(left)].slice(0, 12).join(' | '));
+  });
+
+  await T('T22f English mode: the old dashboard template carries no bare Arabic either', async () => {
+    const src = await (await fetch('/js/app.js')).text();
+    const i = src.indexOf('function dashboard() {');
+    const j = src.indexOf('\n  function ', i + 10);
+    const body = src.slice(i, j < 0 ? src.length : j);
+    const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1').replace(/X\(\s*'(?:[^'\\]|\\.)*'\s*,\s*'(?:[^'\\]|\\.)*'\s*\)/g, '');
+    const AR = /[\u0600-\u06FF]+(?:[ \u060C،]+[\u0600-\u06FF]+)*/g;
+    const left = (strip(body).match(AR) || []).map(x => x.trim());
+    log(left.length === 0, 'T22f the old dashboard template carries no bare Arabic outside X(ar, en)', [...new Set(left)].slice(0, 12).join(' | '));
+  });
+
   // T23 the React renderer and the old string templates must save exactly the same data for the same actions
   await T('T23 React and old templates save identical data for the same actions', async () => {
     const canon = v => {
