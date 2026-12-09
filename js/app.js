@@ -554,7 +554,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function habitVM(h, d) {
     const done = C.isDone(h, d), st = C.streak(h, d);
     const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
-    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 ' + X('سلسلة','streak') + ' ' + st : ''), last7: h.freq === 'daily' ? [6, 5, 4, 3, 2, 1, 0].map(n => C.isDone(h, C.addDays(d, -n))) : null };
+    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), last7: h.freq === 'daily' ? [6, 5, 4, 3, 2, 1, 0].map(n => C.isDone(h, C.addDays(d, -n))) : null };
   }
   function habitsData() {
     const d = now(); const all = ofType('habit');
@@ -799,7 +799,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function fieldInput(f, val, attr) {
     const [k, l, t, opts] = f; const v = val == null ? '' : val;
     if (t === 'select') { let os = opts; if (v !== '' && v != null && !opts.some(o => String(o[0]) === String(v))) os = opts.concat([[v, v]]); return `<select ${attr} data-f="${k}">${os.map(([ov, ol]) => `<option value="${esc(ov)}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>`; }
-    if (t === 'cat') return `<input ${attr} data-f="${k}" list="cats" value="${esc(v)}" placeholder="${X('اختر أو اكتب', 'Pick or type')}"><datalist id="cats">${CATS.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
+    if (t === 'cat') return `<input ${attr} data-f="${k}" list="cats" value="${esc(v)}" placeholder="اختر أو اكتب"><datalist id="cats">${CATS.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
     if (t === 'num') return `<input ${attr} data-f="${k}" type="number" inputmode="numeric" min="0" value="${esc(v)}">`;
     if (t === 'date') return `<input ${attr} data-f="${k}" type="date" value="${esc(v)}">`;
     if (t === 'time') return `<input ${attr} data-f="${k}" type="time" value="${esc(v)}">`;
@@ -989,7 +989,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const csv = '\uFEFF' + rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n'); dlText('sabeely-expenses-' + today() + '.csv', csv, 'text/csv;charset=utf-8'); toast('تم تصدير المشتريات CSV');
   }
   function ensureButtonLabels() {
-    document.querySelectorAll('button:not([aria-label])').forEach(b => { const t = (b.textContent || '').trim(); if (!t || (!b.classList.contains('ib') && !b.classList.contains('ib2') && !b.classList.contains('ck') && !b.classList.contains('fab') && !b.dataset.act && !b.dataset.mx)) return; if (/[\u0600-\u06FFa-zA-Z0-9]/i.test(t) && t.length > 1) return; const action = b.dataset.act || b.dataset.mx || ''; const labels = { tick:X('تحديد إنجاز المهمة','Mark the task done'),todo:X('تحديد المهمة الفرعية','Select the subtask'),fav:X('تبديل المفضلة','Toggle favourite'),back:X('رجوع','Back'),calnav:X('تغيير الشهر','Change the month'),calsel:X('اختيار اليوم','Pick a day'),mon:X('تغيير الشهر','Change the month'),txedit:X('تعديل','Edit'),txdel:X('حذف','Delete'),inboxDel:X('حذف من صندوق الوارد','Remove from the inbox'),sgdel:X('حذف هدف الادخار','Delete the savings goal'),inboxAddQuick:X('إضافة للصندوق','Add to inbox') }; b.setAttribute('aria-label', labels[action] || (action ? X('إجراء','action') + ': ' + action : t || X('زر','button'))); });
+    document.querySelectorAll('button:not([aria-label])').forEach(b => { const t = (b.textContent || '').trim(); if (!t || (!b.classList.contains('ib') && !b.classList.contains('ib2') && !b.classList.contains('ck') && !b.classList.contains('fab') && !b.dataset.act && !b.dataset.mx)) return; if (/[\u0600-\u06FFa-zA-Z0-9]/i.test(t) && t.length > 1) return; const action = b.dataset.act || b.dataset.mx || ''; const labels = { tick:'تحديد إنجاز المهمة',todo:'تحديد المهمة الفرعية',fav:'تبديل المفضلة',back:'رجوع',calnav:'تغيير الشهر',calsel:'اختيار اليوم',mon:'تغيير الشهر',txedit:'تعديل',txdel:'حذف',inboxDel:'حذف من صندوق الوارد',sgdel:'حذف هدف الادخار',inboxAddQuick:'إضافة للصندوق' }; b.setAttribute('aria-label', labels[action] || (action ? 'إجراء: ' + action : t || 'زر')); });
   }
   const searchTimers = Object.create(null);
   function debounceSearch(key, fn) { clearTimeout(searchTimers[key]); searchTimers[key] = setTimeout(fn, 180); }
@@ -1814,7 +1814,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (k === mkey(now()) && mn(e.hhBudget) > 0) { const hs = hhSpent(k), hb = mn(e.hhBudget); if (hs >= hb) out.push({ l: 'bad', t: X(`تجاوزت ميزانية مشتريات البيت: ${fm(hs)} من ${fm(hb)}`, `Over the household shopping budget: ${fm(hs)} of ${fm(hb)}`) }); else if (hs >= hb * .8) out.push({ l: 'warn', t: X(`قربت من ميزانية مشتريات البيت: ${Math.round(hs / hb * 100)}%`, `Close to the household shopping budget: ${Math.round(hs / hb * 100)}%`) }); }
     if (k === mkey(now())) {
       e.fixed.forEach(f => { if (f.on === false) return; const dl = C.daysLeft(nextDue(f), now()); if (dl <= 3) out.push({ l: 'warn', t: dl === 0 ? X(`${f.n} بيتجدد النهارده (${fm(f.amt)})`, `${f.n} renews today (${fm(f.amt)})`) : X(`${f.n} بيتجدد بعد ${dl} يوم (${fm(f.amt)})، جهّز المبلغ`, `${f.n} renews in ${dl} days (${fm(f.amt)}), get the money ready`) }); });
-      e.loans.forEach(l => { const nx = loanRows(l).find(r => !r.ok); if (!nx) return; const dl = C.daysLeft(nx.d, now()); if (dl < 0) out.push({ l: 'bad', t: X(`قسط ${l.who} متأخر ${-dl} يوم (${fm(nx.amt)})`, `Installment for ${l.who} is ${-dl} days overdue (${fm(nx.amt)})`) }); else if (dl <= 3) out.push({ l: 'warn', t: X(`قسط ${l.who} ${dl === 0 ? 'النهارده' : X('بعد ','in') + dl + X(' يوم','days')} (${fm(nx.amt)})`, `Installment for ${l.who} ${dl === 0 ? 'is due today' : 'in ' + dl + ' days'} (${fm(nx.amt)})`) }); });
+      e.loans.forEach(l => { const nx = loanRows(l).find(r => !r.ok); if (!nx) return; const dl = C.daysLeft(nx.d, now()); if (dl < 0) out.push({ l: 'bad', t: X(`قسط ${l.who} متأخر ${-dl} يوم (${fm(nx.amt)})`, `Installment for ${l.who} is ${-dl} days overdue (${fm(nx.amt)})`) }); else if (dl <= 3) out.push({ l: 'warn', t: X(`قسط ${l.who} ${dl === 0 ? 'النهارده' : 'بعد ' + dl + ' يوم'} (${fm(nx.amt)})`, `Installment for ${l.who} ${dl === 0 ? 'is due today' : 'in ' + dl + ' days'} (${fm(nx.amt)})`) }); });
     }
     return out;
   }
@@ -2057,7 +2057,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   const confirmAsk = o => new Promise(res => { confirmDialog(o, () => res(true)); const n = $('#cdel-n'); if (n) n.onclick = () => { closeSheet(); res(false); }; });
   function confirmDel(title, onYes) {
-    confirmDialog({ icon: '🗑', title: X('حذف','Delete'), body: X('متأكد إنك عايز تحذف العنصر ده؟','Delete this item? Are you sure?'), item: title, ok: X('حذف','Delete'), cancel: X('إلغاء','Cancel'), danger: true }, onYes);
+    confirmDialog({ icon: '🗑', title: 'حذف', body: 'متأكد إنك عايز تحذف العنصر ده؟', item: title, ok: 'حذف', cancel: 'إلغاء', danger: true }, onYes);
   }
   function confirmOver(o, onYes, onNo) {
     const d = document.createElement('div'); d.className = 'sheet sheet-over'; d.id = 'cdlg'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
@@ -2174,7 +2174,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const tg = Math.max(1, C.num(g.target));
     return { p: Math.min(1, n / tg), txt: `${n}/${tg}` };
   }
-  const gRow = g => { const r = gProg(g); const pc = Math.round(r.p * 100); return `<div class="box" style="margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">🎯 ${esc(g.title)} <small class="muted">${esc(g.year || '')}</small></b><span class="chip ${pc >= 100 ? 'ok' : 'ac'}">${r.txt ? r.txt + ' · ' : ''}${pc}%</span><span class="ra"><button class="ib2" data-act="gedit" data-id="${g.id}" aria-label="${X('تعديل', 'Edit')}">✏️</button><button class="ib2" data-act="gdel" data-id="${g.id}" aria-label="${X('حذف', 'Delete')}">🗑</button></span></div><div class="bar ${pc >= 100 ? 'ok' : ''}"><i style="width:${pc}%"></i></div></div>`; };
+  const gRow = g => { const r = gProg(g); const pc = Math.round(r.p * 100); return `<div class="box" style="margin-bottom:8px"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">🎯 ${esc(g.title)} <small class="muted">${esc(g.year || '')}</small></b><span class="chip ${pc >= 100 ? 'ok' : 'ac'}">${r.txt ? r.txt + ' · ' : ''}${pc}%</span><span class="ra"><button class="ib2" data-act="gedit" data-id="${g.id}" aria-label="تعديل">✏️</button><button class="ib2" data-act="gdel" data-id="${g.id}" aria-label="حذف">🗑</button></span></div><div class="bar ${pc >= 100 ? 'ok' : ''}"><i style="width:${pc}%"></i></div></div>`; };
   const goalsList = () => (state.settings.goals || []);
   const sortedGoals = () => goalsList().slice().sort((a, b) => String(b.year).localeCompare(String(a.year)));
   const goalRowData = g => { const r = gProg(g); return { id: g.id, title: g.title, year: g.year || '', pc: Math.round(r.p * 100), txt: r.txt }; };
@@ -2283,7 +2283,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const inPlan = (it, y) => it.py === String(y) || (it.type === 'playlist' && (it.edate || '').slice(0, 4) === String(y)) || (it.type === 'cert' && (it.date || '').slice(0, 4) === String(y)) ;
   function planRow(it, y) {
     const dt = it.type === 'cert' ? it.date : it.edate; const dl = it.type === 'cert' ? it.date : it.edate;
-    return `<div class="row" style="flex-wrap:wrap"><a href="#/item/${it.id}" style="display:flex;gap:8px;align-items:center;flex:1 1 100%;min-width:0"><div style="width:36px;flex:none">${coverEl(it)}</div><div class="t"><b>${esc(it.title)}</b><span class="muted">${sub(it)}</span><div style="margin-top:4px">${bar(it)}</div></div></a>${dt ? `<span class="chip">${qOf(dt)} · ${dfmt(dt)}</span>` : ''}<span class="chip ${isFin(it) ? 'ok' : ''}">${esc(statusLabel(it))}</span>${it.py === String(y) ? `<button class="ib2" data-act="ypdel" data-id="${it.id}" aria-label="${X('شيل من الخطة', 'Remove from the plan')}">✕</button>` : ''}</div>`;
+    return `<div class="row" style="flex-wrap:wrap"><a href="#/item/${it.id}" style="display:flex;gap:8px;align-items:center;flex:1 1 100%;min-width:0"><div style="width:36px;flex:none">${coverEl(it)}</div><div class="t"><b>${esc(it.title)}</b><span class="muted">${sub(it)}</span><div style="margin-top:4px">${bar(it)}</div></div></a>${dt ? `<span class="chip">${qOf(dt)} · ${dfmt(dt)}</span>` : ''}<span class="chip ${isFin(it) ? 'ok' : ''}">${esc(statusLabel(it))}</span>${it.py === String(y) ? `<button class="ib2" data-act="ypdel" data-id="${it.id}" aria-label="شيل من الخطة">✕</button>` : ''}</div>`;
   }
   function yearPlanData() {
     const y = yp.y || String(now().getFullYear()); yp.y = y;
@@ -2474,12 +2474,12 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     ensureButtonLabels(); return s;
   }
   function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); setTimeout(extCheck, 0); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); clearTimeout(backTimer); backTimer = setTimeout(() => { sheetBack = 0; flushGo(); }, 800); } } catch (e) { } } if (pomo) { pomo.run = false; } }
-  function addChooser() { sheet(`<h3>${X('إضافة جديد', 'Add new')}</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-act="add" data-t="${k}">${v.icon}<br>${v.label}</button>`).join('')}<button data-act="tpls">📋<br>${X('قوالب جاهزة', 'Ready-made templates')}</button></div>`); }
+  function addChooser() { sheet(`<h3>إضافة جديد</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-act="add" data-t="${k}">${v.icon}<br>${v.label}</button>`).join('')}<button data-act="tpls">📋<br>قوالب جاهزة</button></div>`); }
   function addForm(type, preset) {
     const t = T[type]; preset = preset || {};
-    sheet(`<h3>${t.icon} ${X(t.label + ' جديد', 'New ' + t.label)}</h3><div class="fld"><label>${X('العنوان', 'Title')}</label><input id="f-title" autofocus placeholder="${type === 'task' ? X('مثلاً: مذاكرة AZ-104 ساعة','e.g. study AZ-104 for an hour') : type === 'book' ? X('اسم الكتاب','Book title') : type === 'movie' ? X('اسم الفيلم','Movie title') : type === 'playlist' ? X('اسم البلاي ليست','Playlist name') : ''}"></div>
+    sheet(`<h3>${t.icon} ${t.label} جديد</h3><div class="fld"><label>العنوان</label><input id="f-title" autofocus placeholder="${type === 'task' ? 'مثلاً: مذاكرة AZ-104 ساعة' : type === 'book' ? 'اسم الكتاب' : type === 'movie' ? 'اسم الفيلم' : type === 'playlist' ? 'اسم البلاي ليست' : ''}"></div>
     ${t.fields.map(f => `<div class="fld" ${f[0] === 'due' ? 'id="fld-due" style="display:none"' : f[0] === 'wd' ? 'id="fld-wd" style="display:none"' : ''}><label>${f[1]}</label>${fieldInput(f, preset[f[0]] != null ? preset[f[0]] : DEFAULTS[type][f[0]], 'data-new="1"')}</div>`).join('')}
-    <div class="big-btns"><button class="btn pri" data-act="create" data-t="${type}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
+    <div class="big-btns"><button class="btn pri" data-act="create" data-t="${type}">حفظ</button><button class="btn" data-act="closesheet">إلغاء</button></div>`);
     const fr = $('#sheet [data-f=freq]');
     const syncFreq = () => { const dd = $('#fld-due'), ww = $('#fld-wd'); if (dd) dd.style.display = fr.value === 'once' ? '' : 'none'; if (ww) ww.style.display = fr.value === 'weekly' ? '' : 'none'; };
     if (fr) { fr.onchange = syncFreq; syncFreq(); }
@@ -2587,18 +2587,16 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
 
   function quickAdd() {
     qClear('qat');
-    const i = $('#qat'); const v = i.value.trim(); if (!v) { toast(X('اكتب المهمة الأول','Type the task first')); i.focus(); return; }
     qaFreq = $('#qaf').value;
     const it = Object.assign({ id: uid(), type: 'task', title: v, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: qaFreq });
     if (tf.cat !== 'all') it.cat = tf.cat;
-    state.items.push(it); state.fresh = false; save(); toast(X('تمت إضافة المهمة','Task added')); render(); const n = $('#qat'); if (n) n.focus();
+    state.items.push(it); state.fresh = false; save(); toast('تمت إضافة المهمة'); render(); const n = $('#qat'); if (n) n.focus();
   }
   function quickAddHabit() {
     qClear('qah');
-    const i = $('#qah'); const v = i.value.trim(); if (!v) { toast(X('اكتب العادة الأول','Type the habit first')); i.focus(); return; }
     qhFreq = $('#qahf').value;
     state.items.push(Object.assign({ id: uid(), type: 'habit', title: v, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.habit, { freq: qhFreq }));
-    state.fresh = false; save(); toast(X('تمت إضافة العادة','Habit added')); render(); const n = $('#qah'); if (n) n.focus();
+    state.fresh = false; save(); toast('تمت إضافة العادة'); render(); const n = $('#qah'); if (n) n.focus();
   }
   async function autoCover(it, btn) {
     const old = btn.textContent; btn.textContent = '...'; btn.disabled = true;
@@ -2615,8 +2613,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         const j = await r.json(); const t = j.query && j.query.search && j.query.search[0] && j.query.search[0].title;
         if (t) { const r2 = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(t.replace(/ /g, '_'))); const j2 = await r2.json(); if (j2.thumbnail) url = j2.thumbnail.source.replace(/\?.*$/, ''); }
       }
-      if (url) { it.cover = url; save(); render(); toast(X('تم جلب الصورة','Image fetched')); } else { toast(X('ملقيتش صورة مناسبة، ارفعها بنفسك','No suitable image found, upload one yourself')); btn.textContent = old; btn.disabled = false; }
-    } catch (e) { toast(X('محتاج إنترنت عشان الصورة التلقائية','Needs internet for the automatic cover')); btn.textContent = old; btn.disabled = false; }
+      if (url) { it.cover = url; save(); render(); toast('تم جلب الصورة'); } else { toast('ملقيتش صورة مناسبة، ارفعها بنفسك'); btn.textContent = old; btn.disabled = false; }
+    } catch (e) { toast('محتاج إنترنت عشان الصورة التلقائية'); btn.textContent = old; btn.disabled = false; }
   }
   // ---------- pomodoro ----------
   let pomo = null;
@@ -2763,12 +2761,12 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     ['#/','🏠','الرئيسية'],['#/tasks','✅','المهام'],['#/day','🕒','جدول اليوم'],['#/habits','🔁','العادات'],['#/books','📚','الكتب'],['#/learning','🎓','التعلّم والكورسات'],['#/movies','🎬','الأفلام'],['#/plans','🗺️','الخطط'],['#/calendar','📅','التقويم'],['#/money','💰','المصاريف'],['#/inbox','📥','صندوق الوارد'],['#/review','📝','المراجعة الأسبوعية'],['#/goals','🎯','أهداف السنة'],['#/report','📈','التقرير الشهري'],['#/settings','⚙️','الإعدادات'],[null,'＋','إضافة مهمة','task'],[null,'📚','إضافة كتاب','book'],[null,'🎓','إضافة كورس','playlist']
   ];
   function commandPalette() {
-    sheet(`<h3>⌘ ${X('لوحة الأوامر', 'Command palette')}</h3><p class="muted">${X('ابحث عن صفحة أو إجراء بسرعة', 'Find a page or action fast')}</p><input id="cmdq" type="search" placeholder="${X('اكتب اسم الصفحة أو الإجراء…','Type a page or action…')}" autocomplete="off"><div id="cmdresults" class="box list" style="margin-top:10px"></div><div class="muted" style="margin-top:8px">${X('اختصار لوحة المفاتيح','Keyboard shortcut')}: Ctrl + K ${X('أو','or')} ⌘ + K</div>`);
-    const renderCmd = () => { const q = ($('#cmdq').value || '').trim().toLowerCase(); const found = CMD_ITEMS.filter(x => !q || (x[1] + ' ' + x[2]).toLowerCase().includes(q)); $('#cmdresults').innerHTML = found.map(x => x[0] ? `<a class="row" href="${x[0]}" data-act="closesheet"><b>${x[1]}</b><span class="t">${esc(x[2])}</span><span class="muted">${X('فتح', 'Open')} ←</span></a>` : `<button class="row" style="width:100%;text-align:right" data-act="cmdadd" data-t="${x[3]}"><b>${x[1]}</b><span class="t">${esc(x[2])}</span><span class="muted">${X('إضافة', 'Add')} ←</span></button>`).join('') || '<div class="empty">${X("مفيش نتائج","No results")}</div>'; };
+    sheet(`<h3>⌘ لوحة الأوامر</h3><p class="muted">ابحث عن صفحة أو إجراء بسرعة</p><input id="cmdq" type="search" placeholder="اكتب اسم الصفحة أو الإجراء…" autocomplete="off"><div id="cmdresults" class="box list" style="margin-top:10px"></div><div class="muted" style="margin-top:8px">اختصار لوحة المفاتيح: Ctrl + K أو ⌘ + K</div>`);
+    const renderCmd = () => { const q = ($('#cmdq').value || '').trim().toLowerCase(); const found = CMD_ITEMS.filter(x => !q || (x[1] + ' ' + x[2]).toLowerCase().includes(q)); $('#cmdresults').innerHTML = found.map(x => x[0] ? `<a class="row" href="${x[0]}" data-act="closesheet"><b>${x[1]}</b><span class="t">${esc(x[2])}</span><span class="muted">فتح ←</span></a>` : `<button class="row" style="width:100%;text-align:right" data-act="cmdadd" data-t="${x[3]}"><b>${x[1]}</b><span class="t">${esc(x[2])}</span><span class="muted">إضافة ←</span></button>`).join('') || '<div class="empty">مفيش نتائج</div>'; };
     renderCmd(); $('#cmdq').addEventListener('input', renderCmd); setTimeout(() => $('#cmdq') && $('#cmdq').focus(), 40);
   }
   function setCats(g, l) { state.settings.cats = state.settings.cats || {}; if (l) state.settings.cats[g] = l; else delete state.settings.cats[g]; save(); render(); }
-  function catAdd(g) { const el = $('#newcat-' + g); const v = el && el.value.trim(); if (!v) return; const l = catList(g).slice(); if (l.includes(v)) { toast(X('التصنيف موجود','Category already exists')); return; } l.push(v); delete ckeep['newcat-' + g]; setCats(g, l); }
+  function catAdd(g) { const el = $('#newcat-' + g); const v = el && el.value.trim(); if (!v) return; const l = catList(g).slice(); if (l.includes(v)) { toast('التصنيف موجود'); return; } l.push(v); delete ckeep['newcat-' + g]; setCats(g, l); }
   document.addEventListener('change', e => {
     if (e.target && e.target.dataset && e.target.dataset.enDay) {
       const p = enPlanState(), k = e.target.dataset.enDay;
@@ -2786,16 +2784,16 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       p.tests[w] = { score, _u: Date.now() }; save(); toast(X('تم حفظ الدرجة','Score saved')); return;
     }
     if (e.target.id === 'day-date') { dayViewDate = e.target.value || C.ymd(now()); render(); return; }
-    if (e.target.dataset && e.target.dataset.subtaskEdit) { const it0 = find(e.target.dataset.id), st = it0 && (it0.subtasks || []).find(x => x.id === e.target.dataset.subtaskEdit), v = e.target.value.trim(); if (st && v) { st.t = v.slice(0,500); st.updated = Date.now(); save(); } else if (st) { e.target.value = st.t; toast(X('اكتب اسم المهمة الفرعية','Type the subtask name')); } return; }
+    if (e.target.dataset && e.target.dataset.subtaskEdit) { const it0 = find(e.target.dataset.id), st = it0 && (it0.subtasks || []).find(x => x.id === e.target.dataset.subtaskEdit), v = e.target.value.trim(); if (st && v) { st.t = v.slice(0,500); st.updated = Date.now(); save(); } else if (st) { e.target.value = st.t; toast('اكتب اسم المهمة الفرعية'); } return; }
     if (e.target.dataset && e.target.dataset.fsel) { const d = e.target.dataset, v = e.target.value, q0 = qs[d.k] || {}; if (d.fsel === 'ctype') qs[d.k] = Object.assign(q0, { t: v, st: 'all' }); else if (d.fsel === 'cst') qs[d.k] = Object.assign(q0, { st: v }); else if (d.fsel === 'cgn') qs[d.k] = Object.assign(q0, { g: v }); else if (d.fsel === 'cpl') qs[d.k] = Object.assign(q0, { pl: v }); else if (d.fsel === 'tsort') tf.sort = v; else if (d.fsel === 'tfreq') tf.freq = v; else if (d.fsel === 'tcat') tf.cat = v; else if (d.fsel === 'mxtab') mx.tab = v; else if (d.fsel === 'iper') mx.ip = +v; else if (d.fsel === 'isort') mx.is = v; render(); return; }
     if (e.target.dataset && e.target.dataset.te != null && e.target.dataset.id) {
       const it0 = find(e.target.dataset.id); const v0 = e.target.value.trim();
-      if (it0 && it0.todos && it0.todos[+e.target.dataset.te]) { if (v0) { it0.todos[+e.target.dataset.te].t = v0; save(); toast(X('تم التعديل','Saved')); } render(); } return;
+      if (it0 && it0.todos && it0.todos[+e.target.dataset.te]) { if (v0) { it0.todos[+e.target.dataset.te].t = v0; save(); toast('تم التعديل'); } render(); } return;
     }
     if (e.target.dataset && e.target.dataset.cr) {
       const [g, ix] = e.target.dataset.cr.split('|'); const l = catList(g).slice(); const old = l[+ix]; const nv = e.target.value.trim();
-      if (!nv || nv === old) { render(); return; } if (l.includes(nv)) { toast(X('التصنيف موجود','Category already exists')); render(); return; }
-      l[+ix] = nv; { const fld = g === 'platform' ? 'platform' : 'genre', gg = g === 'platform' ? 'course' : g; state.items.forEach(it => { if (catGroup(it.type) === gg && it[fld] === old) it[fld] = nv; }); } setCats(g, l); toast(X('تم التعديل','Saved')); return;
+      if (!nv || nv === old) { render(); return; } if (l.includes(nv)) { toast('التصنيف موجود'); render(); return; }
+      l[+ix] = nv; { const fld = g === 'platform' ? 'platform' : 'genre', gg = g === 'platform' ? 'course' : g; state.items.forEach(it => { if (catGroup(it.type) === gg && it[fld] === old) it[fld] = nv; }); } setCats(g, l); toast('تم التعديل'); return;
     }
     const el = e.target; const k = el.dataset && el.dataset.f; if (!k || el.dataset.new) return;
     const id = location.hash.split('/')[2]; const it = find(id); if (!it) return;
@@ -2804,7 +2802,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     let v = el.value; if (f && (f[2] === 'num')) v = C.num(v); if (k === 'rating') v = C.num(v);
     if (it.type === 'task' && (k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) { delete it[k]; addTombstone(k === 'startTime' ? 'taskField_startTime' : 'taskField_durationMin', it.id); save(); render(); return; }
     if (it.type === 'task' && k === 'startTime' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v))) { delete it[k]; save(); render(); return; }
-    if (k === 'title') { v = v.replace(/\s+/g, ' ').trim(); if (!v) { el.value = it.title; toast(X('العنوان مينفعش يبقى فاضي','The title cannot be empty')); return; } }
+    if (k === 'title') { v = v.replace(/\s+/g, ' ').trim(); if (!v) { el.value = it.title; toast('العنوان مينفعش يبقى فاضي'); return; } }
     it[k] = v;
     if (it.type === 'task' && k === 'startTime') removeTombstone('taskField_startTime', it.id);
     if (it.type === 'task' && k === 'durationMin') removeTombstone('taskField_durationMin', it.id);
@@ -2815,7 +2813,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (it.type === 'task' && k === 'freq' && v !== 'once') delete it.due;
     if (it.type === 'book' && k === 'read' && C.num(it.pages) > 0 && C.num(v) >= C.num(it.pages)) it.status = 'done';
     if (it.type === 'book' && k === 'read' && it.status === 'done' && C.num(it.pages) > 0 && C.num(v) < C.num(it.pages)) it.status = 'reading';
-    if (it.type === 'book' && it.status === 'done' && !C.num(it.rating)) setTimeout(() => toast(X('خلصته! قيّمه ⭐ من حقل التقييم','Finished! Rate it ⭐ from the rating field')), 60);
+    if (it.type === 'book' && it.status === 'done' && !C.num(it.rating)) setTimeout(() => toast('خلصته! قيّمه ⭐ من حقل التقييم'), 60);
     save(); render();
   });
   document.addEventListener('input', e => {
@@ -2823,7 +2821,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (el.id === 'notes') { const it = find(el.dataset.id); if (it) { it.notes = el.value; clearTimeout(window.__nt); window.__nt = setTimeout(save, 300); } }
     if (el.id === 'tq') { tf.q = el.value; debounceSearch('tasks', updateTaskResults); }
     if (el.id === 'cq') { const k = el.dataset.k; qs[k] = Object.assign(qs[k] || {}, { q: el.value }); debounceSearch('collection-' + k, () => updateCollectionResults(k)); }
-    if (el.id === 'gq') { debounceSearch('global', () => { const q = el.value.trim().toLowerCase(); const box = $('#gres'); if (!box) return; if (!q) { box.innerHTML = ''; return; } const r = state.items.filter(i => (i.title + ' ' + (i.author || '') + ' ' + (i.code || '') + ' ' + (i.cat || '') + ' ' + (i.notes || '') + ' ' + (i.subtasks || []).map(x => x.t).join(' ') + ' ' + (i.linkedNotes || []).map(x => x.text).join(' ')).toLowerCase().includes(q)).slice(0, 8); const xr = mxSearch(q); box.innerHTML = `<div class="box list" style="margin-top:8px">${r.length || xr ? r.map(rowItem).join('') + xr : '<div class="empty">${X("مفيش نتائج","No results")}</div>'}</div>`; }); }
+    if (el.id === 'gq') { debounceSearch('global', () => { const q = el.value.trim().toLowerCase(); const box = $('#gres'); if (!box) return; if (!q) { box.innerHTML = ''; return; } const r = state.items.filter(i => (i.title + ' ' + (i.author || '') + ' ' + (i.code || '') + ' ' + (i.cat || '') + ' ' + (i.notes || '') + ' ' + (i.subtasks || []).map(x => x.t).join(' ') + ' ' + (i.linkedNotes || []).map(x => x.text).join(' ')).toLowerCase().includes(q)).slice(0, 8); const xr = mxSearch(q); box.innerHTML = `<div class="box list" style="margin-top:8px">${r.length || xr ? r.map(rowItem).join('') + xr : '<div class="empty">مفيش نتائج</div>'}</div>`; }); }
     if (el.id === 'sname') { state.settings.name = el.value; save(); }
   });
   document.addEventListener('keydown', e => {

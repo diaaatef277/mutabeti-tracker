@@ -28,10 +28,6 @@ export function makePage() {
    onerror attribute; React sets it through a ref, and five screens were each carrying the same one-liner. */
 export const imgOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
 
-// The English switch lives in the app's own state (isEn in js/app.js). A React screen is a module and cannot see that
-// closure, so it reads the language through the public app surface. Before the app boots the answer is Arabic.
-export const X = (ar, en) => { try { const s = window.__app && window.__app.state; return s && s.settings && s.settings.lang === 'en' ? en : ar; } catch (e) { return ar; } };
-
 /* Shared page header (title, subtitle, primary action, optional stat cards). Same markup as phHtml() in app.js. */
 export function pageHead(h, d) {
   return [h`<div class="pg-head" key="ph"><div class="pg-title"><h1>${d.title}</h1><p class="pg-sub">${d.sub}</p></div>${d.btn ? h`<button class="btn pri" data-act="add" data-t=${d.btn.t}>${d.btn.label}</button>` : ''}</div>`,
