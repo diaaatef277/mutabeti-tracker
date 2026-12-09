@@ -1951,6 +1951,27 @@
     log(!!stored['2026-11-28'] && stored['2026-11-28'].good === 'مسودة الأسبوع القديم', 'T75e saving writes to the week the form shows', JSON.stringify(Object.keys(stored)));
   });
 
+  await T('T77 a half-typed date never wipes a saved date', async () => {
+    const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/item/a'); await sleep(1000);
+    const el = d.querySelector('[data-f="due"]');
+    log(!!el && el.type === 'date' && el.value === '2026-12-20', 'T77a the due date starts as a picker holding 2026-12-20', el ? el.type + ' ' + el.value : 'missing');
+    if (!el) return;
+    // Chrome reports an empty value with badInput true when one segment of the date is deleted.
+    Object.defineProperty(el, 'validity', { value: { badInput: true }, configurable: true });
+    el.value = '';
+    el.dispatchEvent(new w.Event('change', { bubbles: true }));
+    await sleep(700);
+    log(w.__app.state.items[0].due === '2026-12-20', 'T77b a half-typed date leaves the saved date alone', String(w.__app.state.items[0].due));
+    // A real clear, with badInput false, must still clear it.
+    delete el.validity;
+    el.value = '';
+    el.dispatchEvent(new w.Event('change', { bubbles: true }));
+    await sleep(700);
+    log(!w.__app.state.items[0].due, 'T77c a real clear still removes the date', String(w.__app.state.items[0].due));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

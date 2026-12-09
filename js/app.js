@@ -190,8 +190,15 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // and the input holds ISO, so nothing that is not a real date can be typed or displayed.
   const dmyField = (attr, iso) => `<span class="dtwrap"><span class="dttext${iso ? '' : ' empty'}" aria-hidden="true">${esc(dmyOf(iso) || 'dd/mm/yyyy')}</span><input ${attr} type="date" value="${esc(iso || '')}"></span>`;
   const dtSync = el => { const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return; const v = dmyOf(el.value); t.textContent = v || 'dd/mm/yyyy'; t.classList.toggle('empty', !v); };
-  // A native date input only ever holds '' or yyyy-mm-dd, so this returns ISO or '' and never a bad date.
-  const dateVal = sel => { const el = typeof sel === 'string' ? $(sel) : sel; const v = String(el && el.value != null ? el.value : '').trim(); if (!v) return ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) && isoOfDmy(v) ? v : null; };
+  // A native date input holds '' or yyyy-mm-dd, and goes empty with validity.badInput set when one segment is
+  // half-typed or deleted. That is not the user clearing the date, so it returns null (a bad date the caller
+  // refuses) and never '' (which callers read as a deliberate clear and would save over the stored date).
+  const dateVal = sel => {
+    const el = typeof sel === 'string' ? $(sel) : sel; if (!el) return '';
+    if (el.validity && el.validity.badInput) return null;
+    const v = String(el.value == null ? '' : el.value).trim(); if (!v) return '';
+    return /^\d{4}-\d{2}-\d{2}$/.test(v) && isoOfDmy(v) ? v : null;
+  };
   const badDate = () => toast(X('التاريخ لازم يكون يوم/شهر/سنة', 'Date must be dd/mm/yyyy'));
   const stars = n => n ? `<span class="stars">${'★'.repeat(n)}</span>` : '';
   const pct = it => Math.round(C.progress(it) * 100);
