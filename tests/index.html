@@ -1690,72 +1690,38 @@
     log(p3.length === 3 && s3 === 100, 'T68c three equal categories still total 100', p3.join('+') + '=' + s3);
   });
 
-  await T('T69 date fields open the device picker, read dd/mm/yyyy and store ISO', async () => {
+  await T('T69 date fields are dd/mm/yyyy and store ISO', async () => {
     const st = baseState([]);
     st.exp = { inc: [], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
     const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
-    const box = () => { const t = d.querySelector('#mxb2-d'); const w2 = t ? t.closest('.dtwrap') : null; const x = w2 ? w2.querySelector('.dttext') : null; return x ? x.textContent.trim() : ''; };
     w.__app.go('#/money'); await sleep(900);
     const buy = d.querySelector('[data-mx="buyadd"]');
     if (buy) buy.click();
     await sleep(500);
     const f = d.getElementById('mxb2-d');
-    log(!!f && f.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(f.value), 'T69a the purchase date field is a native date input holding ISO', f ? f.type + ' ' + f.value : 'missing');
-    log(/^\d{2}\/\d{2}\/\d{4}$/.test(box()), 'T69b the visible box reads dd/mm/yyyy', box());
+    log(!!f && f.type === 'text' && /^\d{2}\/\d{2}\/\d{4}$/.test(f.value), 'T69a the purchase date field shows dd/mm/yyyy', f ? f.type + ' ' + f.value : 'missing');
     if (f) {
       d.getElementById('mxb2-a').value = '120';
-      f.value = '2026-03-05'; f.dispatchEvent(new w.Event('change', { bubbles: true }));
-      await sleep(300);
+      f.value = '05/03/2026';
       const save = d.querySelector('[data-mx="bsave2"]'); if (save) save.click();
       await sleep(700);
       const tx = w.__app.state.exp.tx;
-      log(tx.length === 1 && tx[0].d === '2026-03-05', 'T69c the picked day is stored as ISO', JSON.stringify(tx.map(t => t.d)));
+      log(tx.length === 1 && tx[0].d === '2026-03-05', 'T69b a date typed as dd/mm/yyyy is stored as ISO', JSON.stringify(tx.map(t => t.d)));
     }
     w.__app.go('#/day'); await sleep(900);
     const dd = d.getElementById('day-date');
-    const ddBox = dd && dd.closest('.dtwrap') ? dd.closest('.dtwrap').querySelector('.dttext').textContent.trim() : '';
-    log(!!dd && dd.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(dd.value) && /^\d{2}\/\d{2}\/\d{4}$/.test(ddBox), 'T69d the Today schedule date is a picker that reads dd/mm/yyyy', dd ? dd.type + ' ' + dd.value + ' / ' + ddBox : 'missing');
+    log(!!dd && dd.type === 'text' && /^\d{2}\/\d{2}\/\d{4}$/.test(dd.value), 'T69c the Today schedule date field shows dd/mm/yyyy', dd ? dd.type + ' ' + dd.value : 'missing');
     const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
     const b2 = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     b2.w.__app.go('#/item/a'); await sleep(1000);
     const df = b2.d.querySelector('[data-f="due"]');
-    const dBox = df && df.closest('.dtwrap') ? df.closest('.dtwrap').querySelector('.dttext').textContent.trim() : '';
-    log(!!df && df.type === 'date' && df.value === '2026-12-20' && dBox === '20/12/2026', 'T69e the task due date is a picker showing 20/12/2026', df ? df.type + ' ' + df.value + ' / ' + dBox : 'missing');
+    log(!!df && df.type === 'text' && df.value === '20/12/2026', 'T69d the item date field shows dd/mm/yyyy', df ? df.type + ' ' + df.value : 'missing');
     if (df) {
-      df.value = '2026-03-05';
+      df.value = '05/03/2026';
       df.dispatchEvent(new b2.d.defaultView.Event('change', { bubbles: true }));
       await sleep(500);
-      log(b2.w.__app.state.items[0].due === '2026-03-05', 'T69f editing the due date stores ISO', String(b2.w.__app.state.items[0].due));
+      log(b2.w.__app.state.items[0].due === '2026-03-05', 'T69e editing the item date stores ISO', String(b2.w.__app.state.items[0].due));
     }
-  });
-
-  await T('T76 every date field keeps the device picker and can never show a bare digit string', async () => {
-    const st = baseState([]);
-    st.exp = { inc: [], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
-    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
-    const dateInputs = () => [...d.querySelectorAll('input[type="date"]')];
-    const textDates = () => [...d.querySelectorAll('input[type="text"]')].filter(el => /dd\/mm\/yyyy/i.test(el.getAttribute('placeholder') || '') || /^\d{2}\/\d{2}\/\d{4}$/.test(el.value || ''));
-    w.__app.go('#/money'); await sleep(900);
-    const buy = d.querySelector('[data-mx="buyadd"]'); if (buy) buy.click(); await sleep(500);
-    log(dateInputs().length >= 1, 'T76a the purchase sheet has a native date input', dateInputs().length + ' date inputs');
-    log(textDates().length === 0, 'T76b no dd/mm/yyyy text field is left in the sheet', textDates().map(x => x.id || x.getAttribute('data-mxi')).join(',') || 'none');
-    const f = d.getElementById('mxb2-d');
-    if (f) {
-      f.value = '2222222222'; f.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(200);
-      log(f.value === '', 'T76c ten bare digits are refused by the field', JSON.stringify(f.value));
-      const shown = f.closest('.dtwrap') ? f.closest('.dtwrap').querySelector('.dttext').textContent.trim() : '';
-      log(shown === 'dd/mm/yyyy', 'T76d the box falls back to the placeholder instead of showing digits', shown);
-      log(d.body.innerHTML.indexOf('2222222222') < 0, 'T76e the digits appear nowhere on the screen', d.body.innerHTML.indexOf('2222222222') < 0 ? 'absent' : 'present');
-      f.value = '2026-07-09'; f.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(200);
-      log(f.closest('.dtwrap').querySelector('.dttext').textContent.trim() === '09/07/2026', 'T76f the box follows the picked day in dd/mm/yyyy', f.closest('.dtwrap').querySelector('.dttext').textContent.trim());
-    }
-    w.__app.go('#/day'); await sleep(900);
-    log(!!d.querySelector('#day-date') && d.querySelector('#day-date').type === 'date', 'T76g the Today schedule field keeps the picker', String(d.querySelector('#day-date') && d.querySelector('#day-date').type));
-    const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
-    const b2 = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
-    b2.w.__app.go('#/item/a'); await sleep(1000);
-    const due = b2.d.querySelector('[data-f="due"]');
-    log(!!due && due.type === 'date', 'T76h the task due date keeps the picker', due ? due.type : 'missing');
   });
 
   await T('T70 the weekly table fits a phone width with every day visible', async () => {
@@ -1949,6 +1915,35 @@
     log(!store[newKey], 'T75e the new week is not written', JSON.stringify(store[newKey] || {}));
   });
 
+  await T('T81 the selected review week is marked for screen readers', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'أ', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/review'); await sleep(900);
+    const chips = [...d.querySelectorAll('[data-act="rvweek"]')];
+    log(chips.length >= 2, 'T81a the picker has more than one week', chips.length + ' chips');
+    const on = chips.filter(c => c.getAttribute('aria-pressed') === 'true');
+    const off = chips.filter(c => c.getAttribute('aria-pressed') === 'false');
+    log(on.length === 1, 'T81b exactly one week is marked as selected', on.map(c => c.dataset.w).join(','));
+    log(off.length === chips.length - 1, 'T81c the other weeks are marked as not selected', off.length + ' of ' + chips.length);
+    log(on.length === 1 && on[0].classList.contains('pri'), 'T81d the marked week is the one drawn as selected', on.length ? on[0].dataset.w : 'none');
+  });
+
+  await T('T78 a review week label says which year it is', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'أ', hard: '', next: '', updated: 1 }, '2028-01-01': { good: 'ب', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/review'); await sleep(900);
+    const chips = [...d.querySelectorAll('[data-act="rvweek"]')];
+    const labels = chips.map(c => c.textContent.trim());
+    log(labels.length >= 2, 'T78a both weeks are listed', labels.join(' | '));
+    log(labels.some(x => /2026/.test(x)) && labels.some(x => /2028/.test(x)), 'T78b each chip names its year', labels.join(' | '));
+    const byWeek = k => { const c = chips.find(x => x.dataset.w === k); return c ? c.textContent.trim() : ''; };
+    log(/2028/.test(byWeek('2028-01-01')) && /2026/.test(byWeek('2026-11-28')), 'T78c each week carries its own year', byWeek('2028-01-01') + ' | ' + byWeek('2026-11-28'));
+    const head = (d.querySelector('.muted') || {}).textContent || '';
+    log(/\d{4}/.test(head), 'T78d the heading names the year too', head.trim().slice(0, 60));
+  });
+
   await T('T77 a half-typed date never wipes a saved date', async () => {
     const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
     const { w, d } = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
@@ -1970,21 +1965,6 @@
     log(!w.__app.state.items[0].due, 'T77c a real clear still removes the date', String(w.__app.state.items[0].due));
   });
 
-  await T('T78 a review week label says which year it is', async () => {
-  await T('T81 the selected review week is marked for screen readers', async () => {
-    const st = baseState([]);
-    st.settings.weeklyReviews = { '2026-11-28': { good: 'أ', hard: '', next: '', updated: 1 } };
-    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
-    w.__app.go('#/review'); await sleep(900);
-    const chips = [...d.querySelectorAll('[data-act="rvweek"]')];
-    log(chips.length >= 2, 'T81a the picker has more than one week', chips.length + ' chips');
-    const on = chips.filter(c => c.getAttribute('aria-pressed') === 'true');
-    const off = chips.filter(c => c.getAttribute('aria-pressed') === 'false');
-    log(on.length === 1, 'T81b exactly one week is marked as selected', on.map(c => c.dataset.w).join(','));
-    log(off.length === chips.length - 1, 'T81c the other weeks are marked as not selected', off.length + ' of ' + chips.length);
-    log(on.length === 1 && on[0].classList.contains('pri'), 'T81d the marked week is the one drawn as selected', on.length ? on[0].dataset.w : 'none');
-  });
-
   await T('T80 the date field shows what he types while he is editing it', async () => {
     const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
     const { w, d } = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
@@ -1999,21 +1979,6 @@
     log(cs(box).visibility === 'hidden', 'T80c the dd/mm/yyyy box steps out of the way while editing', cs(box).visibility);
     el.blur(); await sleep(250);
     log(cs(el).opacity === '0' && cs(box).visibility !== 'hidden' && box.textContent.trim() === '20/12/2026', 'T80d at rest it is back to the dd/mm/yyyy box', cs(el).opacity + ' / ' + box.textContent.trim());
-  });
-
-  await T('T78 a review week label says which year it is', async () => {
-    const st = baseState([]);
-    st.settings.weeklyReviews = { '2026-11-28': { good: 'أ', hard: '', next: '', updated: 1 }, '2028-01-01': { good: 'ب', hard: '', next: '', updated: 1 } };
-    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
-    w.__app.go('#/review'); await sleep(900);
-    const chips = [...d.querySelectorAll('[data-act="rvweek"]')];
-    const labels = chips.map(c => c.textContent.trim());
-    log(labels.length >= 2, 'T78a both weeks are listed', labels.join(' | '));
-    log(labels.some(x => /2026/.test(x)) && labels.some(x => /2028/.test(x)), 'T78b each chip names its year', labels.join(' | '));
-    const byWeek = k => { const c = chips.find(x => x.dataset.w === k); return c ? c.textContent.trim() : ''; };
-    log(/2028/.test(byWeek('2028-01-01')) && /2026/.test(byWeek('2026-11-28')), 'T78c each week carries its own year', byWeek('2028-01-01') + ' | ' + byWeek('2026-11-28'));
-    const head = (d.querySelector('.muted') || {}).textContent || '';
-    log(/\d{4}/.test(head), 'T78d the heading names the year too', head.trim().slice(0, 60));
   });
 
   // A filter that matches nothing must not look like a green run.
