@@ -1001,6 +1001,25 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('T47 a change from another tab is flagged, and the screen catches up when the form closes', async () => {
+    const st = baseState([item('a', 'مهمة قديمة')]);
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/tasks'); await sleep(300);
+    d.getElementById('topadd').click(); await waitFor(() => d.getElementById('sheet'));
+    d.querySelector('#sheet [data-t=task]').click(); await sleep(300);
+    const ti = d.getElementById('f-title'); ti.value = 'نص بيكتبه دلوقتي'; ti.dispatchEvent(new w.Event('input', { bubbles: true }));
+    const next = baseState([item('a', 'مهمة قديمة'), item('b', 'مهمة جديدة')]);
+    w.dispatchEvent(new w.StorageEvent('storage', { key: 'mutabeti_v2', newValue: j(next) }));
+    await sleep(250);
+    log(!!d.getElementById('extbar'), 'T47a a change from another tab is flagged while a form is open');
+    const ti2 = d.getElementById('f-title');
+    log(!!ti2 && ti2.value === 'نص بيكتبه دلوقتي', 'T47b the form he is typing in is left alone', ti2 && ti2.value);
+    d.getElementById('sheet').click(); await sleep(700);
+    log(!d.getElementById('extbar'), 'T47c closing the form clears the flag', d.getElementById('extbar') ? 'still there' : 'gone');
+    log(d.body.textContent.includes('مهمة جديدة'), 'T47d and the screen then shows the other tab change');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
