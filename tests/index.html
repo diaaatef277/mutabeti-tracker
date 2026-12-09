@@ -1669,5 +1669,8 @@
     w.location.hash = '#/'; w.__app.render(); await sleep(250);
   });
 
-  })();
+  const failed = results.filter(x => !x).length;
+  out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
+  document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
+})();
 </script></body></html>
