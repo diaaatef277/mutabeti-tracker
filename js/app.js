@@ -1923,7 +1923,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     else if (mx.draft) { const d = mx.draft; if (k === 'dd') d.d = el.value; else if (k === 'ds') d.store = el.value; else if (k === 'dc') d.cat = el.value; else if (p[0] === 'dn') d.items[+p[1]].n = el.value; else if (p[0] === 'dq') d.items[+p[1]].q = el.value; else if (p[0] === 'dp') d.items[+p[1]].p = el.value; updDraft(); }
   });
   document.addEventListener('change', e => {
-    const el = e.target; if (el.id === 'mx-file') { const f = el.files[0]; if (f) runOcr(f); return; }
+    const el = e.target; if (el.id === 'cfile') { onCoverFile(e); return; } // the cover picker lives on a React-rendered screen, so the handler is delegated here instead of being attached to the node
+    if (el.id === 'mx-file') { const f = el.files[0]; if (f) runOcr(f); return; }
     if (el.id === 'mx-photo') { const f = el.files && el.files[0]; el.value = ''; if (f) photoAttach(f); return; }
     const k = el.dataset && el.dataset.mxi; if (k && k.startsWith('li|')) { const [, li, ii, f] = k.split('|'); const it = (ex().lists.find(x => x.id === li) || { items: [] }).items.find(x => x.id === ii); if (it) { it[f] = mn(el.value); save(); render(); } }
   });
@@ -2394,7 +2395,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
     ensureButtonLabels();
     document.body.classList.remove('menu');
-    if (m) { const el = $('#cfile'); if (el) el.onchange = onCoverFile; }
     const ii = $('#ifile'); if (ii) ii.onchange = onImportFile;
     $('#top-title').textContent = (NAV.find(n => n[0] === cur) || [0, 0, m ? 'تفاصيل' : 'سبيلي'])[2];
   }
