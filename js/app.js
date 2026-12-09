@@ -993,6 +993,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     // week. Otherwise the text he typed there becomes unreachable once the week rolls over, or a sync drops that
     // week's review, and Save would write an empty record for a week he never looked at.
     const keys = Object.keys(Object.assign({}, state.settings.weeklyReviews || {}, rvDrafts)).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k));
+    // The week the form is showing stays on the list even when it holds no saved review and no draft any more (he
+    // cleared it), otherwise Save would fall back to the current week and write his text there instead.
+    if (rv.sel && /^\d{4}-\d{2}-\d{2}$/.test(rv.sel) && keys.indexOf(rv.sel) < 0) keys.push(rv.sel);
     if (keys.indexOf(cur) < 0) keys.push(cur);
     // The year is part of the label: without it a review from 2022-01-01 and one from 2028-01-01 both read
     // "Jan 1" and he cannot tell which week a chip or the heading is about.
@@ -1006,6 +1009,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // nothing typed in one account can be shown as, or saved into, another account's review.
   let rvDrafts = {};
   function rvForget() { rvDrafts = {}; rv = { ws: null, sel: null, base: null, good: '', hard: '', next: '' }; }
+  // A deliberate replacement (an import, a restore, a cloud account handover, a wipe) is announced to the other tabs
+  // through this marker, so a tab holding unsaved review text drops it instead of saving it over the new data.
+  // An ordinary same-account sync writes the data without the marker, and drafts are kept there.
+  const rvMarkReplace = () => { try { localStorage.setItem(KEY + '_replaced', String(Date.now())); } catch (e) { } };
   const rvSavedOf = w => { const r = state.settings.weeklyReviews[w] || {}; return { good: r.good || '', hard: r.hard || '', next: r.next || '' }; };
   const rvDiffers = (a, b) => !!a && (a.good !== b.good || a.hard !== b.hard || a.next !== b.next);
   function reviewData() {
@@ -2658,7 +2665,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     try { localStorage.setItem(KEY + '_prev', JSON.stringify(state)); } catch (e) { }
     const before = importSnapshot(state);
     v.items.forEach(it => { if (['book', 'movie', 'cert', 'playlist'].includes(it.type) && isFin(it) && !it.doneDate) it.doneDate = '0000-00-00'; });
-    rvForget(); state = v; save();
+    rvForget(); rvMarkReplace(); state = v; save();
     showImportReport(before, importSnapshot(state)); // replaces the preview sheet in place; the home screen comes when he closes it
   }
   function onImportFile(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => doImport(String(r.result)); r.readAsText(f); e.target.value = ''; }
@@ -2833,7 +2840,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'importtxt': doImport($('#jtxt').value); break;
       case 'demo': demo(); break;
       case 'wipe':
-        if (b.dataset.sure) { rvForget(); state = { v: 2, items: [], log: [], settings: { name: '', views: {} } }; save(); toast('تم المسح'); go('#/'); }
+        if (b.dataset.sure) { rvForget(); rvMarkReplace(); state = { v: 2, items: [], log: [], settings: { name: '', views: {} } }; save(); toast('تم المسح'); go('#/'); }
         else { b.dataset.sure = '1'; b.textContent = wipeSignedIn() ? 'هيمسح السحابة وكل أجهزتك. اضغط تاني للتأكيد' : 'اضغط تاني للتأكيد'; }
         break;
     }
@@ -2948,6 +2955,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (ev.key !== KEY || !ev.newValue) return;
     try {
       const v = C.validate(JSON.parse(ev.newValue)); if (!v) return;
+      let replacedAt = 0; try { replacedAt = Number(localStorage.getItem(KEY + '_replaced')) || 0; } catch (e) { }
+      if (replacedAt && Date.now() - replacedAt < 15000) rvForget();
       state = v; dataRevision++; summaryCache.clear(); const ae = document.activeElement;
       if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) { extStale = false; extBar(false); render(); }
       else { extStale = true; extBar(true); }
@@ -3216,7 +3225,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         if (row && row.data && Number(row.data.v) > 2) { sbStat('newer'); return; }
         const same = sbMeta.uid === sbSess.uid;
         if (!row) {
-          if (!same && switchChoice === 'cloud' && !sbEmpty()) { const goEmpty = await confirmOverAsk({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('الحساب السحابي الجديد لا يحتوي على بيانات. هل تريد بدءه فارغًا ومسح بيانات هذا الجهاز؟', 'The new cloud account is empty. Start it empty and replace this device data?'), ok: X('ابدأ فارغًا', 'Start empty'), cancel: X('إلغاء', 'Cancel'), danger: true }); if (!goEmpty) { sbStat(''); return; } rvForget(); state = { v: 2, items: [], log: [], settings: { name: '', views: {}, _tombstones: [] } }; sbApplyLocal(state); }
+          if (!same && switchChoice === 'cloud' && !sbEmpty()) { const goEmpty = await confirmOverAsk({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('الحساب السحابي الجديد لا يحتوي على بيانات. هل تريد بدءه فارغًا ومسح بيانات هذا الجهاز؟', 'The new cloud account is empty. Start it empty and replace this device data?'), ok: X('ابدأ فارغًا', 'Start empty'), cancel: X('إلغاء', 'Cancel'), danger: true }); if (!goEmpty) { sbStat(''); return; } rvForget(); rvMarkReplace(); state = { v: 2, items: [], log: [], settings: { name: '', views: {}, _tombstones: [] } }; sbApplyLocal(state); }
           if (sbEmpty() && !same) { sbMeta = { rev: 0, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSaveMeta(); sbSent = sbJson(); break; }
           try { localStorage.setItem(KEY + '_presync', JSON.stringify(state)); } catch (e) { }
           const ver = sbVer;
@@ -3228,8 +3237,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         }
         const remote = C.validate(row.data); if (!remote) throw new Error('srv');
         if (!same) {
-          if (switchChoice === 'cloud') { rvForget(); sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break; }
-          if (sbEmpty()) { rvForget(); sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break; }
+          if (switchChoice === 'cloud') { rvForget(); rvMarkReplace(); sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break; }
+          if (sbEmpty()) { rvForget(); rvMarkReplace(); sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break; }
           try { localStorage.setItem(KEY + '_presync', JSON.stringify(state)); } catch (e) { }
           const m = sbMerge(remote, state); if (!m) throw new Error('srv');
           sbApplyLocal(m); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: sbJson() !== JSON.stringify(row.data) && true, last: Date.now() }; sbSaveMeta();
@@ -3367,7 +3376,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         $('#hist-go').disabled = true;
         try { localStorage.setItem(KEY + '_prerestore', JSON.stringify(state)); } catch (e) { toast(X('مقدرتش أحفظ نسخة أمان، الاسترجاع اتلغى', 'Could not save a safety copy, restore cancelled')); closeSheet(); return; }
         await sbSync(); // push anything pending first so the cloud history holds your latest state
-        rvForget(); sbApplyLocal(v); sbMeta.dirty = true; sbSaveMeta();
+        rvForget(); rvMarkReplace(); sbApplyLocal(v); sbMeta.dirty = true; sbSaveMeta();
         closeSheet(); toast(X('اتسترجعت النسخة، بيتزامن...', 'Version restored, syncing...'));
         sbSync();
       };
