@@ -1888,6 +1888,35 @@
     log(saved.good === 'new', 'T72j2 saving the untouched week keeps the synced text', String(saved.good || ''));
   });
 
+  await T('T75 a week holding unsaved text stays reachable and Save writes to the week the form shows', async () => {
+    const js = await (await fetch('../js/app.js', { cache: 'no-store' })).text();
+    const weeksBody = js.slice(js.indexOf('function reviewWeeks()'), js.indexOf('function reviewWeeks()') + 700);
+    const lists = /Object\.keys\(Object\.assign\(\{\}, state\.settings\.weeklyReviews \|\| \{\}, rvDrafts\)\)/.test(weeksBody);
+    log(lists, 'T75a the week list includes weeks that hold unsaved text', lists ? 'drafts counted' : 'drafts ignored');
+    const dataBody = js.slice(js.indexOf('function reviewData()'), js.indexOf('function reviewPage()'));
+    const cap = dataBody.indexOf('rvDrafts[rv.ws] = typed');
+    const res = dataBody.indexOf('const weeks = reviewWeeks()');
+    if (cap > -1 && res > -1 && cap > res) log(false, 'T75b order', 'capture after resolve');
+    log(cap > -1 && res > -1 && cap < res, 'T75b the text typed in a week is recorded before the week is picked', 'capture=' + cap + ' resolve=' + res);
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة كويسة', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/review'); await sleep(800);
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    if (chip('2026-11-28')) { chip('2026-11-28').click(); await sleep(700); }
+    const field = () => d.getElementById('review-good');
+    field().value = 'مسودة الأسبوع القديم'; field().dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.__app.go('#/'); await sleep(400); w.__app.go('#/review'); await sleep(900);
+    const still = chip('2026-11-28');
+    log(!!still, 'T75c the week with unsaved text is still on the list', still ? 'chip present' : 'chip gone');
+    if (still) { still.click(); await sleep(700); }
+    log(!!field() && field().value === 'مسودة الأسبوع القديم', 'T75d its unsaved text is still reachable', field() ? field().value : 'no field');
+    const save = d.querySelector('[data-act="reviewSave"]');
+    if (save) { save.click(); await sleep(800); }
+    const stored = w.__app.state.settings.weeklyReviews || {};
+    log(!!stored['2026-11-28'] && stored['2026-11-28'].good === 'مسودة الأسبوع القديم', 'T75e saving writes to the week the form shows', JSON.stringify(Object.keys(stored)));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
