@@ -17,7 +17,9 @@ await new Promise(r => server.on('listening', r));
 const port = server.address().port, dbg = 9300 + Math.floor(Math.random() * 500);
 const proc = spawn(chrome, ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=' + dbg, '--user-data-dir=/tmp/sabeeli-test-' + dbg, 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-let targets; for (let i = 0; i < 50; i++) { try { targets = await (await fetch(`http://127.0.0.1:${dbg}/json/new?http://127.0.0.1:${port}/tests/`, { method: 'PUT' })).json(); break; } catch { await sleep(200); } }
+// Optional filter: node tests/runlog.mjs T1,T78 runs only those blocks (see the ?only= note in tests/index.html).
+const only = process.argv.slice(2).join(',');
+let targets; for (let i = 0; i < 50; i++) { try { targets = await (await fetch(`http://127.0.0.1:${dbg}/json/new?http://127.0.0.1:${port}/tests/` + (only ? '?only=' + encodeURIComponent(only) : ''), { method: 'PUT' })).json(); break; } catch { await sleep(200); } }
 const ws = new WebSocket(targets.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
 let id = 0; const pending = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) pending.get(d.id)(d); };
 const ev = expr => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true } })); });
