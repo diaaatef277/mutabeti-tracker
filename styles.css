@@ -352,7 +352,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .analytics-bar i{display:block;height:100%;background:var(--ac);border-radius:9px}
 .import-preview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
 .import-preview-grid .box{padding:10px}
-@media(max-width:680px){.week-timeline{grid-template-columns:repeat(7,minmax(175px,1fr))}.analytics-table{font-size:12px}.analytics-table th,.analytics-table td{padding:7px 5px}}
+@media(max-width:680px){/* A phone cannot show seven 175px columns, so the week stacks: one row per day, every day visible, no sideways scroll. */.week-timeline{grid-template-columns:minmax(0,1fr);gap:8px;overflow-x:visible}.wt-day{min-width:0}.wt-head{font-size:14px}.analytics-table{font-size:12px}.analytics-table th,.analytics-table td{padding:7px 5px}}
 
 
 .phrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}

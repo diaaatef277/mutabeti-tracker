@@ -1721,6 +1721,25 @@
     }
   });
 
+  await T('T70 the weekly table fits a phone width with every day visible', async () => {
+    const st = baseState([]);
+    st.exp = { inc: [], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/week'); await sleep(1200);
+    const tl = d.querySelector('.week-timeline');
+    const days = [...d.querySelectorAll('.wt-day')];
+    log(!!tl && days.length === 7, 'T70a the weekly timeline renders seven days', days.length + ' days');
+    if (!tl) return;
+    const box = tl.getBoundingClientRect();
+    const overflow = tl.scrollWidth - tl.clientWidth;
+    log(overflow <= 1, 'T70b the weekly timeline does not scroll sideways', 'scrollWidth ' + tl.scrollWidth + ' vs clientWidth ' + tl.clientWidth);
+    const inside = days.filter(x => { const r = x.getBoundingClientRect(); return r.left >= box.left - 1 && r.right <= box.right + 1; }).length;
+    log(inside === 7, 'T70c every day of the week is inside the visible box', inside + ' of 7');
+    const last = days[days.length - 1];
+    const lastR = last ? last.getBoundingClientRect() : null;
+    log(!!lastR && lastR.right <= box.right + 1, 'T70d the last day is not cut off', lastR ? Math.round(lastR.right) + ' <= ' + Math.round(box.right) : 'none');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
