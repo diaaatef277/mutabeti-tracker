@@ -11,6 +11,9 @@
   const out = document.getElementById('out');
   if (!['localhost', '127.0.0.1'].includes(location.hostname)) { out.textContent = 'Tests only run on localhost (they erase localStorage). Nothing was done.'; document.title = 'SKIPPED'; return; }
   out.textContent = '';
+  // ?only=T1,T78 runs just those blocks, so the suite can be run in pieces without slicing this file (a slice
+  // that cuts a block in half leaves the whole script unparsable and the run dies silently).
+  const only = (new URLSearchParams(location.search).get('only') || '').split(',').filter(Boolean);
   const results = []; const log = (ok, name, extra) => { results.push(ok); out.innerHTML += `<span class="${ok ? 'p' : 'f'}">${ok ? 'PASS' : 'FAIL'}</span> ${name}${extra ? ' :: ' + extra : ''}\n`; };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const waitFor = async (fn, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch (e) { } await sleep(50); } return null; };
@@ -53,7 +56,7 @@
   const ls = (w, k) => w.localStorage.getItem(k);
   const addIncome = (w, amt) => { const b = w.document.createElement('button'); b.setAttribute('data-mx', 'incadd'); b.setAttribute('data-a', 'other'); w.document.body.appendChild(b); b.click(); w.document.getElementById('mxi-a').value = amt; w.document.querySelector('[data-mx="isave"]').click(); };
   const syncSeed = (items, rev, dirty) => ({ mutabeti_v2: j(baseState(items)), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(rev, dirty)) });
-  const T = async (name, fn) => { try { await fn(); } catch (e) { log(false, name, 'exception: ' + (e && e.message)); } };
+  const T = async (name, fn) => { if (only.length && !only.some(o => name.startsWith(o))) return; try { await fn(); } catch (e) { log(false, name, 'exception: ' + (e && e.message)); } };
 
   await T('T1 wrong password shows an error and stores no session', async () => {
     const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'محلي')])) }, c => c.url.includes('/auth/v1/token') ? { status: 400, body: { error: 'invalid_grant' } } : { status: 500 });
@@ -1998,6 +2001,23 @@
     log(cs(el).opacity === '0' && cs(box).visibility !== 'hidden' && box.textContent.trim() === '20/12/2026', 'T80d at rest it is back to the dd/mm/yyyy box', cs(el).opacity + ' / ' + box.textContent.trim());
   });
 
+  await T('T78 a review week label says which year it is', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'أ', hard: '', next: '', updated: 1 }, '2028-01-01': { good: 'ب', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/review'); await sleep(900);
+    const chips = [...d.querySelectorAll('[data-act="rvweek"]')];
+    const labels = chips.map(c => c.textContent.trim());
+    log(labels.length >= 2, 'T78a both weeks are listed', labels.join(' | '));
+    log(labels.some(x => /2026/.test(x)) && labels.some(x => /2028/.test(x)), 'T78b each chip names its year', labels.join(' | '));
+    const byWeek = k => { const c = chips.find(x => x.dataset.w === k); return c ? c.textContent.trim() : ''; };
+    log(/2028/.test(byWeek('2028-01-01')) && /2026/.test(byWeek('2026-11-28')), 'T78c each week carries its own year', byWeek('2028-01-01') + ' | ' + byWeek('2026-11-28'));
+    const head = (d.querySelector('.muted') || {}).textContent || '';
+    log(/\d{4}/.test(head), 'T78d the heading names the year too', head.trim().slice(0, 60));
+  });
+
+  // A filter that matches nothing must not look like a green run.
+  if (only.length && !results.length) log(false, 'no test block matched the filter', only.join(','));
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
