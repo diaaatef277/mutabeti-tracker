@@ -1001,6 +1001,28 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('T45 snapshots never crowd out the data itself', async () => {
+    const big = 'x'.repeat(300000), now = Date.now();
+    const seed = { mutabeti_v2: j(baseState([item('a', 'مهمة')])), mutabeti_v2_noacct: '1', mutabeti_v2_snaps: j([{ t: now - 60000, j: big }, { t: now - 120000, j: big }]) };
+    const { w, d } = await boot(seed, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    const orig = w.Storage.prototype.setItem;
+    w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2' && this.getItem('mutabeti_v2_snaps')) { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    addIncome(w, '9'); await sleep(500);
+    const st = JSON.parse(ls(w, 'mutabeti_v2'));
+    log(!!st.exp && (st.exp.inc || []).some(x => x.amt === 9), 'T45a a full storage still lands the data, by giving up the snapshots', 'inc=' + ((st.exp || {}).inc || []).length);
+    const after = JSON.parse(ls(w, 'mutabeti_v2_snaps')) || [];
+    log(after.length <= 1, 'T45b the old snapshots were the thing that got freed', 'left=' + after.length);
+    w.Storage.prototype.setItem = orig;
+    const snaps = []; for (let i = 0; i < 6; i++) snaps.push({ t: now - (i + 30) * 60000, j: 'y'.repeat(100000) });
+    const r2 = await boot({ mutabeti_v2: j(baseState([item('a', 'مهمة')])), mutabeti_v2_noacct: '1', mutabeti_v2_snaps: j(snaps) }, () => ({ status: 500 }));
+    await waitFor(() => r2.d.getElementById('topadd'));
+    addIncome(r2.w, '5'); await sleep(600);
+    const kept = JSON.parse(ls(r2.w, 'mutabeti_v2_snaps')) || [];
+    const total = kept.reduce((n, x) => n + (x.j || '').length, 0);
+    log(total <= 250000 && kept.length >= 1, 'T45c snapshots stay within a share of the data they protect', 'kept=' + kept.length + ' bytes=' + total);
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
