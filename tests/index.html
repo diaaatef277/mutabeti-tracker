@@ -1325,6 +1325,22 @@
     await sleep(700);
     log(!w.__xss, 'T53d the import preview of hostile data executes nothing');
     log(d.body.textContent.includes('استيراد') || d.body.textContent.includes('Import') || d.body.textContent.includes('onerror'), 'T53e the preview still opens');
+  await T('T54 external links are safe and say where they go', async () => {
+    const st = baseState([]);
+    st.items.push(Object.assign(item('a', 'كتاب'), { type: 'book', title: 'x" onmouseover="window.__xss=1', author: '' }));
+    st.settings.inbox = [{ id: 'inb0000001', text: 'رابط', url: 'https://example.com/path?q=1', created: '2026-12-01', kind: 'note' }];
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    const bad = [];
+    const check = () => [...d.querySelectorAll('a[target="_blank"]')].forEach(a => { const rel = a.getAttribute('rel') || ''; if (!/noopener/.test(rel) || !/noreferrer/.test(rel)) bad.push((a.getAttribute('href') || '') + ' :: ' + rel); });
+    for (const r of ['#/inbox', '#/item/a', '#/books', '#/tasks']) { w.__app.go(r); await sleep(400); check(); }
+    log(bad.length === 0, 'T54a every external link opens with noopener and noreferrer', bad.slice(0, 3).join(' | '));
+    w.__app.go('#/item/a'); await sleep(450);
+    log(!d.querySelector('[onmouseover]'), 'T54b a quote in the title cannot break out of the search link');
+    const hint = d.querySelector('#coverhint a');
+    log(!!hint && /q=x%22%20onmouseover/.test(hint.getAttribute('href') || '') && !/%2522/.test(hint.getAttribute('href') || ''), 'T54c the search link carries the title url-encoded exactly once', hint && (hint.getAttribute('href') || '').slice(0, 80));
+    w.__app.go('#/inbox'); await sleep(450);
+    log(d.body.textContent.includes('example.com'), 'T54d the inbox shows the host of a pasted link');
   });
 
   const failed = results.filter(x => !x).length;
