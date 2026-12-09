@@ -2814,6 +2814,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const SBU = 'https://vflpbpjxxpyqobksabde.supabase.co', SBK = 'sb_publishable_SfXmk38uQDNN2m5FwP2dtg_uRIkcdL0';
   const SKEY = KEY + '_sb', MKEY = KEY + '_sbmeta';
   let sbSess = null, sbMeta = { rev: 0, uid: null, dirty: false, last: 0 }, sbBusy = false, sbRetryPending = false, sbMsg = '', sbT = null, sbVer = 0, sbSent = '';
+  let sbTokWhy = '';
   try { sbSess = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { }
   try { sbMeta = Object.assign(sbMeta, JSON.parse(localStorage.getItem(MKEY) || 'null') || {}); } catch (e) { }
   const sbSaveMeta = () => { try { localStorage.setItem(MKEY, JSON.stringify(sbMeta)); } catch (e) { } };
@@ -2843,13 +2844,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       if (st && st.rt !== sbSess.rt) { sbSess = st; if (Date.now() <= sbSess.exp - 60000) return sbSess.at; }
       const usedRt = sbSess.rt;
       const r = await sbFetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: usedRt }) });
-      if (r.ok && r.json && r.json.access_token) sbSetSess(r.json);
+      if (r.ok && r.json && r.json.access_token) { sbSetSess(r.json); sbTokWhy = ''; }
       else if (r.status === 400 || r.status === 401) {
         const st2 = sbStored();
         if (st2 && st2.rt !== usedRt && !again) { sbSess = st2; return sbToken(true); } // the other tab won the race: use its session instead of signing out
+        sbTokWhy = r.status === 400 ? 'rev' : 'out';
         sbSess = null; sbSaveSess(); return null;
       }
-      else throw new Error('net');
+      else throw new Error('netx');
     }
     return sbSess.at;
   }
@@ -2987,20 +2989,22 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function sbStat(t) { sbMsg = t; const el = $('#sbstat'); if (el) el.innerHTML = sbStatHtml(); }
   function sbStatKind() {
     if (sbMsg === 'busy') return 'loading';
-    if (sbMsg === 'err' || sbMsg === 'newer' || sbMsg === 'out') return 'error';
+    if (sbMsg === 'err' || sbMsg === 'newer' || sbMsg === 'out' || sbMsg === 'rev') return 'error';
     return '';
   }
   function sbStatHtml() {
-    if (!sbSess) return '';
+    if (!sbSess && sbMsg !== 'out' && sbMsg !== 'rev') return '';
     return stateHtml(sbStatKind(), sbStatText());
   }
   function sbStatText() {
-    if (!sbSess) return '';
+    if (!sbSess && sbMsg !== 'out' && sbMsg !== 'rev') return '';
     if (sbMsg === 'busy') return X('بيتزامن...', 'Syncing...');
     if (sbMsg === 'off') return X('مفيش نت دلوقتي. التعديلات متحفوظة على الجهاز وهتتزامن أول ما النت يرجع.', 'Offline. Changes are saved on this device and will sync when you are back online.');
     if (sbMsg === 'err') return X('حصلت مشكلة في المزامنة. التعديلات لسه على جهازك، وهنحاول تاني.', 'Sync problem. Your changes are still on this device; will retry.');
     if (sbMsg === 'newer') return X('بيانات السحابة محفوظة بنسخة أحدث من التطبيق ده. حدّث التطبيق (أغلقه وافتحه تاني). المزامنة موقوفة ولم يتم تغيير أي حاجة.', 'Cloud data was saved by a newer version of the app. Update the app (close and reopen it). Sync is paused and nothing was changed.');
-    if (sbMsg === 'out') return X('الجلسة انتهت، سجّل دخول تاني.', 'Session ended, please sign in again.');
+    if (sbMsg === 'offx') return X('مفيش نت والجلسة محتاجة تتجدد. بياناتك على الجهاز زي ما هي، وهنحاول تاني أول ما النت يرجع.', 'No connection and the session needs to refresh. Your data is still on this device; we will try again when you are back online.');
+    if (sbMsg === 'out') return X('الجلسة انتهت. بياناتك على الجهاز زي ما هي — سجّل دخول تاني عشان تتزامن.', 'Session ended. Your data is still on this device — sign in again to sync.');
+    if (sbMsg === 'rev') return X('الجلسة اتلغت من السيرفر (يمكن سجّلت خروج من جهاز تاني). بياناتك على الجهاز زي ما هي — سجّل دخول تاني.', 'The session was revoked on the server (maybe you signed out on another device). Your data is still on this device — sign in again.');
     const t = sbMeta.last ? new Date(sbMeta.last).toLocaleTimeString(isEn() ? 'en-US' : 'ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : '';
     return (sbMeta.dirty ? X('فيه تعديلات لسه متتزامنتش', 'Changes pending sync') : X('متزامن ✓', 'Synced ✓')) + (t ? ' · ' + t : '');
   }
@@ -3031,7 +3035,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     sbStat('busy');
     try {
       for (let round = 0; round < 3; round++) {
-        const tok = await sbToken(); if (!tok) { sbStat('out'); return; }
+        const tok = await sbToken(); if (!tok) { sbStat(sbTokWhy || 'out'); return; }
         const H = { Authorization: 'Bearer ' + tok };
         // cheap check first: when this device is in sync and has nothing to send, ask only for the revision number
         if (sbMeta.uid === sbSess.uid && !sbMeta.dirty && !sbEmpty()) {
@@ -3081,7 +3085,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         if (!sbMeta.dirty) break;
       }
       sbStat('');
-    } catch (e) { sbStat(navigator.onLine === false || (e && e.message === 'net') || (e && e.name === 'TypeError') ? 'off' : 'err'); }
+    } catch (e) { sbStat(navigator.onLine === false || (e && e.message === 'net') || (e && e.name === 'TypeError') ? 'off' : (e && e.message === 'netx' ? 'offx' : 'err')); }
     finally { sbBusy = false; const retry = sbRetryPending; sbRetryPending = false; if (retry && sbSess && sbMeta.dirty && navigator.onLine !== false) { clearTimeout(sbT); sbT = setTimeout(sbSync, 350); } }
   }
   async function sbLogin() {
@@ -3129,21 +3133,40 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         try {
           const r = up ? await sbFetch('/auth/v1/signup', { method: 'POST', body: JSON.stringify({ email: e1, password: p1 }) }) : await sbFetch('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: e1, password: p1 }) });
           if (r.ok && r.json && r.json.access_token) { sbSetSess(r.json); sbMsg = ''; close(); toast(X('اتسجّل الدخول، بيتزامن...', 'Signed in, syncing...')); render(); await sbSync(); render(); return; }
-          if (up && r.ok && r.json) { mode = 'in'; paint(); d.querySelector('#aem').value = e1; d.querySelector('#amsg').textContent = X('بعتنالك إيميل تأكيد. افتحه واضغط على الرابط، وبعدين سجّل دخول هنا. (بص في الرسايل المزعجة لو ما لقيتوش)', 'We sent you a confirmation email. Open it and tap the link, then sign in here. (Check spam if you cannot find it.)'); return; }
+          if (up && r.ok && r.json) {
+            mode = 'in'; paint(); d.querySelector('#aem').value = e1;
+            const m2 = d.querySelector('#amsg');
+            if (m2) {
+              m2.textContent = X('بعتنالك إيميل تأكيد. افتحه واضغط على الرابط، وبعدين سجّل دخول هنا. (بص في الرسايل المزعجة لو ما لقيتهوش) لو الإيميل ما وصلش بعد ٥ دقايق، ابعت تاني.', "We sent you a confirmation email. Open it and tap the link, then sign in here. (Check spam if you cannot find it.) If it has not arrived in 5 minutes, send it again.");
+              const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'btn sm'; rb.id = 'aresend'; rb.textContent = X('ابعت تاني', 'Send again');
+              rb.onclick = async () => {
+                rb.disabled = true;
+                try {
+                  const rr = await sbFetch('/auth/v1/resend', { method: 'POST', body: JSON.stringify({ email: e1, type: 'signup' }) });
+                  m2.textContent = rr.status === 429 ? X('محاولات كتير في وقت قصير. استنى دقيقة وحاول تاني.', 'Too many attempts in a short time. Wait a minute and try again.') : rr.ok ? X('بعتناه تاني. بص في الرسايل المزعجة.', 'Sent again. Check spam.') : X('معرفناش نبعت تاني دلوقتي. حاول بعد شوية.', 'Could not send it again now. Try again in a bit.');
+                } catch (err) { m2.textContent = X('مفيش اتصال بالنت.', 'No connection.'); }
+                finally { rb.disabled = false; }
+              };
+              m2.parentNode.insertBefore(rb, m2.nextSibling);
+            }
+            return;
+          }
           if (up) m.textContent = r.status === 429 ? X('طلبات كتير، استنى شوية وحاول تاني', 'Too many requests, wait a bit and retry') : (r.json && /already|registered/i.test(JSON.stringify(r.json)) ? X('الإيميل ده عنده حساب، سجّل دخول', 'This email already has an account, sign in') : /password/i.test(JSON.stringify(r.json || '')) ? X('الباسورد ضعيف، جرّب باسورد أطول', 'Password too weak, try a longer one') : X('معرفناش نعمل الحساب. اتأكد من الإيميل وحاول تاني', 'Could not create the account. Check the email and retry'));
-          else m.textContent = /confirm/i.test(JSON.stringify(r.json || '')) ? X('لازم تأكّد الإيميل الأول من الرسالة اللي وصلتلك', 'Please confirm your email first using the message we sent') : X('الإيميل أو الباسورد غلط', 'Wrong email or password');
+          else m.textContent = r.status === 429 ? X('محاولات كتير في وقت قصير. استنى دقيقة وحاول تاني.', 'Too many attempts in a short time. Wait a minute and try again.') : /confirm/i.test(JSON.stringify(r.json || '')) ? X('لازم تأكّد الإيميل الأول من الرسالة اللي وصلتلك', 'Please confirm your email first using the message we sent') : X('الإيميل أو الباسورد غلط', 'Wrong email or password');
         } catch (e) { m.textContent = X('مفيش اتصال بالنت. تقدر تكمّل من غير حساب.', 'No internet. You can continue without an account.'); }
       };
       d.querySelector('#ago').onclick = go; (pw2 || pw).onkeydown = e => { if (e.key === 'Enter') go(); }; em.onkeydown = e => { if (e.key === 'Enter') pw.focus(); };
       d.querySelector('#amode').onclick = () => { mode = up ? 'in' : 'up'; paint(); };
       d.querySelector('#askip').onclick = () => { try { localStorage.setItem(NOACCT, '1'); } catch (e) { } close(); };
     };
-    paint(); document.body.appendChild(d); setTimeout(() => { const e = d.querySelector('#aem'); if (e && !document.getElementById('lock')) e.focus(); }, 80);
+    paint(); document.body.appendChild(d);
+    if (sbTokWhy === 'out' || sbTokWhy === 'rev') { const am = d.querySelector('#amsg'); if (am) am.textContent = sbStatText(); }
+    setTimeout(() => { const e = d.querySelector('#aem'); if (e && !document.getElementById('lock')) e.focus(); }, 80);
   }
   function cloudBox() {
     const h = `<h2>☁️ ${X('الحفظ السحابي', 'Cloud sync')}</h2><div class="box">`;
     if (sbSess) return h + `<p class="muted">${X('متصل بحساب', 'Signed in as')} <b dir="ltr">${esc(sbSess.email || '')}</b></p><div id="sbstat">${sbStatHtml()}</div><div class="big-btns"><button class="btn pri" data-sb="now">${X('زامن دلوقتي', 'Sync now')}</button><button class="btn" data-sb="out">${X('تسجيل الخروج', 'Sign out')}</button></div><div class="big-btns"><button class="btn" data-sb="hist">${X('استرجاع نسخة قديمة', 'Restore an older version')}</button></div></div>`;
-    return h + `<p class="muted">${X('سجّل دخول عشان بياناتك تتحفظ على السحابة وتظهر على كل أجهزتك. التطبيق بيفضل شغال على الجهاز حتى من غير نت.', 'Sign in to save your data in the cloud and see it on all your devices. The app keeps working on this device even offline.')}</p>
+    return h + `<div id="sbstat">${sbStatHtml()}</div><p class="muted">${X('سجّل دخول عشان بياناتك تتحفظ على السحابة وتظهر على كل أجهزتك. التطبيق بيفضل شغال على الجهاز حتى من غير نت.', 'Sign in to save your data in the cloud and see it on all your devices. The app keeps working on this device even offline.')}</p>
     <div class="fld"><label>${X('الإيميل', 'Email')}</label><input id="sbem" type="email" autocomplete="username" dir="ltr"></div>
     <div class="fld"><label>${X('الباسورد', 'Password')}</label><input id="sbpw" type="password" autocomplete="current-password" dir="ltr"></div>
     <div class="big-btns"><button class="btn pri" data-sb="in">${X('تسجيل الدخول', 'Sign in')}</button></div><p class="muted" id="sbmsg"></p></div>`;
@@ -3155,7 +3178,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (!sbSess) return;
     const sh = sheet(`<h3>🕘 ${X('استرجاع نسخة قديمة', 'Restore an older version')}</h3>${stateHtml('loading', X('بيحمّل النسخ المحفوظة...', 'Loading saved versions...'))}`);
     try {
-      const tok = await sbToken(); if (!tok) { sbStat('out'); closeSheet(); return; }
+      const tok = await sbToken(); if (!tok) { sbStat(sbTokWhy || 'out'); closeSheet(); return; }
       const r = await sbFetch('/rest/v1/app_state_history?select=id,rev,saved_at&user_id=eq.' + sbSess.uid + '&order=id.desc&limit=40', { headers: { Authorization: 'Bearer ' + tok } });
       if (!r.ok || !Array.isArray(r.json)) throw new Error('srv');
       const rows = r.json.filter(x => x && Number.isInteger(Number(x.id)));
@@ -3168,7 +3191,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   async function sbHistPick(id) {
     if (!sbSess || !Number.isInteger(id)) return;
     try {
-      const tok = await sbToken(); if (!tok) { sbStat('out'); return; }
+      const tok = await sbToken(); if (!tok) { sbStat(sbTokWhy || 'out'); return; }
       const r = await sbFetch('/rest/v1/app_state_history?select=data,rev,saved_at&id=eq.' + id + '&user_id=eq.' + sbSess.uid, { headers: { Authorization: 'Bearer ' + tok } });
       const row = r.ok && Array.isArray(r.json) && r.json[0];
       if (!row || !row.data || Number(row.data.v) > 2) throw new Error('bad');

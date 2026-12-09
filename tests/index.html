@@ -1250,6 +1250,34 @@
     r3.d.getElementById('lockin').value = '1234'; r3.d.getElementById('lockgo').click(); await sleep(600);
     const msg = (r3.d.getElementById('lockmsg') || {}).textContent || '';
     log(/استنى شوية|محاولات كتير/.test(msg), 'T50f and the block is still in force, so attempts are refused', msg);
+  await T('T51 sign-in tells the truth about rate limits, dead sessions and a late email', async () => {
+    const r1 = await boot({ mutabeti_v2: j(baseState([])) }, c => c.url.includes('/auth/v1/token') ? { status: 429, body: { error: 'over_request_rate_limit' } } : { status: 500 });
+    await waitFor(() => r1.d.getElementById('authscr'), 8000);
+    r1.d.getElementById('aem').value = 'x@example.com'; r1.d.getElementById('apw').value = 'secret123';
+    r1.d.getElementById('ago').click();
+    const m1 = await waitFor(() => /محاولات كتير/.test(((r1.d.getElementById('amsg') || {}).textContent) || '') ? true : null, 4000);
+    log(!!m1, 'T51a a rate-limited sign-in says wait, not wrong password', ((r1.d.getElementById('amsg') || {}).textContent || '').slice(0, 40));
+    const exp = Object.assign({}, SESS, { exp: Date.now() - 1000 });
+    const seed = () => ({ mutabeti_v2: j(baseState([])), mutabeti_v2_sb: j(exp), mutabeti_v2_sbmeta: j(META(1, false)) });
+    const r2 = await boot(seed(), c => c.url.includes('grant_type=refresh_token') ? { status: 400, body: { error: 'invalid_grant' } } : { status: 500 });
+    await waitFor(() => r2.d.getElementById('topadd'), 8000);
+    r2.w.__app.go('#/settings'); await sleep(700);
+    log(/الجلسة اتلغت من السيرفر/.test(r2.d.body.textContent), 'T51b a revoked session says so, and says the data is still on the device');
+    const r3 = await boot(seed(), c => c.url.includes('grant_type=refresh_token') ? { status: 401, body: { error: 'invalid_jwt' } } : { status: 500 });
+    await waitFor(() => r3.d.getElementById('topadd'), 8000);
+    r3.w.__app.go('#/settings'); await sleep(700);
+    log(/الجلسة انتهت\. بياناتك على الجهاز/.test(r3.d.body.textContent), 'T51c an expired session says the data is still on the device');
+    const r4 = await boot(seed(), c => c.url.includes('grant_type=refresh_token') ? { status: 500, body: {} } : { status: 500 });
+    await waitFor(() => r4.d.getElementById('topadd'), 8000);
+    r4.w.__app.go('#/settings'); await sleep(700);
+    log(/مفيش نت والجلسة محتاجة تتجدد/.test(r4.d.body.textContent), 'T51d a refresh that never reached the server is its own message');
+    const r5 = await boot({ mutabeti_v2: j(baseState([])) }, c => c.url.includes('/auth/v1/signup') ? { status: 200, body: { id: 'u1', email: 'x@example.com' } } : { status: 500 });
+    await waitFor(() => r5.d.getElementById('authscr'), 8000);
+    r5.d.getElementById('amode').click(); await sleep(400);
+    r5.d.getElementById('aem').value = 'x@example.com'; r5.d.getElementById('apw').value = 'secret123'; r5.d.getElementById('apw2').value = 'secret123';
+    r5.d.getElementById('ago').click();
+    const rb = await waitFor(() => r5.d.getElementById('aresend'), 6000);
+    log(!!rb && /٥ دقايق/.test(r5.d.body.textContent), 'T51e the confirmation message says what to do if the email is late, with a real resend button');
   });
 
   const failed = results.filter(x => !x).length;
