@@ -994,7 +994,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // Every review is stored under the date of the week it belongs to, so a week can never own two entries.
   function reviewWeeks() {
     const cur = C.ymd(C.weekStart(now()));
-    const keys = Object.keys(state.settings.weeklyReviews || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k));
+    // A week holding unsaved text stays on the list even when it has no saved review and is no longer the current
+    // week. Otherwise the text he typed there becomes unreachable once the week rolls over, or a sync drops that
+    // week's review, and Save would write an empty record for a week he never looked at.
+    const keys = Object.keys(Object.assign({}, state.settings.weeklyReviews || {}, rvDrafts)).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k));
     if (keys.indexOf(cur) < 0) keys.push(cur);
     return keys.sort().reverse().map(w => ({ w, label: dfmt(w), current: w === cur }));
   }
@@ -1010,12 +1013,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function reviewData() {
     const cur = C.ymd(C.weekStart(now()));
     state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
+    // The draft has to be recorded before the week list is built, so the week he just typed in is still on it.
+    if (rv.ws) { const typed = { good: rv.good, hard: rv.hard, next: rv.next }; if (rvDiffers(typed, rv.base || rvSavedOf(rv.ws))) rvDrafts[rv.ws] = typed; else delete rvDrafts[rv.ws]; }
     const weeks = reviewWeeks();
     const ws = rv.sel && weeks.some(x => x.w === rv.sel) ? rv.sel : cur;
     // Keep what he actually typed against the week it was typed in, and nothing else: an untouched form is not a
     // draft, so a week he only looked at still reloads whatever the saved review says now, including a newer copy
     // that synced in from another device while he was away from that week.
-    if (rv.ws) { const typed = { good: rv.good, hard: rv.hard, next: rv.next }; if (rvDiffers(typed, rv.base || rvSavedOf(rv.ws))) rvDrafts[rv.ws] = typed; else delete rvDrafts[rv.ws]; }
     const d = rvDrafts[ws], saved = rvSavedOf(ws);
     rv = { ws, sel: ws, base: saved, good: d ? d.good : saved.good, hard: d ? d.hard : saved.hard, next: d ? d.next : saved.next };
     return { week: ws, isCurrent: ws === cur, weeks, weekLabel: dfmt(ws), good: rv.good, hard: rv.hard, next: rv.next, drafted: !!d };
