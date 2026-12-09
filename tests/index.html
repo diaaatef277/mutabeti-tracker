@@ -1341,6 +1341,24 @@
     log(!!hint && /q=x%22%20onmouseover/.test(hint.getAttribute('href') || '') && !/%2522/.test(hint.getAttribute('href') || ''), 'T54c the search link carries the title url-encoded exactly once', hint && (hint.getAttribute('href') || '').slice(0, 80));
     w.__app.go('#/inbox'); await sleep(450);
     log(d.body.textContent.includes('example.com'), 'T54d the inbox shows the host of a pasted link');
+  await T('T55 a receipt photo leaves with its receipt, and old orphans do not pile up', async () => {
+    const put = (w, rec) => new Promise(res => { const rq = w.indexedDB.open('sabeeli_photos', 1); rq.onupgradeneeded = () => { const db = rq.result; if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' }); }; rq.onsuccess = () => { const db = rq.result; const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').put(rec); tx.oncomplete = () => res(true); }; rq.onerror = () => res(false); });
+    const has = (w, id) => new Promise(res => { const rq = w.indexedDB.open('sabeeli_photos', 1); rq.onsuccess = () => { const db = rq.result; if (!db.objectStoreNames.contains('photos')) return res(false); const g = db.transaction('photos', 'readonly').objectStore('photos').get(id); g.onsuccess = () => res(!!g.result); }; rq.onerror = () => res(false); });
+    const st = baseState([]);
+    st.exp = { inc: [], loans: [], lists: [], fixed: [], tx: [{ id: 'tx00000001', d: '2026-12-01', amt: 50, cat: 'food', ph: { id: 'ph_attached' } }] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    await put(w, { id: 'ph_attached', blob: new w.Blob(['a']), at: Date.now(), up: 0 });
+    await put(w, { id: 'ph_orphan', blob: new w.Blob(['b']), at: Date.now() - 30 * 864e5, up: 0 });
+    await sleep(5200);
+    log(await has(w, 'ph_attached'), 'T55a the photo a receipt still points at is kept');
+    log(!(await has(w, 'ph_orphan')), 'T55b a month-old photo no receipt points at is swept away');
+    const b = d.createElement('button'); b.setAttribute('data-mx', 'txdel'); b.setAttribute('data-a', 'tx00000001'); d.body.appendChild(b); b.click();
+    await sleep(400);
+    const ok = [...d.querySelectorAll('button')].find(x => (x.textContent || '').trim() === 'تأكيد');
+    if (ok) ok.click();
+    await sleep(700);
+    log(!(await has(w, 'ph_attached')), 'T55c deleting the purchase deletes its photo too', ok ? 'confirmed' : 'no confirm button found');
   });
 
   const failed = results.filter(x => !x).length;

@@ -1608,6 +1608,22 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // The bytes live in IndexedDB (js/photos.js); the expense only keeps {id,w,h,bytes,up} under its own `ph` key,
   // so the synced state stays small and a missing photo can never stop an expense from being saved.
   const PHOTO_BUCKET = () => { const c = state.settings && state.settings.photoCloud; return c && c.on && c.bucket ? String(c.bucket) : ''; };
+  const phPath = id => '/storage/v1/object/' + encodeURIComponent(PHOTO_BUCKET()) + '/' + encodeURIComponent((sbSess && sbSess.uid) || 'u') + '/' + encodeURIComponent(id) + '.jpg';
+  // A receipt that is gone must not leave its picture behind, on this device or in the cloud.
+  async function phCloudDel(id) {
+    if (!id || !PHOTO_BUCKET() || !sbSess) return;
+    try { const tok = await sbToken(); if (!tok) return; await sbFetch(phPath(id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + tok } }); } catch (e) { }
+  }
+  async function phDrop(id) { try { await phDel(id); } catch (e) { } phCloudDel(id); }
+  // Retention: a picture no receipt points at any more, older than a week, is not worth keeping.
+  async function phSweep() {
+    try {
+      const all = await phAll(); if (!all.length) return;
+      const used = new Set(); ((state.exp || {}).tx || []).forEach(t => { if (t && t.ph && t.ph.id) used.add(t.ph.id); });
+      const cut = Date.now() - 7 * 864e5;
+      for (const r of all) { if (!r || !r.id || used.has(r.id)) continue; if (!(Number(r.at) > 0) || Number(r.at) > cut) continue; await phDrop(r.id); }
+    } catch (e) { }
+  }
   const photoUrls = new Map();
   async function photoUrl(id) {
     if (photoUrls.has(id)) return photoUrls.get(id);
@@ -1854,7 +1870,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, d: $('#mxi-d').value || today(), note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'buyadd': buySheet(); break;
       case 'txedit': { const t = e.tx.find(x => x.id === v); if (!t) break; if (t.items && t.items.length) newDraft({ items: t.items.map(i => Object.assign({}, i)), date: t.d, store: t.note, cat: t.cat }, t.src || 'manual', { editId: t.id, photo: t.ph ? Object.assign({}, t.ph) : null }); else buySheet(v); break; }
-      case 'txdel': { const t = e.tx.find(x => x.id === v); if (t) ask(X('تحذف المشتريات دي؟', 'Delete this purchase?'), () => { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); save(); render(); }); break; }
+      case 'txdel': { const t = e.tx.find(x => x.id === v); if (t) ask(X('تحذف المشتريات دي؟', 'Delete this purchase?'), () => { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); if (t.ph && t.ph.id) phDrop(t.ph.id); save(); render(); }); break; }
       case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: $('#mxb2-d').value || today() }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'bsave': budgetSave(); break;
       case 'budget': budgetSheet(); break;
@@ -3220,6 +3236,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   window.__app = { get state() { return state; }, Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, render, go, photoFlush };
   render();
   setTimeout(() => { photoFlush(); }, 1500);
+  setTimeout(() => { phSweep(); }, 4000);
   if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }
   showAuth();
 })();
