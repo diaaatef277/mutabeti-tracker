@@ -419,21 +419,35 @@
     log(!!gone, 'T17c a revoked refresh token with nothing newer still signs out');
   });
 
-  await T('T18 a full or blocked storage warns once and keeps working in memory', async () => {
+  await T('T18 a full or blocked storage leaves one standing warning and keeps working in memory', async () => {
     const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1' });
     await waitFor(() => d.getElementById('topadd'));
     const orig = w.Storage.prototype.setItem;
     w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
     addIncome(w, '5');
-    const warned = await waitFor(() => [...d.querySelectorAll('.toast')].some(t => /تعذّر الحفظ|Could not save/.test(t.textContent)), 4000);
-    log(!!warned, 'T18a a failed save shows a warning');
-    const before = d.querySelectorAll('.toast').length;
+    const warned = await waitFor(() => d.getElementById('savefail'), 4000);
+    log(!!warned && warned.getAttribute('role') === 'alert', 'T18a a failed save shows a standing warning');
     addIncome(w, '6'); await sleep(300);
-    const n = [...d.querySelectorAll('.toast')].filter(t => /تعذّر الحفظ|Could not save/.test(t.textContent)).length;
-    log(n === 1, 'T18b the warning is shown once, not on every edit', 'count=' + n);
+    const n = d.querySelectorAll('#savefail').length;
+    log(n === 1, 'T18b there is one warning, not one more per edit', 'count=' + n);
     log(!!w.__app.state.exp && (w.__app.state.exp.inc || []).length === 2, 'T18c edits stay in memory after a failed save', 'inc=' + ((w.__app.state.exp || {}).inc || []).length);
     w.Storage.prototype.setItem = orig;
     log(JSON.parse(ls(w, 'mutabeti_v2')).items.length === 1, 'T18d the last good copy in storage is not corrupted');
+    // T18e-i: the failure is a standing state on screen, not only a toast, and it clears itself when saving works again
+    w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    addIncome(w, '7');
+    const bar = await waitFor(() => d.getElementById('savefail'), 3000);
+    log(!!bar && bar.getAttribute('role') === 'alert', 'T18e a failed save leaves a standing alert, not only a toast');
+    w.__app.go('#/settings'); await sleep(250);
+    const bar2 = d.getElementById('savefail');
+    log(!!bar2 && /مش قادر أحفظ/.test(bar2.textContent), 'T18f the alert stays up on another screen', bar2 ? bar2.textContent.slice(0, 40) : 'missing');
+    log(!!bar2 && !!bar2.querySelector('[data-act="export"]') && !!bar2.querySelector('[data-act="saveretry"]'), 'T18g the alert offers a backup download and a retry');
+    w.Storage.prototype.setItem = orig;
+    if (bar2) bar2.querySelector('[data-act="saveretry"]').click();
+    await sleep(400);
+    log(!d.getElementById('savefail'), 'T18h the alert clears once a save works again');
+    const stored = JSON.parse(ls(w, 'mutabeti_v2'));
+    log(!!stored.exp && (stored.exp.inc || []).some(x => x.amt === 7), 'T18i the retry wrote the in-memory change to storage');
   });
 
   await T('T19 wipe-all warns clearly that it also wipes the cloud when signed in', async () => {

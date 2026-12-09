@@ -35,7 +35,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
 
   const loadInfo = { corrupt: false, dropped: 0 };
   let state = load();
-  let memoryOnly = false;
+  let saveFailed = false; // a save that failed leaves the change in memory only; the app says so until a save works again
   function backupRaw(raw, suf) { try { localStorage.setItem(KEY + suf, raw); } catch (e) { } }
   const hasKey = suf => { try { return !!localStorage.getItem(KEY + suf); } catch (e) { return false; } };
   const hasPrev = () => hasKey('_prev');
@@ -73,9 +73,27 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function save() {
     dataRevision++; summaryCache.clear();
     const json = JSON.stringify(state);
-    try { try { localStorage.setItem(KEY, json); try { snapTake(json); } catch (e3) { } } finally { try { syncDirty(); } catch (e2) { } } }
-    catch (e) { if (!memoryOnly) { memoryOnly = true; toast('تعذّر الحفظ (المساحة ممتلئة أو التخزين مقفول)، اعمل نسخة احتياطية'); } }
+    let saved = false;
+    try { try { localStorage.setItem(KEY, json); try { snapTake(json); } catch (e3) { } saved = true; } finally { try { syncDirty(); } catch (e2) { } } }
+    catch (e) { }
+    if (saved) { if (saveFailed) { saveFailed = false; saveBanner(); } }
+    else if (!saveFailed) { saveFailed = true; saveBanner(); }
   }
+  // A failed save keeps the change in memory only, so it is a standing state on screen, not a toast that vanishes.
+  // The bar lives outside #view so it stays up on every screen, and it clears itself once a save works again.
+  function saveBanner() {
+    let el = document.getElementById('savefail');
+    if (!saveFailed) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div'); el.id = 'savefail'; el.setAttribute('role', 'alert'); el.setAttribute('aria-live', 'assertive');
+      el.style.cssText = 'position:fixed;bottom:calc(96px + env(safe-area-inset-bottom));inset-inline:0;margin:auto;width:min(92vw,520px);z-index:66;background:var(--bg,#fff);border:1px solid var(--warn,#b26a00);color:var(--warn,#8a4d00);border-radius:14px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 8px 28px rgba(0,0,0,.18)';
+      document.body.appendChild(el);
+    }
+    const msg = X('مش قادر أحفظ على الجهاز، التعديلات الجديدة في الذاكرة بس. نزّل نسخة احتياطية قبل ما تقفل.', 'Cannot save on this device. New changes are in memory only. Download a backup before you close.');
+    el.innerHTML = '<span style="font-size:20px">⚠️</span><b style="flex:1;min-width:150px;font-size:14px;line-height:1.4">' + esc(msg) + '</b><button class="btn pri sm" data-act="export">' + esc(X('تنزيل نسخة', 'Download a copy')) + '</button><button class="btn sm" data-act="saveretry">' + esc(X('حاول تاني', 'Try again')) + '</button>';
+  }
+  // Closing with unsaved changes asks first, so a memory-only session is not lost by accident.
+  window.addEventListener('beforeunload', e => { if (saveFailed) { e.preventDefault(); e.returnValue = ''; } });
   // Rolling automatic snapshots kept on this device. They live under their own key, outside the data key and outside the sync protocol, so a bad import, a wrong wipe or a bug stays recoverable while offline or signed out.
   const SNAPKEY = KEY + '_snaps', SNAP_GAP = 15 * 60000, SNAP_MAX = 6, SNAP_BYTES = 1600000;
   function snapList() { try { const v = JSON.parse(localStorage.getItem(SNAPKEY) || '[]'); return Array.isArray(v) ? v.filter(x => x && x.t && typeof x.j === 'string') : []; } catch (e) { return []; } }
@@ -2598,6 +2616,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'accent': applyAccent(b.dataset.v, true); render(); break;
       case 'theme': if (b.dataset.v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', b.dataset.v); try { localStorage.setItem(KEY + '_theme', b.dataset.v); } catch (e) { } if (window.dsApply) window.dsApply(); syncThemeColor(); render(); break;
       case 'export': exportJson(); markBackup(); break;
+      case 'saveretry': save(); if (!saveFailed) toast(X('اتحفظ خلاص', 'Saved now')); break;
       case 'showjson': $('#jsonbox').innerHTML = `<textarea id="jtxt" rows="6" dir="ltr" style="margin-top:8px"></textarea><div class="big-btns"><button class="btn" data-act="copyjson">نسخ</button><button class="btn pri" data-act="importtxt">استيراد من النص</button></div>`; $('#jtxt').value = JSON.stringify(state); break;
       case 'copyjson': $('#jtxt').select(); try { document.execCommand('copy'); toast('تم النسخ'); } catch (e) { toast('حدد النص وانسخه'); } break;
       case 'importtxt': doImport($('#jtxt').value); break;
@@ -3069,7 +3088,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
-  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush };
+  window.__app = { get state() { return state; }, get saveFailed() { return saveFailed; }, Core: C, render, go, photoFlush };
   render();
   setTimeout(() => { photoFlush(); }, 1500);
   if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }
