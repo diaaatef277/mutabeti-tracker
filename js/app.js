@@ -110,6 +110,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     const msg = X('مش قادر أحفظ على الجهاز، التعديلات الجديدة في الذاكرة بس. نزّل نسخة احتياطية قبل ما تقفل.', 'Cannot save on this device. New changes are in memory only. Download a backup before you close.');
     el.innerHTML = '<span style="font-size:20px">⚠️</span><b style="flex:1;min-width:150px;font-size:14px;line-height:1.4">' + esc(msg) + '</b><button class="btn pri sm" data-act="export">' + esc(X('تنزيل نسخة', 'Download a copy')) + '</button><button class="btn sm" data-act="saveretry">' + esc(X('حاول تاني', 'Try again')) + '</button>';
+    try { try { localStorage.setItem(KEY, json); try { snapTake(json); } catch (e3) { } } finally { try { syncDirty(); } catch (e2) { } } }
+    catch (e) {
+      // Out of space: the automatic snapshots are ours to lose, the data is not. Free them and try the data once more.
+      let ok = false;
+      try { localStorage.removeItem(SNAPKEY); localStorage.setItem(KEY, json); ok = true; } catch (e2) { }
+      if (ok) { try { syncDirty(); } catch (e3) { } }
+      else if (!memoryOnly) { memoryOnly = true; toast('تعذّر الحفظ (المساحة ممتلئة أو التخزين مقفول)، اعمل نسخة احتياطية'); }
+    }
   }
   // Closing with unsaved changes asks first, so a memory-only session is not lost by accident.
   window.addEventListener('beforeunload', e => { if (saveFailed) { e.preventDefault(); e.returnValue = ''; } });
@@ -123,7 +131,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       if (l.length && l[0].j === json) return;
       l.unshift({ t: now, j: json });
       let s = JSON.stringify(l);
-      while (l.length > 1 && (l.length > SNAP_MAX || s.length > SNAP_BYTES)) { l.pop(); s = JSON.stringify(l); }
+      // Snapshots share the device's storage with the data itself, so they are also capped against the size of that data:
+      // never more than half as much again as the state they protect, so a full device costs the newest history first.
+      const share = Math.max(200000, Math.min(SNAP_BYTES, Math.round(json.length * 1.5)));
+      while (l.length > 1 && (l.length > SNAP_MAX || s.length > share)) { l.pop(); s = JSON.stringify(l); }
       localStorage.setItem(SNAPKEY, s);
     } catch (e) { }
   }
