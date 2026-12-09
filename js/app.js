@@ -994,7 +994,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     // week's review, and Save would write an empty record for a week he never looked at.
     const keys = Object.keys(Object.assign({}, state.settings.weeklyReviews || {}, rvDrafts)).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k));
     if (keys.indexOf(cur) < 0) keys.push(cur);
-    return keys.sort().reverse().map(w => ({ w, label: dfmt(w), current: w === cur }));
+    // The year is part of the label: without it a review from 2022-01-01 and one from 2028-01-01 both read
+    // "Jan 1" and he cannot tell which week a chip or the heading is about.
+    const wl = w => dfmt(w, { day: 'numeric', month: 'short', year: 'numeric' });
+    return keys.sort().reverse().map(w => ({ w, label: wl(w), current: w === cur }));
   }
   // Unsaved text is kept per week, so clicking a week chip, switching weeks and coming back, or a sync re-render
   // never throws away what he has typed. Drafts are dropped only when the whole state is deliberately swapped for
@@ -1017,7 +1020,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     // that synced in from another device while he was away from that week.
     const d = rvDrafts[ws], saved = rvSavedOf(ws);
     rv = { ws, sel: ws, base: saved, good: d ? d.good : saved.good, hard: d ? d.hard : saved.hard, next: d ? d.next : saved.next };
-    return { week: ws, isCurrent: ws === cur, weeks, weekLabel: dfmt(ws), good: rv.good, hard: rv.hard, next: rv.next, drafted: !!d };
+    return { week: ws, isCurrent: ws === cur, weeks, weekLabel: dfmt(ws, { day: 'numeric', month: 'short', year: 'numeric' }), good: rv.good, hard: rv.hard, next: rv.next, drafted: !!d };
   }
   function reviewPage() {
     const r = reviewData();
