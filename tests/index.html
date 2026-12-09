@@ -551,6 +551,23 @@
     log(latin.length === 0, 'T22d Arabic mode: no English aria-labels (view buttons, quick add)', latin.join(' | '));
   });
 
+  await T('T22f English mode: the shared builders carry no bare Arabic', async () => {
+    const src = await (await fetch('/js/app.js')).text();
+    const FN = ['confirmDel', 'mxAlertItems', 'addForm', 'fieldInput', 'addChooser', 'commandPalette', 'ensureButtonLabels', 'quickAdd', 'quickAddHabit', 'catAdd', 'planRow', 'gProg', 'habitVM'];
+    const stripCall = t => { let out = '', i = 0; while (i < t.length) { const k = t.indexOf('X(', i); if (k < 0) { out += t.slice(i); break; } out += t.slice(i, k); let d = 0, j = k + 1; for (; j < t.length; j++) { const c = t[j]; if (c === '(') d++; else if (c === ')') { d--; if (d === 0) { j++; break; } } else if (c === '\\') j++; } i = j; } return out; };
+    const strip = s => stripCall(s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1'));
+    const AR = /[\u0600-\u06FF]+(?:[ \u060C،]+[\u0600-\u06FF]+)*/g;
+    const left = [];
+    for (const n of FN) {
+      const i = src.indexOf('function ' + n + '(');
+      if (i < 0) { left.push('missing function ' + n); continue; }
+      const j0 = src.indexOf('\n  function ', i + 10);
+      const body = strip(src.slice(i, j0 < 0 ? src.length : j0));
+      (body.match(AR) || []).forEach(x => left.push(n + ': ' + x.trim()));
+    }
+    log(left.length === 0, 'T22f the shared builders carry no bare Arabic outside X(ar, en)', [...new Set(left)].slice(0, 12).join(' | '));
+  });
+
   // T23 the React renderer and the old string templates must save exactly the same data for the same actions
   await T('T23 React and old templates save identical data for the same actions', async () => {
     const canon = v => {
