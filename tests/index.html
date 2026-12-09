@@ -55,6 +55,1161 @@
   const syncSeed = (items, rev, dirty) => ({ mutabeti_v2: j(baseState(items)), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(rev, dirty)) });
   const T = async (name, fn) => { try { await fn(); } catch (e) { log(false, name, 'exception: ' + (e && e.message)); } };
 
+  await T('T1 wrong password shows an error and stores no session', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'محلي')])) }, c => c.url.includes('/auth/v1/token') ? { status: 400, body: { error: 'invalid_grant' } } : { status: 500 });
+    await waitFor(() => d.getElementById('authscr'));
+    d.getElementById('aem').value = 'x@example.com'; d.getElementById('apw').value = 'wrong-password'; d.getElementById('ago').click();
+    const msg = await waitFor(() => { const m = d.getElementById('amsg'); return m && /غلط|Wrong/.test(m.textContent) ? m.textContent : null; });
+    log(!!msg, 'T1a error message shown', msg);
+    log(!ls(w, 'mutabeti_v2_sb'), 'T1b no session saved');
+    log(JSON.parse(ls(w, 'mutabeti_v2')).items.length === 1, 'T1c local data untouched');
+  });
+
+  await T('T2 correct login pulls cloud data and never overwrites it', async () => {
+    const remote = baseState([item('r1', 'من السحابة'), item('r2', 'تاني')]);
+    const { w, d, calls } = await boot({ mutabeti_v2: j(baseState([])) }, c => {
+      if (c.url.includes('/auth/v1/token')) return { body: { access_token: 'at', refresh_token: 'rt', expires_in: 3600, user: { id: 'test-uid', email: 'test@example.com' } } };
+      if (c.url.includes('/rest/v1/app_state') && c.method === 'GET') return { body: [{ data: remote, rev: 3 }] };
+      return { status: 500 };
+    });
+    await waitFor(() => d.getElementById('authscr'));
+    d.getElementById('aem').value = 'test@example.com'; d.getElementById('apw').value = 'right-password'; d.getElementById('ago').click();
+    await waitFor(() => ls(w, 'mutabeti_v2_sb') && w.__app.state.items.length === 2);
+    log(!!ls(w, 'mutabeti_v2_sb'), 'T2a session saved');
+    log(w.__app.state.items.length === 2, 'T2b cloud items loaded', String(w.__app.state.items.length));
+    log(!calls.some(c => c.method === 'PATCH' || c.method === 'POST' && c.url.includes('app_state')), 'T2c nothing written to the cloud on first sign-in');
+    log(JSON.parse(ls(w, 'mutabeti_v2_sbmeta')).rev === 3, 'T2d revision tracked');
+  });
+
+  await T('T3 a local edit is pushed once, with the revision check', async () => {
+    const remote = baseState([item('a', 'أ')]);
+    const { w, calls } = await boot(syncSeed([item('a', 'أ')], 3, false), c => {
+      if (c.method === 'GET') return { body: [{ data: remote, rev: 3 }] };
+      if (c.method === 'PATCH') return { body: [{ rev: 4 }] };
+      return { status: 500 };
+    });
+    await sleep(500); addIncome(w, '77');
+    const p = await waitFor(() => calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p, 'T3a PATCH sent');
+    if (p) {
+      log(p.url.includes('rev=eq.3') && p.body.rev === 4, 'T3b uses rev=eq.3 and writes rev 4');
+      log(p.body.data.exp && p.body.data.exp.inc.some(x => x.amt === 77), 'T3c payload contains the new entry');
+      log(!JSON.stringify(p.body.data).includes('"fresh"'), 'T3d no internal flags in payload');
+    }
+    await waitFor(() => JSON.parse(ls(w, 'mutabeti_v2_sbmeta')).rev === 4);
+    log(JSON.parse(ls(w, 'mutabeti_v2_sbmeta')).dirty === false, 'T3e marked synced after PATCH');
+  });
+
+  await T('T4 two devices: concurrent write is merged, nothing lost', async () => {
+    let patches = 0;
+    const remote = baseState([item('a', 'أ'), item('fromOther', 'من جهاز تاني')]);
+    const { w, calls } = await boot(syncSeed([item('a', 'أ')], 3, false), c => {
+      if (c.method === 'GET') return { body: [{ data: remote, rev: 4 }] };
+      if (c.method === 'PATCH') { patches++; return { body: patches === 1 ? [] : [{ rev: 5 }] }; }
+      return { status: 500 };
+    });
+    await sleep(500); addIncome(w, '55');
+    await waitFor(() => patches >= 1, 8000);
+    const okPatch = await waitFor(() => calls.filter(c => c.method === 'PATCH').slice(-1)[0], 8000);
+    const last = calls.filter(c => c.method === 'PATCH').slice(-1)[0];
+    log(!!last, 'T4a sync completes');
+    if (last) {
+      const ids = last.body.data.items.map(i => i.id);
+      log(ids.includes('a') && ids.includes('fromOther'), 'T4b other device item kept', ids.join(','));
+      log(last.body.data.exp && last.body.data.exp.inc.some(x => x.amt === 55), 'T4c local edit kept');
+    }
+  });
+
+  await T('T5 server error keeps local data and stays marked as pending', async () => {
+    const { w } = await boot(syncSeed([item('a', 'أ')], 3, false), c => ({ status: 500, body: { message: 'boom' } }));
+    await sleep(500); addIncome(w, '10');
+    await sleep(3500);
+    const meta = JSON.parse(ls(w, 'mutabeti_v2_sbmeta'));
+    log(meta.dirty === true, 'T5a still pending after a failed sync');
+    log(w.__app.state.exp.inc.some(x => x.amt === 10), 'T5b local edit is in memory');
+    log(JSON.parse(ls(w, 'mutabeti_v2')).exp.inc.some(x => x.amt === 10), 'T5c local edit is saved on the device');
+  });
+
+  await T('T6 PIN lock', async () => {
+    const seed = { mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1' };
+    let { w, d } = await boot(seed);
+    w.location.hash = '#/settings'; w.__app.render();
+    const p1 = await waitFor(() => d.getElementById('pin1'));
+    log(!!p1, 'T6a PIN form available in settings');
+    d.getElementById('pin1').value = '4821'; d.getElementById('pin2').value = '4821'; d.querySelector('[data-mx="pinset"]').click();
+    const rec = await waitFor(() => { const r = ls(w, 'mutabeti_pin'); return r ? JSON.parse(r) : null; });
+    log(!!rec && typeof rec.h === 'string' && rec.h.startsWith('p') && !!rec.salt, 'T6b PIN stored as salted hash', rec ? '' : 'page says: ' + ((d.querySelector('.toast') ? d.querySelector('.toast').textContent : 'no toast')) + ' crypto=' + typeof (w.crypto && w.crypto.subtle) + ' secure=' + w.isSecureContext);
+    // The salt and hash are random hex, so a 4-digit PIN can turn up inside them by chance; compare whole values.
+    log(!!rec && Object.keys(rec).sort().join(',') === 'h,salt' && !Object.values(rec).some(v => String(v) === '4821'), 'T6c PIN not stored in plain text', rec ? Object.keys(rec).join(',') : 'no record');
+    const pinRecord = ls(w, 'mutabeti_pin');
+    // reopen after being away > 5 minutes: must be locked
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: String(Date.now() - 10 * 60 * 1000) }));
+    const lock = await waitFor(() => d.getElementById('lock'));
+    log(!!lock, 'T6d locked after being away 10 minutes');
+    d.getElementById('lockin').value = '0000'; d.getElementById('lockgo').click();
+    const bad = await waitFor(() => { const m = d.getElementById('lockmsg'); return m && /غلط|Wrong/.test(m.textContent); });
+    log(!!bad && !!d.getElementById('lock'), 'T6e wrong PIN stays locked');
+    d.getElementById('lockin').value = '4821'; d.getElementById('lockgo').click();
+    const gone = await waitFor(() => !d.getElementById('lock'));
+    log(!!gone, 'T6f correct PIN unlocks');
+    // reopen quickly (within 5 minutes): should not lock
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: String(Date.now() - 20 * 1000) }));
+    await sleep(800);
+    log(!d.getElementById('lock'), 'T6g no lock when reopened within 5 minutes');
+    // brute force
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: '1' }));
+    await waitFor(() => d.getElementById('lock'));
+    for (let i = 0; i < 5; i++) { d.getElementById('lockin').value = '999' + i; d.getElementById('lockgo').click(); await sleep(400); }
+    const blocked = await waitFor(() => /30|استنى|Too many/.test(d.getElementById('lockmsg').textContent));
+    log(!!blocked, 'T6h five wrong tries trigger a 30 second block');
+    // the wrong-try counter survives a reload (refreshing must not reset the 5-try limit)
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: '1' }));
+    await waitFor(() => d.getElementById('lock'));
+    for (let i = 0; i < 3; i++) { d.getElementById('lockin').value = '888' + i; d.getElementById('lockgo').click(); await sleep(400); }
+    const saved = ls(w, 'mutabeti_pin_f');
+    log(saved === '3', 'T6i wrong tries are remembered in storage', 'saved=' + saved);
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: '1', mutabeti_pin_f: saved }));
+    await waitFor(() => d.getElementById('lock'));
+    for (let i = 0; i < 2; i++) { d.getElementById('lockin').value = '777' + i; d.getElementById('lockgo').click(); await sleep(400); }
+    const blocked2 = await waitFor(() => /30|استنى|Too many/.test(d.getElementById('lockmsg').textContent));
+    log(!!blocked2, 'T6j after a reload only 2 more wrong tries are needed to trigger the block');
+    // a correct PIN clears the counter
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: '1', mutabeti_pin_f: '2' }));
+    await waitFor(() => d.getElementById('lock'));
+    d.getElementById('lockin').value = '4821'; d.getElementById('lockgo').click();
+    const ok2 = await waitFor(() => !d.getElementById('lock') && ls(w, 'mutabeti_pin_f') === null);
+    log(!!ok2, 'T6k correct PIN unlocks and clears the saved counter');
+  });
+
+  await T('T7 data validation keeps records instead of dropping them', async () => {
+    const bad = baseState([
+      item('ok', 'سليم'),
+      { id: 'm1', type: 'movie', title: 'فيلم', year: '2019-2023', status: 'want', todos: [], notes: '', genre: '', rating: 0, created: '2026-11-26' },
+      { id: 'b1', type: 'book', title: 'كتاب', url: 'javascript:alert(1)', pages: 10, read: 0, status: 'want', todos: [], notes: '', genre: '', author: '', rating: 0, created: '2026-11-26' }
+    ]);
+    bad.exp = { tx: [{ id: 't1', d: 'bad', amt: 'abc', cat: 'food' }], inc: [], loans: [] };
+    const { w } = await boot({ mutabeti_v2: j(bad), mutabeti_v2_noacct: '1' });
+    const s = w.__app.state;
+    log(s.items.length === 3, 'T7a all items kept', s.items.map(i => i.id).join(',') + ' dropped=' + Object.keys(w.localStorage).filter(k => k.includes('dropped') || k.includes('corrupt')).join(','));
+    log(s.items.find(i => i.id === 'm1').year === '2019-2023', 'T7b free-text year preserved');
+    log(!s.items.find(i => i.id === 'b1').url, 'T7c unsafe link removed, item kept');
+    log(s.exp.tx.length === 1, 'T7d bad expense record repaired, not dropped');
+  });
+
+  await T('T8 bottom sheet closing and scroll lock', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const root = d.documentElement; const open = () => { d.getElementById('topadd').click(); return !!d.getElementById('sheet'); };
+    log(open() && root.classList.contains('noscroll'), 'T8a sheet opens and page scroll is locked');
+    log(!!(w.history.state && w.history.state.sabeeliSheet), 'T8b history entry added for the Android back button');
+    d.getElementById('sheet').click();
+    log(!d.getElementById('sheet') && !root.classList.contains('noscroll'), 'T8c tapping the backdrop closes it and unlocks scroll');
+    await sleep(300); open();
+    w.history.back(); const gone = await waitFor(() => !d.getElementById('sheet'), 3000);
+    log(!!gone && !root.classList.contains('noscroll'), 'T8d back button closes the sheet');
+    await sleep(300); open();
+    w.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    log(!d.getElementById('sheet'), 'T8e Escape closes the sheet');
+    await sleep(300); open();
+    const bx = d.querySelector('#sheet > div'); const r = bx.getBoundingClientRect(); const mk = (t, y) => { const ev = new w.Event(t, { bubbles: true }); ev.touches = [{ clientY: y }]; bx.dispatchEvent(ev); };
+    mk('touchstart', r.top + 10); mk('touchmove', r.top + 200); bx.dispatchEvent(new w.Event('touchend', { bubbles: true }));
+    log(!d.getElementById('sheet'), 'T8f swiping down from the handle closes the sheet');
+    await sleep(300); open(); d.querySelector('#sheet [data-t=task]') && d.querySelector('#sheet [data-t=task]').click();
+    log(!!d.getElementById('sheet') && root.classList.contains('noscroll'), 'T8g switching sheet to another form keeps one sheet and the scroll lock');
+    w.history.back(); await waitFor(() => !d.getElementById('sheet'), 3000); await sleep(300);
+    log(!d.getElementById('sheet') && !root.classList.contains('noscroll'), 'T8h back after switching closes it cleanly');
+  });
+
+  await T('T9 accent color picker', async () => {
+    const st = j(baseState([item('a', 'أ')]));
+    let { w, d } = await boot({ mutabeti_v2: st, mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd')); w.__app.go('#/settings');
+    const sw = await waitFor(() => d.querySelector('.sw[data-v=blue]'));
+    log(!!sw && d.querySelectorAll('.sw').length === 6, 'T9a six accent swatches in settings');
+    log(!d.documentElement.getAttribute('data-accent'), 'T9b green stays the default');
+    sw.click(); await sleep(200);
+    const root = d.documentElement, meta = () => d.querySelector('meta[name=theme-color]').content;
+    log(root.getAttribute('data-accent') === 'blue' && ls(w, 'mutabeti_v2_accent') === 'blue', 'T9c picking blue applies and saves under its own key');
+    const ac = w.getComputedStyle(root).getPropertyValue('--ac').trim();
+    log(ac && ac !== '#287b6c', 'T9d accent color variable changed', ac);
+    log(meta().toLowerCase() === w.getComputedStyle(root).getPropertyValue('--bg').trim().toLowerCase(), 'T9e theme-color meta matches the app background', meta());
+    root.setAttribute('data-theme', 'dark'); w.__app.render(); d.querySelector('.sw[data-v=purple]').click(); await sleep(200);
+    log(root.getAttribute('data-accent') === 'purple' && /^#[0-9a-f]{6}$/i.test(meta()) && meta().toLowerCase() === w.getComputedStyle(root).getPropertyValue('--bg').trim().toLowerCase(), 'T9f dark theme + purple keeps meta in sync', meta());
+    log(ls(w, 'mutabeti_v2') === st || JSON.parse(ls(w, 'mutabeti_v2')).items.length === 1, 'T9g app data untouched by accent change');
+    ({ w, d } = await boot({ mutabeti_v2: st, mutabeti_v2_noacct: '1', mutabeti_v2_accent: 'rose' }));
+    await waitFor(() => d.getElementById('topadd'));
+    log(d.documentElement.getAttribute('data-accent') === 'rose', 'T9h saved accent restored on start');
+    ({ w, d } = await boot({ mutabeti_v2: st, mutabeti_v2_noacct: '1', mutabeti_v2_accent: 'bogus' }));
+    await waitFor(() => d.getElementById('topadd'));
+    log(!d.documentElement.getAttribute('data-accent'), 'T9i unknown saved value falls back to green');
+  });
+
+  await T('T10 empty local data never overwrites the cloud copy', async () => {
+    const cloud = baseState([item('c1', 'one'), item('c2', 'two'), item('c3', 'three')]);
+    const handler = c => { if (c.method === 'GET') return { body: [{ data: cloud, rev: 3 }] }; if (c.method === 'PATCH') return { body: [{ rev: 4 }] }; return { status: 500 }; };
+    // local data lost (cleared storage / corrupt load), sync meta says "in sync at rev 3"
+    const { w, calls } = await boot({ mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)) }, handler);
+    const pulled = await waitFor(() => w.__app.state.items.length === 3, 8000);
+    log(!!pulled, 'T10a cloud data is pulled back when local data is empty', 'items: ' + w.__app.state.items.length);
+    log(!calls.some(c => c.method === 'PATCH' || c.method === 'POST'), 'T10b nothing was written to the cloud while pulling');
+    addIncome(w, '5');
+    const p = await waitFor(() => calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p && p.body.data.items.length === 3, 'T10c the next edit keeps all cloud items', p ? 'items in PATCH: ' + p.body.data.items.length : 'no PATCH');
+    // both empty: nothing to pull, nothing to push
+    const b = await boot({ mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)) }, c => c.method === 'GET' ? { body: [{ data: baseState([]), rev: 3 }] } : { status: 500 });
+    await sleep(1500);
+    log(b.w.__app.state.items.length === 0 && !b.calls.some(c => c.method !== 'GET'), 'T10d empty cloud + empty local stays quiet');
+    // an unrelated non-empty local device state is not replaced
+    const keep = await boot(syncSeed([item('mine', 'local only')], 3, false), handler);
+    await sleep(1500);
+    log(keep.w.__app.state.items.length === 1 && keep.w.__app.state.items[0].id === 'mine', 'T10e a device that has data is never replaced by the pull rule');
+  });
+
+  await T('T11 "Forgot PIN" also forgets the sync meta', async () => {
+    let { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1' });
+    w.location.hash = '#/settings'; w.__app.render();
+    await waitFor(() => d.getElementById('pin1'));
+    d.getElementById('pin1').value = '4821'; d.getElementById('pin2').value = '4821'; d.querySelector('[data-mx="pinset"]').click();
+    const rec = await waitFor(() => ls(w, 'mutabeti_pin'));
+    ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)), mutabeti_pin: rec, mutabeti_pin_ts: String(Date.now() - 10 * 60 * 1000) }, c => ({ status: 500 })));
+    await waitFor(() => d.getElementById('lockforgot'));
+    const removed = []; const orig = w.Storage.prototype.removeItem; w.Storage.prototype.removeItem = function (k) { removed.push(k); return orig.call(this, k); };
+    d.getElementById('lockforgot').click();
+    const ly = await waitFor(() => d.getElementById('lockdlg-y'));
+    if (ly) ly.click();
+    await sleep(50);
+    log(removed.includes('mutabeti_v2') && removed.includes('mutabeti_v2_sbmeta'), 'T11a forgot PIN clears local data and the sync meta', removed.join(','));
+  });
+
+  await T('T12 merging two devices keeps ticks from both', async () => {
+    const mk = (done, extra) => { const st = baseState([Object.assign(item('a', 'habit'), { done })]); if (extra) st.exp = extra; return st; };
+    const handler = remote => c => { if (c.method === 'GET') return { body: [{ data: remote, rev: 4 }] }; if (c.method === 'PATCH') return { body: [{ rev: 5 }] }; return { status: 500 }; };
+    // same account, local has unsynced ticks, cloud moved on
+    let r = await boot({ mutabeti_v2: j(mk({ '2026-11-23': '2026-11-23' })), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) }, handler(mk({ '2026-11-24': '2026-11-24' })));
+    let p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+    let keys = p ? Object.keys(p.body.data.items.find(x => x.id === 'a').done).sort().join(',') : 'no PATCH';
+    log(keys === '2026-11-23,2026-11-24', 'T12a ticks from both devices survive (local edits + newer cloud)', keys);
+    log(p && Object.keys(JSON.parse(ls(r.w, 'mutabeti_v2')).items[0].done).length === 2, 'T12b merged ticks are also saved on the device');
+    // first sign-in on a device that has data, user picks "merge"
+    r = await boot({ mutabeti_v2: j(mk({ '2026-11-25': '2026-11-25' })), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS) }, handler(mk({ '2026-11-26': '2026-11-26' })));
+    r.w.eval('0'); await sleep(100);
+    // trigger another sync cycle with the merge choice (the shared dialog's merge button)
+    r.w.dispatchEvent(new r.w.Event('online'));
+    const mb = await waitFor(() => r.d.getElementById('ac-1'), 8000);
+    if (mb) mb.click();
+    p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+    keys = p ? Object.keys(p.body.data.items.find(x => x.id === 'a').done).sort().join(',') : 'no PATCH';
+    log(keys === '2026-11-25,2026-11-26', 'T12c merge on first sign-in keeps ticks from both', keys);
+    // expense bookkeeping lists: skipped fixed purchases and generated templates are unions
+    const ex = (skip, done) => ({ tx: [], inc: [], loans: [], lists: [], fixed: [], errands: [], errTpl: [], budgets: {}, cats: [], fxskip: skip, tplDone: done });
+    r = await boot({ mutabeti_v2: j(mk({}, ex(['f1|2026-11'], ['t1|2026-11']))), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) }, handler(mk({}, ex(['f2|2026-11'], ['t2|2026-11']))));
+    p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p && p.body.data.exp.fxskip.slice().sort().join() === 'f1|2026-11,f2|2026-11' && p.body.data.exp.tplDone.slice().sort().join() === 't1|2026-11,t2|2026-11', 'T12d fxskip and tplDone are merged, not replaced', p ? JSON.stringify([p.body.data.exp.fxskip, p.body.data.exp.tplDone]) : 'no PATCH');
+    // nothing is lost when the same key is on both sides
+    r = await boot({ mutabeti_v2: j(mk({ '2026-11-23': 'x' })), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) }, handler(mk({ '2026-11-23': 'x' })));
+    p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p && Object.keys(p.body.data.items.find(x => x.id === 'a').done).length === 1, 'T12e same tick on both devices stays one tick');
+  });
+
+  await T('T13 auto-generated entries are not duplicated across devices', async () => {
+    const mon = new Date().toISOString().slice(0, 7);
+    const exp = { tx: [], inc: [], loans: [], lists: [], fixed: [{ id: 'fx1', n: 'Internet', amt: 100, day: 1, cat: 'tel', on: true, start: mon }], errands: [], errTpl: [{ id: 'tp1', n: 'Milk', q: 1, cat: 'food', store: 'ot', on: true }], budgets: {}, cats: [], fxskip: [], tplDone: [] };
+    const mkState = () => Object.assign(baseState([]), { exp: JSON.parse(j(exp)) });
+    const A = await boot({ mutabeti_v2: j(mkState()), mutabeti_v2_noacct: '1' }, () => ({ status: 500 })); await sleep(800); const sa = JSON.parse(ls(A.w, 'mutabeti_v2'));
+    const B = await boot({ mutabeti_v2: j(mkState()), mutabeti_v2_noacct: '1' }, () => ({ status: 500 })); await sleep(800); const sb = JSON.parse(ls(B.w, 'mutabeti_v2'));
+    log(sa.exp.tx.length === 1 && sa.exp.tx[0].id === sb.exp.tx[0].id, 'T13a two devices generate the same fixed-expense id', sa.exp.tx[0].id + ' / ' + sb.exp.tx[0].id);
+    log(sa.exp.errands.length === 1 && sa.exp.errands[0].id === sb.exp.errands[0].id, 'T13b two devices generate the same recurring-errand id');
+    const { w, calls } = await boot({ mutabeti_v2: j(sa), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) }, c => c.method === 'GET' ? { body: [{ data: sb, rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+    const p = await waitFor(() => calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p && p.body.data.exp.tx.filter(x => x.fx === 'fx1').length === 1, 'T13c merged: one fixed expense for the month', p ? 'tx: ' + p.body.data.exp.tx.length : 'no PATCH');
+    log(!!p && p.body.data.exp.errands.filter(x => x.tpl === 'tp1').length === 1, 'T13d merged: one recurring errand for the month', p ? 'errands: ' + p.body.data.exp.errands.length : 'no PATCH');
+    // data made by an older build (random ids) is de-duplicated by item + month when merged
+    const old = (id) => Object.assign(baseState([]), { exp: Object.assign(JSON.parse(j(exp)), { tx: [{ id, d: mon + '-01', amt: 100, cat: 'tel', note: 'Internet', fx: 'fx1', fm: mon, src: 'fixed' }], tplDone: ['tp1|' + mon], errTpl: [], fixed: [] }) });
+    const r2 = await boot({ mutabeti_v2: j(old('iAAA')), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) }, c => c.method === 'GET' ? { body: [{ data: old('iBBB'), rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+    const p2 = await waitFor(() => r2.calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!p2 && p2.body.data.exp.tx.length === 1, 'T13e older random-id duplicates collapse to one on merge', p2 ? 'tx: ' + p2.body.data.exp.tx.length : 'no PATCH');
+  });
+
+  await T('T14 closing a sheet and navigating at once ends on the right page', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'to delete')])), mutabeti_v2_noacct: '1' });
+    w.location.hash = '#/item/a'; await waitFor(() => d.querySelector('[data-act="del"]'));
+    d.querySelector('[data-act="del"]').click();
+    await waitFor(() => d.getElementById('cdel-y')); d.getElementById('cdel-y').click();
+    const home = await waitFor(() => w.location.hash === '#/' && !d.getElementById('sheet') && w.__app.state.items.length === 0, 6000);
+    log(!!home, 'T14a delete from the item page lands on the home page', 'hash=' + w.location.hash + ' items=' + w.__app.state.items.length);
+    // command palette link
+    w.location.hash = '#/'; await sleep(300);
+    d.getElementById('cmdbtn').click(); await waitFor(() => d.querySelector('#sheet a[data-act="closesheet"][href="#/tasks"]'));
+    d.querySelector('#sheet a[data-act="closesheet"][href="#/tasks"]').click();
+    const tasks = await waitFor(() => w.location.hash === '#/tasks' && !d.getElementById('sheet'), 6000);
+    log(!!tasks, 'T14b palette link opens the chosen page', 'hash=' + w.location.hash);
+    // plain cancel still just closes the sheet and stays on the page
+    d.getElementById('cmdbtn').click(); await waitFor(() => d.getElementById('sheet'));
+    d.getElementById('sheet').click(); await sleep(600);
+    log(!d.getElementById('sheet') && w.location.hash === '#/tasks', 'T14c closing a sheet without navigating stays on the page', 'hash=' + w.location.hash);
+    // after all of this one Back press must still behave normally (the counter did not drift)
+    d.getElementById('cmdbtn').click(); await waitFor(() => d.getElementById('sheet'));
+    w.history.back();
+    const closed = await waitFor(() => !d.getElementById('sheet'), 4000);
+    log(!!closed && w.location.hash === '#/tasks', 'T14d the Back button still closes the next sheet', 'hash=' + w.location.hash);
+  });
+
+  await T('T15 data from a newer app version is never merged or overwritten', async () => {
+    const cloudNew = Object.assign(baseState([item('n1', 'newer')]), { v: 3, futureField: { keep: true } });
+    const { w, d, calls } = await boot(syncSeed([item('a', 'local')], 3, true), c => {
+      if (c.method === 'GET') return { body: [{ data: cloudNew, rev: 5 }] };
+      if (c.method === 'PATCH') return { body: [{ rev: 6 }] };
+      return { status: 500 };
+    });
+    await waitFor(() => calls.some(c => c.method === 'GET'), 8000); await sleep(1200);
+    log(!calls.some(c => c.method === 'PATCH' || c.method === 'POST'), 'T15a nothing is written to the cloud when it holds a newer format', calls.map(c => c.method).join(','));
+    log(w.__app.state.items.length === 1 && w.__app.state.items[0].id === 'a', 'T15b local data is untouched (no merge)', String(w.__app.state.items.length));
+    log(JSON.parse(ls(w, 'mutabeti_v2_sbmeta')).rev === 3, 'T15c local revision not advanced');
+    // same-format cloud data still syncs as before
+    const cloudOk = baseState([item('a', 'local')]);
+    const r2 = await boot(syncSeed([item('a', 'local')], 3, true), c => { if (c.method === 'GET') return { body: [{ data: cloudOk, rev: 3 }] }; if (c.method === 'PATCH') return { body: [{ rev: 4 }] }; return { status: 500 }; });
+    const pushed = await waitFor(() => r2.calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!pushed, 'T15d normal v2 cloud data still syncs');
+    // a newer local copy is backed up raw before this version rewrites it
+    const newerLocal = j(Object.assign(baseState([item('z', 'z')]), { v: 3 }));
+    const r3 = await boot({ mutabeti_v2: newerLocal, mutabeti_v2_noacct: '1' });
+    log(ls(r3.w, 'mutabeti_v2_newer') === newerLocal || Object.keys(r3.w.localStorage).some(k => /newer/.test(k)), 'T15e a newer-format local copy is backed up raw');
+  });
+
+  await T('T16 an idle poll asks only for the revision number', async () => {
+    const cloud = baseState([item('a', 'a')]);
+    const handler = c => { if (c.method === 'GET') return c.url.includes('select=rev&') ? { body: [{ rev: 3 }] } : { body: [{ data: cloud, rev: 3 }] }; return { status: 500 }; };
+    const { w, calls } = await boot(syncSeed([item('a', 'a')], 3, false), handler);
+    await waitFor(() => calls.some(c => c.method === 'GET'), 8000); await sleep(800);
+    log(calls.some(c => c.url.includes('select=rev&')) && !calls.some(c => c.url.includes('select=data')), 'T16a in-sync poll fetches the revision only', calls.map(c => c.url.split('select=')[1]).join(' | '));
+    log(!calls.some(c => c.method !== 'GET'), 'T16b nothing written');
+    // cloud moved on: the full data is fetched and applied
+    const cloud2 = baseState([item('a', 'a'), item('b', 'from other device')]);
+    const r2 = await boot(syncSeed([item('a', 'a')], 3, false), c => c.method === 'GET' ? (c.url.includes('select=rev&') ? { body: [{ rev: 4 }] } : { body: [{ data: cloud2, rev: 4 }] }) : { status: 500 });
+    const got = await waitFor(() => r2.w.__app.state.items.length === 2, 8000);
+    log(!!got, 'T16c a newer cloud revision is still pulled in full', 'items: ' + r2.w.__app.state.items.length);
+    log(JSON.parse(ls(r2.w, 'mutabeti_v2_sbmeta')).rev === 4, 'T16d revision tracked after pull');
+    // a local edit still pushes through the normal path
+    const r3 = await boot(syncSeed([item('a', 'a')], 3, false), c => c.method === 'GET' ? (c.url.includes('select=rev&') ? { body: [{ rev: 3 }] } : { body: [{ data: cloud, rev: 3 }] }) : c.method === 'PATCH' ? { body: [{ rev: 4 }] } : { status: 500 });
+    await waitFor(() => r3.calls.length > 0, 8000); addIncome(r3.w, '7');
+    const pt = await waitFor(() => r3.calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!pt, 'T16e a local edit still pushes');
+  });
+
+  await T('T17 a refresh token already used by another tab does not sign the user out', async () => {
+    const cloud = baseState([item('a', 'a')]);
+    const expired = Object.assign({}, SESS, { rt: 'old-rt', exp: Date.now() - 1000 });
+    const other = Object.assign({}, SESS, { at: 'new-at', rt: 'new-rt', exp: Date.now() + 3600000 });
+    const ifr = () => document.querySelector('iframe').contentWindow;
+    let swapped = false;
+    const { w, calls } = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(expired), mutabeti_v2_sbmeta: j(META(3, false)) }, c => {
+      if (c.url.includes('grant_type=refresh_token')) {
+        if (c.body.refresh_token === 'old-rt') { if (!swapped) { swapped = true; ifr().localStorage.setItem('mutabeti_v2_sb', j(other)); } return { status: 400, body: { error: 'invalid_grant' } }; }
+        return { body: { access_token: 'new-at2', refresh_token: 'new-rt2', expires_in: 3600, user: { id: 'test-uid' } } };
+      }
+      if (c.method === 'GET') return { body: [{ data: cloud, rev: 3 }] };
+      return { status: 500 };
+    });
+    await waitFor(() => calls.some(c => c.url.includes('app_state')), 8000); await sleep(500);
+    const saved = ls(w, 'mutabeti_v2_sb');
+    log(!!saved && JSON.parse(saved).rt !== 'old-rt', 'T17a still signed in after the other tab won the refresh race', saved ? 'rt=' + JSON.parse(saved).rt : 'session removed');
+    log(calls.some(c => c.url.includes('app_state')), 'T17b sync went on with the other tab session');
+    // a genuinely revoked refresh token (nothing newer saved) still signs out
+    const r2 = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(expired), mutabeti_v2_sbmeta: j(META(3, false)) }, c => c.url.includes('grant_type=refresh_token') ? { status: 400, body: { error: 'invalid_grant' } } : { status: 500 });
+    const gone = await waitFor(() => ls(r2.w, 'mutabeti_v2_sb') === null, 8000);
+    log(!!gone, 'T17c a revoked refresh token with nothing newer still signs out');
+  });
+
+  await T('T18 a full or blocked storage warns once and keeps working in memory', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const orig = w.Storage.prototype.setItem;
+    w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    addIncome(w, '5');
+    const warned = await waitFor(() => [...d.querySelectorAll('.toast')].some(t => /تعذّر الحفظ|Could not save/.test(t.textContent)), 4000);
+    log(!!warned, 'T18a a failed save shows a warning');
+    const before = d.querySelectorAll('.toast').length;
+    addIncome(w, '6'); await sleep(300);
+    const n = [...d.querySelectorAll('.toast')].filter(t => /تعذّر الحفظ|Could not save/.test(t.textContent)).length;
+    log(n === 1, 'T18b the warning is shown once, not on every edit', 'count=' + n);
+    log(!!w.__app.state.exp && (w.__app.state.exp.inc || []).length === 2, 'T18c edits stay in memory after a failed save', 'inc=' + ((w.__app.state.exp || {}).inc || []).length);
+    w.Storage.prototype.setItem = orig;
+    log(JSON.parse(ls(w, 'mutabeti_v2')).items.length === 1, 'T18d the last good copy in storage is not corrupted');
+  });
+
+  await T('T19 wipe-all warns clearly that it also wipes the cloud when signed in', async () => {
+    const cloud = baseState([item('a', 'a')]);
+    const h = c => c.method === 'GET' ? (c.url.includes('select=rev&') ? { body: [{ rev: 3 }] } : { body: [{ data: cloud, rev: 3 }] }) : c.method === 'PATCH' ? { body: [{ rev: 4 }] } : { status: 500 };
+    const { w, d } = await boot(syncSeed([item('a', 'a')], 3, false), h);
+    await waitFor(() => d.getElementById('topadd')); w.__app.go('#/settings');
+    const btn = await waitFor(() => d.querySelector('[data-act="wipe"]'));
+    log(!!btn && /السحابة/.test(btn.textContent), 'T19a signed-in: the wipe button itself mentions the cloud', btn && btn.textContent);
+    log(/كل أجهزتك/.test(d.body.innerText), 'T19b signed-in: a note says it wipes the cloud and all devices');
+    btn.click();
+    const b2 = d.querySelector('[data-act="wipe"]');
+    log(/السحابة/.test(b2.textContent) && /تاني للتأكيد/.test(b2.textContent) && w.__app.state.items.length === 1, 'T19c first tap only changes the label to a cloud warning; nothing deleted yet', b2.textContent);
+    // signed out: unchanged simple wording
+    const r2 = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => r2.d.getElementById('topadd')); r2.w.__app.go('#/settings');
+    const bt = await waitFor(() => r2.d.querySelector('[data-act="wipe"]'));
+    log(!!bt && !/السحابة/.test(bt.textContent) && !/المسح هيمسح نسختك/.test(r2.d.body.innerText), 'T19d signed-out: the wording is unchanged', bt && bt.textContent);
+    bt.click(); r2.d.querySelector('[data-act="wipe"]').click();
+    const gone = await waitFor(() => r2.w.__app.state.items.length === 0, 4000);
+    log(!!gone, 'T19e the two-tap wipe still works');
+  });
+
+  await T('T20 restore an older version from the cloud history', async () => {
+    const cur = baseState([item('a', 'a'), item('b', 'b')]);
+    const old = baseState([item('a', 'a')]);
+    const newer = Object.assign(baseState([item('z', 'z')]), { v: 3 });
+    const mk = () => c => {
+      if (c.method === 'GET' && c.url.includes('app_state_history') && c.url.includes('select=id,rev,saved_at')) return { body: [{ id: 11, rev: 2, saved_at: '2026-12-01T10:00:00Z' }, { id: 12, rev: 1, saved_at: '2026-11-30T10:00:00Z' }] };
+      if (c.method === 'GET' && c.url.includes('app_state_history') && c.url.includes('id=eq.11')) return { body: [{ data: old, rev: 2, saved_at: '2026-12-01T10:00:00Z' }] };
+      if (c.method === 'GET' && c.url.includes('app_state_history') && c.url.includes('id=eq.12')) return { body: [{ data: newer, rev: 1, saved_at: '2026-11-30T10:00:00Z' }] };
+      if (c.method === 'GET') return c.url.includes('select=rev&') ? { body: [{ rev: 3 }] } : { body: [{ data: cur, rev: 3 }] };
+      if (c.method === 'PATCH') return { body: [{ rev: 4 }] };
+      return { status: 500 };
+    };
+    const { w, d, calls } = await boot(syncSeed([item('a', 'a'), item('b', 'b')], 3, false), mk());
+    await waitFor(() => d.getElementById('topadd')); w.__app.go('#/settings');
+    const hb = await waitFor(() => d.querySelector('[data-sb="hist"]'));
+    log(!!hb, 'T20a signed-in settings show the restore button');
+    hb.click();
+    const picks = await waitFor(() => d.querySelectorAll('#sheet [data-hid]').length === 2 ? d.querySelectorAll('#sheet [data-hid]') : null);
+    log(!!picks, 'T20b the saved versions are listed with their dates');
+    picks[0].click();
+    const go = await waitFor(() => d.getElementById('hist-go'));
+    const txt = d.getElementById('sheet').innerText;
+    log(!!go && /1 عنصر/.test(txt) && /2 عنصر/.test(txt), 'T20c a summary of the old and the current data is shown before confirming', txt.replace(/\s+/g, ' ').slice(0, 160));
+    log(!calls.some(c => c.method !== 'GET') && w.__app.state.items.length === 2, 'T20d nothing is written or changed before confirming');
+    d.getElementById('hist-no').click(); await sleep(500);
+    log(!calls.some(c => c.method !== 'GET') && w.__app.state.items.length === 2 && !ls(w, 'mutabeti_v2_prerestore'), 'T20e cancel leaves everything as it was');
+    d.querySelector('[data-sb="hist"]').click();
+    const p2 = await waitFor(() => d.querySelectorAll('#sheet [data-hid]').length === 2 ? d.querySelectorAll('#sheet [data-hid]') : null);
+    p2[0].click(); const go2 = await waitFor(() => d.getElementById('hist-go')); go2.click();
+    const patch = await waitFor(() => calls.find(c => c.method === 'PATCH'), 8000);
+    log(!!patch && patch.body.data.items.length === 1 && patch.body.rev === 4, 'T20f confirming pushes the old version as the next revision', patch ? 'items=' + patch.body.data.items.length + ' rev=' + patch.body.rev : 'no PATCH');
+    const pre = ls(w, 'mutabeti_v2_prerestore');
+    log(!!pre && JSON.parse(pre).items.length === 2, 'T20g the current data was saved on the device before restoring');
+    log(w.__app.state.items.length === 1 && w.__app.state.items[0].id === 'a', 'T20h the app now shows the restored data');
+    log(!calls.some(c => c.method === 'DELETE' || (c.method === 'POST') || (c.method === 'PATCH' && c.url.includes('history'))), 'T20i the history table is only ever read');
+    // a version written by a newer app format is refused
+    const r2 = await boot(syncSeed([item('a', 'a'), item('b', 'b')], 3, false), mk());
+    await waitFor(() => r2.d.getElementById('topadd')); r2.w.__app.go('#/settings');
+    (await waitFor(() => r2.d.querySelector('[data-sb="hist"]'))).click();
+    const p3 = await waitFor(() => r2.d.querySelectorAll('#sheet [data-hid]').length === 2 ? r2.d.querySelectorAll('#sheet [data-hid]') : null);
+    p3[1].click(); await sleep(800);
+    log(!r2.d.getElementById('hist-go') && r2.w.__app.state.items.length === 2, 'T20j a version from a newer app format cannot be restored');
+  });
+
+  await T('T21 the weekly review shows the week number (Saturday-start weeks, week 1 contains Jan 1)', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const wn = (y, m, dd) => w.__app.Core.weekNumber(new w.Date(y, m - 1, dd, 12));
+    const eq = (r, y, n) => r.year === y && r.n === n;
+    log(eq(wn(2026, 12, 2), 2026, 49) && eq(wn(2026, 11, 28), 2026, 49) && eq(wn(2026, 12, 4), 2026, 49) && eq(wn(2026, 12, 5), 2026, 50), 'T21a Dec 2 2026 is week 49; the week turns over on Saturday', JSON.stringify([wn(2026, 12, 2), wn(2026, 12, 5)]));
+    log(eq(wn(2026, 1, 1), 2026, 1) && eq(wn(2025, 12, 27), 2026, 1) && eq(wn(2026, 1, 2), 2026, 1) && eq(wn(2026, 1, 3), 2026, 2), 'T21b the week containing Jan 1 is week 1 (it may start in December)');
+    log(eq(wn(2026, 12, 31), 2027, 1) && eq(wn(2027, 1, 1), 2027, 1) && eq(wn(2027, 1, 2), 2027, 2) && eq(wn(2026, 12, 25), 2026, 52), 'T21c year end: the week of Dec 26 2026 - Jan 1 2027 is week 1 of 2027');
+    w.__app.go('#/week');
+    const el = await waitFor(() => d.getElementById('wknum'));
+    const now0 = w.__app.Core.weekNumber(new w.Date());
+    log(!!el && el.textContent.includes(String(now0.n)) && el.textContent.includes(String(now0.year)), 'T21d the weekly review shows the current week number', el && el.textContent);
+    d.querySelector('[data-act="weekShift"][data-v="-1"]').click();
+    const prev = w.__app.Core.weekNumber(new w.Date(Date.now() - 7 * 864e5));
+    const ok = await waitFor(() => { const e = d.getElementById('wknum'); return e && e.textContent.includes(String(prev.n)) && e.textContent.includes(String(prev.year)); });
+    log(!!ok, 'T21e going back a week shows that week number', (d.getElementById('wknum') || {}).textContent);
+  });
+
+  await T('T22 language switch: every label and menu follows the chosen language, user text is never translated', async () => {
+    const AR = /[\u0600-\u06FF]+(?:[ ،]+[\u0600-\u06FF]+)*/g, LAT = /[A-Za-z]{3,}/;
+    const userStr = ['تم', 'مهم', 'حفظ', 'كتاب تجريبي', 'مهمة تجريبية'];
+    const seed = lang => ({ mutabeti_v2: j({ v: 2, items: [Object.assign(item('a', 'مهمة تجريبية'), { notes: 'تم', todos: [{ t: 'تم', d: false }], subtasks: [{ id: 'sub0000001', t: 'مهم', done: false }] }), { id: 'b', type: 'book', title: 'كتاب تجريبي', author: '', status: 'want', pages: 100, read: 10, notes: '', linkedNotes: [{ id: 'ln00000001', text: 'تم', created: '2026-12-01' }], todos: [], done: {}, created: '2026-11-26' }], log: [], settings: { name: '', lang, views: {}, goalsInit: true, _tombstones: [], inbox: [{ id: 'inb0000001', text: 'حفظ', created: '2026-12-01' }] } }), mutabeti_v2_noacct: '1' });
+    // visible text and attributes of the page
+    const scan = (d, w) => { const out = []; const vis = e => !!(e && (e.offsetParent || e.tagName === 'BODY' || w.getComputedStyle(e).position === 'fixed'));
+      const walk = n => { if (n.nodeType === 3) { if (vis(n.parentElement)) out.push(n.data); return; } if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.tagName)) return;
+        ['placeholder', 'aria-label', 'title', 'alt'].forEach(a => { const v = n.getAttribute(a); if (v) out.push(v); }); n.childNodes.forEach(walk); };
+      walk(d.body); return out; };
+    const routes = ['#/', '#/tasks', '#/books', '#/review', '#/inbox', '#/settings', '#/more', '#/calendar', '#/day', '#/item/a', '#/item/b'];
+    // English
+    let { w, d } = await boot(seed('en'));
+    await waitFor(() => d.getElementById('topadd'));
+    const left = [];
+    for (const r of routes) { w.__app.go(r); await sleep(350); scan(d, w).forEach(t => (t.match(AR) || []).forEach(m => { if (!userStr.includes(m.trim())) left.push(r + ' ' + m); })); }
+    log(left.length === 0, 'T22a English mode: no Arabic label or menu left on the main pages', left.slice(0, 6).join(' | '));
+    w.__app.go('#/item/a'); await sleep(350);
+    const vals = [...d.querySelectorAll('input.tinp')].map(e => e.value);
+    w.__app.go('#/item/b'); await sleep(350);
+    const ta = [...d.querySelectorAll('textarea')].map(e => e.value);
+    log(vals.includes('تم') && vals.includes('مهم') && ta.includes('تم'), 'T22b English mode: checklist items, subtasks and linked notes the user typed stay as typed', JSON.stringify(vals) + ' ' + JSON.stringify(ta));
+    w.__app.go('#/inbox'); await sleep(350);
+    const ib = d.body.innerText;
+    log(ib.includes('حفظ') && !/\bSave\b/.test(ib.replace(/Save[^\n]*review/i, '')), 'T22c English mode: an inbox item the user typed stays as typed', ib.slice(0, 160).replace(/\n/g, ' / '));
+    // Arabic
+    ({ w, d } = await boot(seed('ar')));
+    await waitFor(() => d.getElementById('topadd'));
+    const latin = [];
+    for (const r of ['#/', '#/books', '#/settings', '#/inbox']) { w.__app.go(r); await sleep(350); [...d.querySelectorAll('[aria-label]')].forEach(e => { const v = e.getAttribute('aria-label'); if (LAT.test(v)) latin.push(r + ' ' + v); }); }
+    log(latin.length === 0, 'T22d Arabic mode: no English aria-labels (view buttons, quick add)', latin.join(' | '));
+  });
+
+  await T('T23 React and old templates save identical data for the same actions', async () => {
+    const canon = v => {
+      if (Array.isArray(v)) return v.map(canon);
+      if (v && typeof v === 'object') { const o = {}; Object.keys(v).sort().forEach(k => { o[k] = (k === 'id' || k === 'er' || k === 'tpl' || k === 'fx') ? 'X' : canon(v[k]); }); return o; }
+      return v;
+    };
+    const run = async (w, d) => {
+      const fire = (el, type) => el.dispatchEvent(new w.Event(type, { bubbles: true }));
+      const btn = sel => d.querySelector(sel);
+      w.__app.go('#/money'); await waitFor(() => d.querySelector('select[data-fsel=mxtab]'), 8000);
+      const tab = v => { const s = d.querySelector('select[data-fsel=mxtab]'); s.value = v; fire(s, 'change'); };
+      const add = d.createElement('button'); add.setAttribute('data-mx', 'incadd'); add.setAttribute('data-a', 'salary'); d.body.appendChild(add); add.click();
+      await waitFor(() => d.getElementById('mxi-a'), 4000);
+      d.getElementById('mxi-a').value = '7000'; btn('[data-mx="isave"]').click(); await sleep(250);
+      tab('scan'); await waitFor(() => d.getElementById('mx-paste'), 4000);
+      const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35\nرز - 48\nالإجمالي 118'; fire(ta, 'input');
+      btn('[data-mx="parse"]').click();
+      await waitFor(() => d.querySelector('[data-mx="dsave"]'), 4000); btn('[data-mx="dsave"]').click(); await sleep(350);
+      tab('lists'); await waitFor(() => d.getElementById('mxl-title'), 4000);
+      d.getElementById('mxl-title').value = 'بقالة الأسبوع'; btn('[data-mx="lnew"]').click(); await sleep(350);
+      const lst = w.__app.state.exp.lists[w.__app.state.exp.lists.length - 1];
+      const ni = d.getElementById('mxn-' + lst.id); ni.value = 'جبنة'; btn('[data-mx="liadd"][data-a="' + lst.id + '"]').click(); await sleep(350);
+      const it = w.__app.state.exp.lists.find(l => l.id === lst.id).items[0];
+      btn('[data-mx="lck"][data-a="' + lst.id + '|' + it.id + '"]').click(); await sleep(250);
+      const pi = d.querySelector('[data-mxi="li|' + lst.id + '|' + it.id + '|p"]'); pi.value = '40'; fire(pi, 'input'); await sleep(250);
+      btn('[data-mx="lbuy"][data-a="' + lst.id + '"]').click(); await sleep(350);
+      const en = d.getElementById('mxe-n'); if (en) { en.value = 'دوا للبابا'; btn('[data-mx="eadd"]').click(); await sleep(300); }
+      const fa = btn('[data-mx="fadd"]'); if (fa) { fa.click(); await waitFor(() => d.getElementById('mxf-n'), 4000); d.getElementById('mxf-n').value = 'الإنترنت'; d.getElementById('mxf-a').value = '200'; btn('[data-mx="fsave"]').click(); await sleep(350); }
+      return { keys: Object.keys(w.__app.state).sort().join(','), exp: JSON.stringify(canon(w.__app.state.exp || {})) };
+    };
+    const sd = () => ({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' });
+    const A = await boot(sd());
+    const a = await run(A.w, A.d);
+    const B = await boot(sd());
+    B.w.htm = undefined; B.w.__app.render(); await sleep(250);
+    const b = await run(B.w, B.d);
+    log(a.keys === b.keys, 'T23a both renderers keep the same state keys', a.keys.slice(0, 90) + ' | ' + b.keys.slice(0, 90));
+    const dAt = a.exp === b.exp ? -1 : (() => { let i = 0; while (i < a.exp.length && i < b.exp.length && a.exp[i] === b.exp[i]) i++; return i; })();
+    log(a.exp === b.exp, 'T23b both renderers save identical expense data for the same actions', a.exp === b.exp ? '' : ('at ' + dAt + ' react: ' + a.exp.slice(Math.max(0, dAt - 90), dAt + 160) + ' || old: ' + b.exp.slice(Math.max(0, dAt - 90), dAt + 160)));
+  });
+  await T('T24 two tabs follow the session', async () => {
+    const A = await boot(syncSeed([item('a', 'أ')], 1, false));
+    const pre = `<script>(function(){window.prompt=function(){return null};window.confirm=function(){return false};
+      window.fetch=function(u,o){o=o||{};var c={url:String(u),method:o.method||'GET',body:(o.body&&typeof o.body==='string')?JSON.parse(o.body):(o.body&&o.body.size!==undefined?{blob:o.body.size,type:o.body.type}:null)};parent.__calls.push(c);
+        var r=parent.__handler(c);return Promise.resolve(new Response(JSON.stringify(r.body===undefined?[]:r.body),{status:r.status||200,headers:{'content-type':'application/json'}}));};
+    })();<\/script>`;
+    const f2 = document.createElement('iframe'); f2.style.cssText = 'width:390px;height:700px;border:1px solid #888'; f2.srcdoc = appHtml.replace('<head>', '<head>' + pre);
+    document.body.appendChild(f2);
+    await waitFor(() => f2.contentWindow && f2.contentWindow.__app, 8000);
+    const B = { w: f2.contentWindow, d: f2.contentDocument };
+    A.w.location.hash = '#/settings'; A.w.__app.render();
+    const outBtn = await waitFor(() => A.d.querySelector('[data-sb="out"]'), 5000);
+    log(!!outBtn, 'T24a second tab booted and first tab shows the signed-in cloud box');
+    outBtn.click();
+    const outYes = await waitFor(() => A.d.querySelector('#cdel-y'), 3000); if (outYes) outYes.click();
+    const locked = await waitFor(() => B.d.getElementById('authscr'), 8000);
+    log(!!locked, 'T24b signing out in one tab brings up the sign-in screen in the other tab');
+    A.w.localStorage.setItem('mutabeti_v2_sb', j(Object.assign({}, SESS, { email: 'again@example.com' })));
+    const gone = await waitFor(() => !B.d.getElementById('authscr'), 8000);
+    B.w.location.hash = '#/settings'; B.w.__app.render(); await sleep(300);
+    const box = B.d.querySelector('#view') ? B.d.querySelector('#view').textContent : '';
+    log(!!gone && box.indexOf('again@example.com') > -1, 'T24c a new session in one tab signs the other tab back in', box.slice(0, 80));
+  });
+
+  // T25 the dashboard money card shows the amount as markup, not as text
+  await T('T25 the dashboard money card shows the amount, and no screen shows escaped markup', async () => {
+    const mon = new Date().toISOString().slice(0, 7);
+    const exp = { inc: [{ id: 'i1', d: mon + '-01', amt: 12000, kind: 'salary', note: '' }], tx: [{ id: 't1', d: mon + '-02', amt: 2355, cat: 'food', note: 'بقالة', src: 'manual' }], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
+    const st = Object.assign(baseState([]), { exp });
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await sleep(700);
+    const card = d.querySelector('.mxhero'), big = card && card.querySelector('.mxbig');
+    log(!!card, 'T25a the dashboard shows the leftover-from-salary card');
+    log(!!big && big.textContent.indexOf('9,645') > -1 && big.textContent.indexOf('<') === -1, 'T25b the card reads 9,645, not tag text', big ? big.textContent : 'no .mxbig');
+    const bdi = big && big.querySelector('bdi');
+    log(!!bdi && bdi.textContent === '9,645', 'T25c the amount sits inside a bdi element', big ? big.innerHTML : '');
+    log((d.querySelector('#view').innerHTML.indexOf('&lt;') === -1), 'T25d nothing on the dashboard is escaped markup');
+    const routes = ['#/', '#/tasks', '#/day', '#/more', '#/inbox', '#/review', '#/habits', '#/books', '#/movies', '#/learning', '#/plans', '#/money', '#/calendar', '#/report', '#/week', '#/goals', '#/yearplan', '#/settings'];
+    const bad = [];
+    const scan = () => { const v = d.querySelector('#view'); if (!v) return; const h = v.innerHTML, t = v.innerText || ''; if (h.indexOf('&lt;') > -1 || /<[a-zA-Z\/][^>\n]{0,40}>/.test(t)) bad.push(w.location.hash + ' :: ' + (t.match(/<[^>\n]{0,40}>/) || ['&lt;'])[0]); };
+    for (const r of routes) {
+      w.location.hash = r; await sleep(320);
+      if (r === '#/money') { for (const tb of ['sum', 'buy', 'lists', 'loans', 'scan', 'items']) { const sel = d.querySelector('select[data-fsel=mxtab]'); if (sel) { sel.value = tb; sel.dispatchEvent(new w.Event('change', { bubbles: true })); } await sleep(260); scan(); } }
+      else scan();
+    }
+    log(bad.length === 0, 'T25e no screen in Arabic shows escaped markup', bad.slice(0, 4).join(' | '));
+    w.location.hash = '#/settings'; await sleep(320);
+    const en = d.querySelector('[data-act="lang"][data-v="en"]'); if (en) en.click(); await sleep(400);
+    const bad2 = [];
+    for (const r of routes) { w.location.hash = r; await sleep(300); const v = d.querySelector('#view'); if (!v) continue; if (v.innerHTML.indexOf('&lt;') > -1 || /<[a-zA-Z\/][^>\n]{0,40}>/.test(v.innerText || '')) bad2.push(w.location.hash); }
+    log(bad2.length === 0, 'T25f no screen in English shows escaped markup', bad2.slice(0, 4).join(' | '));
+  });
+
+  // T26 the leftover-from-salary arithmetic is pinned
+  await T('T26 the leftover-from-salary arithmetic is pinned', async () => {
+    const nowD = new Date();
+    const mon = nowD.toISOString().slice(0, 7);
+    const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 15, 12);
+    const prev = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
+    const exp = {
+      inc: [{ id: 's1', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }, { id: 'o1', d: mon + '-03', amt: 500, kind: 'other', note: '' }, { id: 's0', d: prev + '-01', amt: 3000, kind: 'salary', note: '' }],
+      tx: [{ id: 't1', d: mon + '-04', amt: 1200, cat: 'food', note: 'بقالة', src: 'manual' }, { id: 't0', d: prev + '-10', amt: 900, cat: 'food', note: 'قديمة', src: 'manual' }],
+      loans: [
+        { id: 'l1', dir: 'taken', who: 'أحمد', amt: 2000, d: mon + '-02', inc: true, pays: [{ id: 'p1', d: mon + '-05', amt: 400 }] },
+        { id: 'l2', dir: 'taken', who: 'سامي', amt: 5000, d: mon + '-02', inc: false, pays: [] },
+        { id: 'l3', dir: 'given', who: 'محمود', amt: 700, d: mon + '-03', pays: [{ id: 'p2', d: mon + '-06', amt: 250 }] }
+      ],
+      fixed: [{ id: 'f1', n: 'إنترنت البيت', amt: 350, cat: 'tel', day: 1, start: mon, on: true }],
+      lists: [], cats: [], errands: [], errTpl: [], openFrom: prev
+    };
+    const st = Object.assign(baseState([]), { exp });
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await sleep(800);
+    const cardTxt = (d.querySelector('.mxhero .mxbig') || {}).textContent || '';
+    log(cardTxt.indexOf('17,200') > -1, 'T26a the dashboard card shows 17,200: this month plus the 2,100 left from last month', cardTxt);
+    w.location.hash = '#/money'; await sleep(600);
+    const cells = [...d.querySelectorAll('.mxgrid b')].map(x => x.textContent.trim());
+    log(cells[0].indexOf('10,000') === 0 && cells[1].indexOf('500') === 0, 'T26b income: 10,000 salary + 500 other, last month 3,000 left out', j(cells));
+    log(cells[2].indexOf('1,550') === 0, 'T26c purchases: 1,200 recorded + the 350 recurring bill logged for the month', cells[2]);
+    log(cells[3].indexOf('7,250 / 1,100') === 0, 'T26d loans: 7,250 in (2,000 + 5,000 received, even the one never marked as income, + 250 repaid to me), 1,100 out (700 lent + 400 I paid back)', cells[3]);
+    const hero = (d.querySelector('.mxhero .mxbig') || {}).textContent || '';
+    log(hero.indexOf('17,200') > -1 && hero === cardTxt, 'T26e the money screen and the dashboard show the same balance', hero + ' / ' + cardTxt);
+    log(2100 + 10000 + 500 + 7250 - 1100 - 1550 === 17200 && hero.indexOf('17,200') > -1, 'T26f the card equals what last month left + income + loans in - loans out - purchases');
+    const loanRowsTxt = [...d.querySelectorAll('.mxgrid b')].map(x => x.textContent.trim())[3] || '';
+    log(loanRowsTxt.indexOf('5,000') > -1 || loanRowsTxt.indexOf('7,250') === 0, 'T26g a borrowed amount counts as cash in even with the old income flag off', loanRowsTxt);
+  });
+
+  await T('T27 automatic local snapshots', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1' });
+    const snaps = () => { try { return JSON.parse(w.localStorage.getItem('mutabeti_v2_snaps') || '[]'); } catch (e) { return []; } };
+    addIncome(w, '100'); await sleep(350);
+    log(snaps().length === 1, 'T27a the first save leaves an automatic snapshot on the device', 'n=' + snaps().length);
+    addIncome(w, '200'); await sleep(350);
+    log(snaps().length === 1, 'T27b a save straight after is throttled, no pile of copies', 'n=' + snaps().length);
+    const l = snaps(); l[0].t = Date.now() - 60 * 60000; w.localStorage.setItem('mutabeti_v2_snaps', j(l));
+    addIncome(w, '300'); await sleep(350);
+    log(snaps().length === 2, 'T27c once the gap has passed another snapshot is taken', 'n=' + snaps().length);
+    w.location.hash = '#/settings'; w.__app.render(); await sleep(350);
+    const rb = await waitFor(() => d.querySelector('[data-act="snaprest"][data-i="1"]'), 5000);
+    log(!!rb, 'T27d snapshots are listed in settings with a restore button');
+    const before = (w.__app.state.exp.inc || []).length;
+    if (rb) rb.click(); await sleep(500);
+    const after = (w.__app.state.exp.inc || []).length;
+    log(after < before, 'T27e restoring an older snapshot brings the older data back', before + ' -> ' + after);
+  });
+
+  await T('T28 share a list and the month summary to WhatsApp', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' });
+    const opened = []; w.open = u => { opened.push(u); return { focus() { } }; };
+    w.location.hash = '#/money'; w.__app.render();
+    const sel = await waitFor(() => d.querySelector('select[data-fsel=mxtab]'), 5000);
+    sel.value = 'lists'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+    const ti = await waitFor(() => d.getElementById('mxl-title'), 5000);
+    ti.value = 'بقالة'; d.querySelector('[data-mx="lnew"]').click(); await sleep(450);
+    const lst = (w.__app.state.exp.lists || [])[0];
+    if (lst) { const ni = d.getElementById('mxn-' + lst.id); ni.value = 'لبن'; d.querySelector('[data-mx="liadd"][data-a="' + lst.id + '"]').click(); await sleep(450); }
+    const sh = d.querySelector('[data-mx="lshare"]');
+    log(!!sh, 'T28a the shopping list has a share button');
+    if (sh) sh.click(); await sleep(250);
+    const u = opened[0] || '', txt = u.indexOf('?text=') > -1 ? decodeURIComponent(u.split('?text=')[1]) : '';
+    log(u.indexOf('https://wa.me/?text=') === 0 && txt.indexOf('بقالة') > -1 && txt.indexOf('لبن') > -1, 'T28b sharing a list opens WhatsApp with the list as text', txt.slice(0, 90));
+    const sel2 = d.querySelector('select[data-fsel=mxtab]'); sel2.value = 'sum'; sel2.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(450);
+    const ms = await waitFor(() => d.querySelector('[data-mx="mshare"]'), 5000);
+    log(!!ms, 'T28c the month summary has a share button');
+    if (ms) ms.click(); await sleep(250);
+    const u2 = opened[1] || '', t2 = u2.indexOf('?text=') > -1 ? decodeURIComponent(u2.split('?text=')[1]) : '';
+    log(u2.indexOf('https://wa.me/?text=') === 0 && t2.indexOf('ملخص') > -1, 'T28d sharing the summary opens WhatsApp with the summary text', t2.slice(0, 90));
+  });
+
+  await T('T29 opening balance starts at zero and can be set', async () => {
+    const mon = new Date().toISOString().slice(0, 7);
+    const exp = { inc: [{ id: 's1', d: mon + '-01', amt: 5000, kind: 'salary', note: '' }], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
+    const { w, d } = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/money'; w.__app.render(); await sleep(700);
+    const hero = () => ((d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+    const openRow = () => ([...d.querySelectorAll('.mxhero .muted')].map(x => x.textContent).find(t => t.indexOf('رصيد البداية') > -1) || '');
+    log(hero().indexOf('5,000') > -1, 'T29a with no opening balance the month is just what was recorded', hero());
+    log(openRow().indexOf('0') > -1, 'T29b the opening balance reads 0 before it is set', openRow());
+    const btn = d.querySelector('.mxhero [data-mx="open"]');
+    log(!!btn, 'T29c the opening balance has an edit button');
+    if (btn) btn.click();
+    const inp = await waitFor(() => d.getElementById('mxo-a'), 4000);
+    log(!!inp && (d.querySelector('.sheet') || d.body).textContent.indexOf('الترحيل بيبدأ من') > -1, 'T29c2 the sheet says which month the rollover starts from', inp ? 'sheet ok' : 'no sheet');
+    if (inp) { inp.value = '2000'; d.querySelector('[data-mx="opensave"]').click(); await sleep(600); }
+    log(hero().indexOf('7,000') > -1, 'T29d the opening balance is added on top of the month', hero());
+    log((w.__app.state.exp || {}).open === 2000, 'T29e the opening balance is kept in the expense state', String((w.__app.state.exp || {}).open));
+    let stored = {}; try { stored = JSON.parse(ls(w, 'mutabeti_v2')); } catch (e) { }
+    log(stored.exp && stored.exp.open === 2000, 'T29f it is written to the saved data that syncs', j(stored.exp && stored.exp.open));
+  });
+
+  await T('T30 the rollover starts from the start month', async () => {
+    const nowD = new Date();
+    const mon = nowD.getFullYear() + '-' + String(nowD.getMonth() + 1).padStart(2, '0');
+    const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 15, 12);
+    const prev = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
+    const base = {
+      inc: [{ id: 'a', d: prev + '-01', amt: 3000, kind: 'salary', note: '' }, { id: 'b', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }],
+      tx: [{ id: 't0', d: prev + '-10', amt: 900, cat: 'food', note: '', src: 'manual' }, { id: 't1', d: mon + '-02', amt: 1000, cat: 'food', note: '', src: 'manual' }],
+      loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: []
+    };
+    const openAt = async exp => {
+      const b = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+      b.w.location.hash = '#/money'; b.w.__app.render(); await sleep(700);
+      b.hero = () => ((b.d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+      b.heroBox = () => ((b.d.querySelector('.mxhero') || {}).textContent || '');
+      b.step = async d => { const el = b.d.querySelector('[data-mx="mon"][data-a="' + d + '"]'); if (el) el.click(); await sleep(700); return !!el; };
+      return b;
+    };
+    // start month = this month: last month is not carried in
+    const A = await openAt(Object.assign({}, base, { openFrom: mon }));
+    log(A.hero().indexOf('9,000') > -1, 'T30a the start month has no carry: 10,000 - 1,000 = 9,000', A.hero());
+    log(await A.step('-1'), 'T30b the month bar can go back a month');
+    log(A.hero().indexOf('2,100') > -1, 'T30c a month before the start month shows only its own flow: 3,000 - 900 = 2,100', A.hero());
+    await A.step('1'); await A.step('1');
+    log(A.hero().indexOf('9,000') > -1, 'T30d the month after the start month carries what it left', A.hero());
+    // start month = last month: now it carries, and the opening balance lands on the start month
+    const B = await openAt(Object.assign({}, base, { openFrom: prev, open: 1000 }));
+    log(B.hero().indexOf('12,100') > -1, 'T30e with the start month a month earlier it carries: 1,000 + 2,100 + 10,000 - 1,000 = 12,100', B.hero());
+    await B.step('-1');
+    log(B.hero().indexOf('3,100') > -1, 'T30f the start month itself starts from the opening balance: 1,000 + 3,000 - 900 = 3,100', B.hero());
+    log(B.heroBox().indexOf('رصيد البداية') > -1, 'T30g the start month shows the opening balance row', B.heroBox().slice(0, 140));
+    await B.step('-1');
+    log(B.heroBox().indexOf('رصيد البداية') === -1, 'T30h a month before the start month shows no opening balance row', B.heroBox().slice(0, 140));
+  });
+
+  await T('T31 upcoming bills and unpaid installments are held back', async () => {
+    const nowD = new Date();
+    const mon = nowD.getFullYear() + '-' + String(nowD.getMonth() + 1).padStart(2, '0');
+    const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 15, 12);
+    const prev = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
+    const fday = Math.min(28, nowD.getDate() + 2);
+    const fixedRes = fday > nowD.getDate() ? 350 : 0;
+    const res = fixedRes + 500;
+    const exp = {
+      inc: [{ id: 'b', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }],
+      tx: [],
+      loans: [{ id: 'l1', dir: 'taken', who: 'أحمد', amt: 2000, d: mon + '-02', inst: 500, due: mon + '-25', pays: [] }],
+      fixed: [{ id: 'f1', n: 'إنترنت البيت', amt: 350, cat: 'tel', day: fday, start: mon, on: true }, { id: 'f2', n: 'خط الموبايل', amt: 150, cat: 'tel', day: 1, start: mon, on: true }],
+      lists: [], cats: [], errands: [], errTpl: []
+    };
+    const { w, d } = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/money'; w.__app.render(); await sleep(800);
+    const box = d.querySelector('.mxhero');
+    const hero = (box && box.querySelector('.mxbig') ? box.querySelector('.mxbig').textContent : '');
+    const resTxt = ([...(box ? box.querySelectorAll('.muted') : [])].map(x => x.textContent).find(t => t.indexOf('محجوز') > -1) || '');
+    log(hero.indexOf('11,000') > -1, 'T31a the balance leaves out what is still committed (2,000 + 10,000 - 150 - 350 - 500)', hero);
+    log(resTxt.indexOf('محجوز') > -1 && resTxt.indexOf(String(res)) > -1, 'T31b one short line says how much is held back', resTxt);
+    log(resTxt.indexOf('قسط') > -1, 'T31c the line names the installment it holds back', resTxt);
+    if (fixedRes) log(resTxt.indexOf('إنترنت البيت') > -1, 'T31d the line names the upcoming bill it holds back', resTxt);
+    w.location.hash = '#/'; w.__app.render(); await sleep(700);
+    const card = d.querySelector('.mxhero');
+    const cardTxt = card ? card.textContent : '';
+    log(cardTxt.indexOf('11,000') > -1 && cardTxt.indexOf('محجوز') > -1, 'T31e the dashboard card shows the same balance and the held-back line', cardTxt.slice(0, 140));
+  });
+
+  await T('T32 the opening balance survives a reload and a cloud pull', async () => {
+    const mon = new Date().toISOString().slice(0, 7);
+    const exp = { open: 4000, inc: [{ id: 's1', d: mon + '-01', amt: 5000, kind: 'salary', note: '' }], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
+    const A = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    A.w.location.hash = '#/money'; A.w.__app.render(); await sleep(700);
+    const heroA = ((A.d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+    log(heroA.indexOf('9,000') > -1, 'T32a a stored opening balance is used on load (4,000 + 5,000)', heroA);
+    const remote = Object.assign(baseState([]), { exp });
+    const B = await boot({ mutabeti_v2: j(baseState([])) }, c => {
+      if (c.url.includes('/auth/v1/token')) return { body: { access_token: 'at', refresh_token: 'rt', expires_in: 3600, user: { id: 'test-uid', email: 'test@example.com' } } };
+      if (c.url.includes('/rest/v1/app_state') && c.method === 'GET') return { body: [{ data: remote, rev: 5 }] };
+      return { status: 500 };
+    });
+    await waitFor(() => B.d.getElementById('authscr'));
+    B.d.getElementById('aem').value = 'test@example.com'; B.d.getElementById('apw').value = 'right-password'; B.d.getElementById('ago').click();
+    const got = await waitFor(() => B.w.__app.state.exp && B.w.__app.state.exp.open === 4000, 8000);
+    log(!!got, 'T32b a cloud copy carrying the opening balance is pulled in', String(B.w.__app.state.exp && B.w.__app.state.exp.open));
+    B.w.location.hash = '#/money'; B.w.__app.render(); await sleep(700);
+    const heroB = ((B.d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+    log(heroB.indexOf('9,000') > -1, 'T32c the money screen shows the pulled opening balance', heroB);
+  });
+
+  await T('T33 the first run pins the start month to this month', async () => {
+    const nowD = new Date();
+    const mon = nowD.getFullYear() + '-' + String(nowD.getMonth() + 1).padStart(2, '0');
+    const prevD = new Date(nowD.getFullYear(), nowD.getMonth() - 1, 15, 12);
+    const prev = prevD.getFullYear() + '-' + String(prevD.getMonth() + 1).padStart(2, '0');
+    const exp = {
+      inc: [{ id: 'a', d: prev + '-01', amt: 3000, kind: 'salary', note: '' }, { id: 'b', d: mon + '-01', amt: 10000, kind: 'salary', note: '' }],
+      tx: [{ id: 't0', d: prev + '-10', amt: 900, cat: 'food', note: '', src: 'manual' }],
+      loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: []
+    };
+    const { w, d } = await boot({ mutabeti_v2: j(Object.assign(baseState([]), { exp })), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await sleep(800);
+    log((w.__app.state.exp || {}).openFrom === mon, 'T33a the start month is pinned to this month on the first run', String((w.__app.state.exp || {}).openFrom));
+    let stored = {}; try { stored = JSON.parse(ls(w, 'mutabeti_v2')); } catch (e) { }
+    log(stored.exp && stored.exp.openFrom === mon, 'T33b the start month is written to the saved data that syncs', j(stored.exp && stored.exp.openFrom));
+    w.location.hash = '#/money'; w.__app.render(); await sleep(700);
+    const hero = ((d.querySelector('.mxhero .mxbig') || {}).textContent || '');
+    log(hero.indexOf('10,000') > -1, 'T33c last month is not carried into the start month', hero);
+  });
+
+  // Makes a receipt-looking photo in the page, so the downscale path runs on a real image.
+  const makePhoto = (w, d, px = 1600, py = 1200) => d.defaultView.eval(`(async()=>{
+    const cv=document.createElement('canvas'); cv.width=${px}; cv.height=${py};
+    const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,${px},${py});
+    cx.fillStyle='#000'; cx.font='bold 46px sans-serif';
+    for(let i=0;i<14;i++) cx.fillText('CARREFOUR  ITEM '+(i+1)+'   12.50', 60, 120+i*70);
+    const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.95));
+    return blob;
+  })()`);
+  const attachPhoto = async (w, d) => {
+    const blob = await makePhoto(w, d);
+    const file = new w.File([blob], 'receipt.jpg', { type: 'image/jpeg' });
+    const inp = d.getElementById('mx-photo');
+    if (!inp) return { ok: false, why: 'no input' };
+    const dt = new w.DataTransfer(); dt.items.add(file);
+    inp.files = dt.files;
+    inp.dispatchEvent(new w.Event('change', { bubbles: true }));
+    return { ok: true, bytes: file.size };
+  };
+
+  await T('T34 a receipt photo is kept with the purchase', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/money'; w.__app.render(); await sleep(600);
+    const sel = d.querySelector('select[data-fsel=mxtab]');
+    sel.value = 'scan'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+    const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35\nرز - 48\nالإجمالي 118';
+    ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    d.querySelector('[data-mx="parse"]').click();
+    await waitFor(() => d.getElementById('mxdraft'), 4000);
+    const before = (w.__app.state.exp.tx || []).length;
+    const shot = await attachPhoto(w, d);
+    const thumb = await waitFor(() => d.querySelector('.phthumb[src^="blob:"]'), 6000);
+    log(!!thumb, 'T34a the draft shows a thumbnail of the photo', shot.bytes + ' bytes in');
+    d.querySelector('[data-mx="dsave"]').click(); await sleep(700);
+    const tx = (w.__app.state.exp.tx || [])[0];
+    log((w.__app.state.exp.tx || []).length === before + 1 && !!tx && !!tx.ph, 'T34b the purchase is saved with a photo reference', tx ? j(tx.ph) : 'no tx');
+    log(!!tx && !!tx.ph && tx.ph.bytes > 0 && tx.ph.bytes < 400 * 1024, 'T34c the photo is shrunk before it is stored', tx && tx.ph ? tx.ph.bytes + ' bytes, ' + tx.ph.w + 'x' + tx.ph.h : '');
+    log(!!tx && !!tx.ph && tx.ph.w <= 1000 && tx.ph.h <= 1000, 'T34d the long edge is capped at 1000 px', tx && tx.ph ? tx.ph.w + 'x' + tx.ph.h : '');
+    log(!tx || !tx.ph || !('data' in tx.ph) && !('blob' in tx.ph), 'T34e the photo bytes are not inside the saved data', tx && tx.ph ? Object.keys(tx.ph).join(',') : '');
+    const sel2 = d.querySelector('select[data-fsel=mxtab]'); sel2.value = 'buy'; sel2.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(600);
+    const row = await waitFor(() => d.querySelector('.txph[data-a="' + (tx.ph ? tx.ph.id : '') + '"]'), 5000);
+    const rowImg = row && row.querySelector('img');
+    log(!!row && !!rowImg, 'T34f the purchase row carries a thumbnail');
+    if (row) row.click(); await sleep(600);
+    const sheetImg = d.querySelector('.phv img');
+    log(!!sheetImg, 'T34g tapping it opens the full photo');
+    const shown = await waitFor(() => { const i = d.querySelector('.phv img'); return i && i.src.indexOf('blob:') === 0 ? i.src : null; }, 5000);
+    log(!!shown, 'T34h the full photo is loaded from the device', shown ? 'blob url ok' : 'no blob url');
+    const del = d.querySelector('[data-mx="phdel"]');
+    log(!!del, 'T34i the photo can be deleted from the viewer');
+    if (del) { del.click(); const yes = await waitFor(() => d.querySelector('#cdel-y'), 3000); if (yes) yes.click(); await sleep(700); }
+    const tx2 = (w.__app.state.exp.tx || [])[0];
+    log(!!tx2 && !tx2.ph, 'T34j deleting the photo keeps the purchase itself', tx2 ? 'amt ' + tx2.amt : 'tx gone');
+  });
+
+  await T('T35 a photo that cannot be stored never costs the expense', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.indexedDB.open = () => { throw new Error('no-idb'); };
+    w.location.hash = '#/money'; w.__app.render(); await sleep(600);
+    const sel = d.querySelector('select[data-fsel=mxtab]'); sel.value = 'scan'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+    const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    d.querySelector('[data-mx="parse"]').click();
+    await waitFor(() => d.getElementById('mxdraft'), 4000);
+    await attachPhoto(w, d); await sleep(900);
+    const thumb = d.querySelector('.phthumb');
+    log(!thumb, 'T35a no thumbnail when the device refuses to store the photo');
+    d.querySelector('[data-mx="dsave"]').click(); await sleep(700);
+    const tx = (w.__app.state.exp.tx || [])[0];
+    log(!!tx && tx.amt === 70, 'T35b the purchase is still saved with its amount', tx ? String(tx.amt) : 'no tx');
+    log(!!tx && !tx.ph, 'T35c the purchase carries no photo reference', tx ? j(tx.ph || null) : '');
+  });
+
+  await T('T36 a photo upload that fails leaves everything on the device and retries', async () => {
+    let storageOk = false; const storageCalls = [];
+    const remote = baseState([]);
+    const seed = { mutabeti_v2: j(baseState([])), mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(4, false)) };
+    const { w, d, calls } = await boot(seed, c => {
+      if (c.url.includes('/auth/v1/token')) return { body: { access_token: 'at', refresh_token: 'rt', expires_in: 3600, user: { id: 'test-uid', email: 'test@example.com' } } };
+      if (c.url.includes('/rest/v1/app_state') && c.method === 'GET') return { body: [{ data: remote, rev: 4 }] };
+      if (c.url.includes('/rest/v1/app_state') && c.method === 'PATCH') return { body: [{ rev: 5 }] };
+      if (c.url.includes('/storage/v1/object')) { storageCalls.push(c.url); return storageOk ? { body: { Key: 'k' } } : { status: 403, body: { message: 'quota' } }; }
+      return { status: 500 };
+    });
+    w.location.hash = '#/money'; w.__app.render(); await sleep(700);
+    const sel = d.querySelector('select[data-fsel=mxtab]'); sel.value = 'scan'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+    const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    d.querySelector('[data-mx="parse"]').click();
+    await waitFor(() => d.getElementById('mxdraft'), 4000);
+    await attachPhoto(w, d);
+    await waitFor(() => d.querySelector('.phthumb'), 6000);
+    d.querySelector('[data-mx="dsave"]').click(); await sleep(700);
+    const tx = (w.__app.state.exp.tx || [])[0];
+    log(!!tx && !!tx.ph, 'T36a the purchase keeps its photo reference before any upload', tx ? j(tx.ph) : '');
+    w.__app.state.settings.photoCloud = { on: true, bucket: 'receipts' };
+    const n1 = await w.__app.photoFlush(); await sleep(300);
+    const tx1 = (w.__app.state.exp.tx || [])[0];
+    log(n1 === 0 && !!tx1 && !!tx1.ph && !tx1.ph.up, 'T36b a refused upload (quota or policy) leaves the photo on the device', 'flushed ' + n1 + ' up ' + (tx1 && tx1.ph ? tx1.ph.up : '?'));
+    log(!!tx1 && tx1.amt === 70, 'T36c the expense is untouched by the failed upload', tx1 ? String(tx1.amt) : '');
+    storageOk = true;
+    const n2 = await w.__app.photoFlush(); await sleep(400);
+    const tx2 = (w.__app.state.exp.tx || [])[0];
+    log(n2 === 1 && !!tx2 && !!tx2.ph && tx2.ph.up === 1, 'T36d the retry uploads it and marks the photo as sent', 'flushed ' + n2 + ' up ' + (tx2 && tx2.ph ? tx2.ph.up : '?'));
+    log(storageCalls.length >= 2 && storageCalls[0].indexOf('/storage/v1/object/receipts/') > -1, 'T36e the upload goes to the configured bucket and nowhere else', storageCalls.map(u => u.split('/storage/v1')[1]).join(' | ').slice(0, 120));
+  });
+
+  await T('T37 a pasted link becomes a saved item with a guessed type', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/inbox'; w.__app.render(); await sleep(700);
+    const addLink = async (text) => {
+      w.location.hash = '#/inbox'; w.__app.render(); await sleep(500);
+      const inp = d.getElementById('inbox-input'); inp.value = text;
+      d.querySelector('[data-act="inboxAdd"]').click(); await sleep(600);
+      const sheet = d.getElementById('sheet');
+      return sheet && sheet.querySelector('#mxlk-t') ? sheet : null;
+    };
+    const s1 = await addLink('https://www.youtube.com/playlist?list=PL1234567890');
+    log(!!s1, 'T37a pasting a link opens the save sheet instead of dumping raw text');
+    log(!!s1 && s1.querySelector('#mxlk-k').value === 'playlist', 'T37b a youtube playlist is guessed as a course', s1 ? s1.querySelector('#mxlk-k').value : '');
+    log(!!s1 && s1.querySelector('#mxlk-t').value.trim().length > 2, 'T37c the sheet is prefilled with a title', s1 ? s1.querySelector('#mxlk-t').value : '');
+    if (s1) { s1.querySelector('#mxlk-t').value = 'كورس الشبكات'; s1.querySelector('[data-act="linkSave"]').click(); await sleep(800); }
+    const pl = (w.__app.state.items || []).find(x => x.type === 'playlist');
+    log(!!pl && pl.title === 'كورس الشبكات' && pl.url === 'https://www.youtube.com/playlist?list=PL1234567890', 'T37d it is saved as a course item with the link', pl ? j({ t: pl.title, u: pl.url }) : 'no item');
+    const s2 = await addLink('https://www.goodreads.com/book/show/12345-the-pragmatic-programmer');
+    log(!!s2 && s2.querySelector('#mxlk-k').value === 'book', 'T37e a goodreads link is guessed as a book', s2 ? s2.querySelector('#mxlk-k').value : '');
+    log(!!s2 && /pragmatic programmer/i.test(s2.querySelector('#mxlk-t').value), 'T37f the title comes from the link when there is nothing else', s2 ? s2.querySelector('#mxlk-t').value : '');
+    if (s2) s2.querySelector('[data-act="linkSave"]').click(); await sleep(800);
+    const bk = (w.__app.state.items || []).find(x => x.type === 'book');
+    log(!!bk && /goodreads/.test(bk.link || ''), 'T37g a book keeps the link on the item', bk ? j({ t: bk.title, l: bk.link }) : 'no book');
+    const s3 = await addLink('اشتري لبن');
+    log(!s3, 'T37h plain text still goes straight into the inbox, no sheet');
+    const inbox = w.__app.state.settings.inbox || [];
+    log(inbox.some(x => x.text === 'اشتري لبن'), 'T37i the plain note is in the inbox', String(inbox.length));
+    const s4 = await addLink('https://example.com/some/interesting-article');
+    if (s4) { s4.querySelector('#mxlk-k').value = 'note'; s4.querySelector('[data-act="linkSave"]').click(); await sleep(800); }
+    const note = (w.__app.state.settings.inbox || []).find(x => x.url);
+    log(!!note && note.kind === 'note' && /interesting article/.test(note.text), 'T37j a link saved as a note keeps title and url in the inbox', note ? j({ t: note.text, u: note.url }) : 'no link note');
+    w.location.hash = '#/inbox'; w.__app.render(); await sleep(700);
+    const linkRow = d.querySelector('#view a[href^="https://example.com"]');
+    log(!!linkRow, 'T37k the inbox shows the saved link as a link', linkRow ? linkRow.getAttribute('href') : 'none');
+    w.location.hash = '#/'; w.__app.render(); await sleep(600);
+    const q = d.getElementById('inbox-quick');
+    q.value = 'https://www.imdb.com/title/tt0133093/';
+    d.querySelector('[data-act="inboxAddQuick"]').click(); await sleep(600);
+    const s5 = d.getElementById('sheet');
+    log(!!s5 && !!s5.querySelector('#mxlk-k'), 'T37l the dashboard quick box takes a link the same way');
+    log(!!s5 && s5.querySelector('#mxlk-k').value === 'movie', 'T37m an imdb link is guessed as a movie', s5 ? s5.querySelector('#mxlk-k').value : '');
+    if (s5) s5.querySelector('[data-act="linkSave"]').click(); await sleep(800);
+    const mv = (w.__app.state.items || []).find(x => x.type === 'movie');
+    log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
+  });
+
+  await T('T18 a full or blocked storage leaves one standing warning and keeps working in memory', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const orig = w.Storage.prototype.setItem;
+    w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    addIncome(w, '5');
+    const warned = await waitFor(() => d.getElementById('savefail'), 4000);
+    log(!!warned && warned.getAttribute('role') === 'alert', 'T18a a failed save shows a standing warning');
+    addIncome(w, '6'); await sleep(300);
+    const n = d.querySelectorAll('#savefail').length;
+    log(n === 1, 'T18b there is one warning, not one more per edit', 'count=' + n);
+    log(!!w.__app.state.exp && (w.__app.state.exp.inc || []).length === 2, 'T18c edits stay in memory after a failed save', 'inc=' + ((w.__app.state.exp || {}).inc || []).length);
+    w.Storage.prototype.setItem = orig;
+    log(JSON.parse(ls(w, 'mutabeti_v2')).items.length === 1, 'T18d the last good copy in storage is not corrupted');
+    // T18e-i: the failure is a standing state on screen, not only a toast, and it clears itself when saving works again
+    w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    addIncome(w, '7');
+    const bar = await waitFor(() => d.getElementById('savefail'), 3000);
+    log(!!bar && bar.getAttribute('role') === 'alert', 'T18e a failed save leaves a standing alert, not only a toast');
+    w.__app.go('#/settings'); await sleep(250);
+    const bar2 = d.getElementById('savefail');
+    log(!!bar2 && /مش قادر أحفظ/.test(bar2.textContent), 'T18f the alert stays up on another screen', bar2 ? bar2.textContent.slice(0, 40) : 'missing');
+    log(!!bar2 && !!bar2.querySelector('[data-act="export"]') && !!bar2.querySelector('[data-act="saveretry"]'), 'T18g the alert offers a backup download and a retry');
+    w.Storage.prototype.setItem = orig;
+    if (bar2) bar2.querySelector('[data-act="saveretry"]').click();
+    await sleep(400);
+    log(!d.getElementById('savefail'), 'T18h the alert clears once a save works again');
+    const stored = JSON.parse(ls(w, 'mutabeti_v2'));
+    log(!!stored.exp && (stored.exp.inc || []).some(x => x.amt === 7), 'T18i the retry wrote the in-memory change to storage');
+  });
+
+  await T('T38 tombstones are trimmed instead of growing forever', async () => {
+    const now = Date.now(), DAY = 864e5;
+    const seed = baseState([item('a', 'a')]);
+    seed.settings._tombstones = [{ kind: 'item', id: 'old1', at: now - 120 * DAY }, { kind: 'item', id: 'fresh1', at: now - 5 * DAY }, { kind: 'item', id: 'noat' }];
+    const { w, d } = await boot({ mutabeti_v2: j(seed), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    addIncome(w, '5'); await sleep(250);
+    const t = (JSON.parse(ls(w, 'mutabeti_v2')).settings._tombstones || []).map(x => x.id);
+    log(!t.includes('old1'), 'T38a a tombstone past the retention window is dropped', t.join(','));
+    log(t.includes('fresh1') && t.includes('noat'), 'T38b recent and undated tombstones are kept', t.join(','));
+    const many = []; for (let i = 0; i < 420; i++) many.push({ kind: 'item', id: 'x' + i, at: now - i * 1000 });
+    const seed2 = baseState([item('a', 'a')]); seed2.settings._tombstones = many;
+    const b = await boot({ mutabeti_v2: j(seed2), mutabeti_v2_noacct: '1' });
+    await waitFor(() => b.d.getElementById('topadd'));
+    addIncome(b.w, '5'); await sleep(250);
+    const t2 = JSON.parse(ls(b.w, 'mutabeti_v2')).settings._tombstones || [];
+    log(t2.length === 400, 'T38c the list is capped at 400', 'n=' + t2.length);
+    log(t2.some(x => x.id === 'x0') && !t2.some(x => x.id === 'x419'), 'T38d the newest tombstones are the ones kept', 'kept x0=' + t2.some(x => x.id === 'x0'));
+  });
+
+  await T('T39 imported money data is cleaned before it reaches the ledger', async () => {
+    const st = baseState([]);
+    st.exp = { inc: [], loans: [], tx: [{ id: 't1', d: '2026-12-01', amt: 'abc' }, { id: 't2', d: 'not-a-date', amt: 50 }],
+      fixed: [{ id: 'f1', n: 'Net', amt: 'x', day: 99, start: 'bad' }, { id: 'f2', n: 'Rent', amt: 3000, day: -4, start: '2026-12' }],
+      errands: [], errTpl: [{ id: 'p1', n: 'Milk', q: -3 }], lists: [], fxskip: [], tplDone: [] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const e = w.__app.state.exp || {};
+    const t1 = (e.tx || []).find(x => x.id === 't1'), t2 = (e.tx || []).find(x => x.id === 't2');
+    log(!!t1 && typeof t1.amt === 'number' && t1.amt === 0, 'T39a an unusable expense amount becomes a number', t1 && typeof t1.amt + ':' + t1.amt);
+    log(!!t2 && t2.amt === 50 && /^\d{4}-\d{2}-\d{2}$/.test(String(t2.d)), 'T39b a good amount survives and a bad date is replaced', t2 && t2.amt + ' ' + t2.d);
+    const f1 = (e.fixed || []).find(x => x.id === 'f1'), f2 = (e.fixed || []).find(x => x.id === 'f2');
+    log(!!f1 && f1.amt === 0 && f1.day === 1 && f1.start === undefined, 'T39c a fixed expense with a broken amount, day and start month is cleaned', j(f1));
+    log(!!f2 && f2.day === 1 && f2.start === '2026-12', 'T39d a day outside the month is clamped and a good start month kept', j(f2));
+    const tp = (e.errTpl || []).find(x => x.id === 'p1');
+    log(!!tp && tp.q === 1, 'T39e a recurring errand with a negative quantity becomes one', tp && tp.q);
+  });
+
+  await T('T40 the sync runs as one unit, so the account question is asked once', async () => {
+    const seed = syncSeed([item('a', 'local')], 3, true);
+    const meta = JSON.parse(seed.mutabeti_v2_sbmeta); meta.uid = 'other-uid'; seed.mutabeti_v2_sbmeta = j(meta);
+    const { w, d, calls } = await boot(seed, c => c.method === 'GET' ? { body: [{ data: baseState([item('b', 'cloud')]), rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+    await waitFor(() => d.getElementById('topadd'));
+    const mergeBtn = () => [...d.querySelectorAll('button')].filter(b => /ادمج بيانات هذا الجهاز/.test(b.textContent));
+    w.__app.sync(); w.__app.sync(); w.__app.sync();
+    await waitFor(() => mergeBtn().length > 0, 6000);
+    await sleep(500);
+    log(mergeBtn().length === 1, 'T40a three sync calls at once ask the account question once', 'buttons=' + mergeBtn().length);
+    const b0 = mergeBtn()[0]; if (b0) b0.click();
+    await waitFor(() => calls.filter(c => c.method === 'PATCH').length >= 1, 8000);
+    await sleep(900);
+    const patches = calls.filter(c => c.method === 'PATCH').length;
+    log(patches === 1, 'T40b answering once produces one write, not two', 'patches=' + patches);
+  });
+
+  await T('T41 the weekly review keeps the copy written last when two devices merge', async () => {
+    const local = baseState([item('a', 'local')]);
+    local.settings.weeklyReviews = { '2026-W49': { good: 'من الجهاز', updated: 1000 } };
+    const cloud = baseState([item('b', 'cloud')]);
+    cloud.settings.weeklyReviews = { '2026-W49': { good: 'من السحابة', updated: 2000 }, '2026-W48': { good: 'أسبوع قديم', updated: 500 } };
+    const { w, calls } = await boot(syncSeed([item('a', 'local')], 3, true), c => c.method === 'GET' ? { body: [{ data: cloud, rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+    const p = await waitFor(() => calls.find(c => c.method === 'PATCH'), 8000);
+    const wr = p && p.body.data.settings.weeklyReviews;
+    log(!!wr && wr['2026-W49'] && wr['2026-W49'].good === 'من السحابة', 'T41a the week written last wins, not this device', wr ? j(wr['2026-W49']) : 'no PATCH');
+    log(!!wr && !!wr['2026-W48'], 'T41b a week that only the other device has is kept', wr ? Object.keys(wr).join(',') : 'no PATCH');
+  });
+
+  await T('T42 per-record edit times: the newest edit wins and old records never beat it', async () => {
+    const mkState = items => ({ v: 2, items, log: [], settings: { name: '', views: {}, goalsInit: true, _tombstones: [] } });
+    const withUt = (id, title, ut, extra) => Object.assign(item(id, title), extra || {}, ut == null ? {} : { ut });
+    const syncBoot = async (localState, cloudState) => {
+      const seed = { mutabeti_v2: j(localState), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) };
+      const r = await boot(seed, c => c.method === 'GET' ? { body: [{ data: cloudState, rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+      const p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+      return p ? p.body.data : null;
+    };
+    const d1 = await syncBoot(mkState([withUt('a', 'local', 2000, { notes: 'local edit' })]), mkState([withUt('a', 'remote', 3000, { notes: 'remote edit' })]));
+    const g1 = d1 && d1.items.find(x => x.id === 'a');
+    log(!!g1 && g1.notes === 'remote edit', 'T42a the record edited last wins', g1 && g1.notes);
+    const d2 = await syncBoot(mkState([withUt('a', 'local', 5000, { notes: 'stamped here' })]), mkState([withUt('a', 'remote', null, { notes: 'old build' })]));
+    const g2 = d2 && d2.items.find(x => x.id === 'a');
+    log(!!g2 && g2.notes === 'stamped here', 'T42b a copy with no edit time never beats a timestamped edit', g2 && g2.notes);
+    const d3 = await syncBoot(mkState([withUt('a', 'local', null)]), mkState([withUt('a', 'remote', null)]));
+    log(!!d3 && d3.items.filter(x => x.id === 'a').length === 1, 'T42c two copies with no edit time still merge to one record', d3 ? 'n=' + d3.items.filter(x => x.id === 'a').length : 'no PATCH');
+    const gLocal = Object.assign(mkState([]), { settings: { name: '', views: {}, goalsInit: true, _tombstones: [], goals: [{ id: 'g1', title: 'قديم', year: '2026', ut: 1000 }] } });
+    const gCloud = Object.assign(mkState([]), { settings: { name: '', views: {}, goalsInit: true, _tombstones: [], goals: [{ id: 'g1', title: 'أحدث', year: '2026', ut: 4000 }, { id: 'g2', title: 'هدف تاني', year: '2026', ut: 3000 }] } });
+    const d4 = await syncBoot(gLocal, gCloud);
+    const goals = d4 && d4.settings && d4.settings.goals || [];
+    log(goals.length === 2 && goals.find(x => x.id === 'g1').title === 'أحدث', 'T42d goals merge per record, newest edit wins', j(goals.map(x => x.id + ':' + x.title)));
+    log(goals.some(x => x.id === 'g2'), 'T42e a goal only the other device has is kept');
+    // the edit time is set by editing, not by loading
+    const plain = baseState([item('a', 'مهمة')]);
+    const r6 = await boot({ mutabeti_v2: j(plain), mutabeti_v2_noacct: '1' });
+    await waitFor(() => r6.d.getElementById('topadd'));
+    await sleep(300);
+    log(r6.w.__app.state.items[0].ut === undefined, 'T42f loading does not stamp a record', String(r6.w.__app.state.items[0].ut));
+    r6.w.__app.go('#/tasks'); await sleep(400);
+    const tick = r6.d.querySelector('[data-act="tick"]');
+    if (tick) tick.click();
+    await sleep(500);
+    const it0 = r6.w.__app.state.items[0];
+    const ut = it0.ut, done = Object.keys(it0.done || {}).length;
+    log(!!tick && done > 0, 'T42g the tick landed', 'tick=' + !!tick + ' doneKeys=' + done);
+    log(typeof ut === 'number' && Math.abs(Date.now() - ut) < 120000, 'T42h editing a record stamps it', String(ut));
+  });
+
+  await T('T43 the import says what actually changed', async () => {
+    const local = baseState([item('a', 'مهمة ١'), item('b', 'مهمة ٢')]);
+    const { w, d } = await boot({ mutabeti_v2: j(local), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const backup = { v: 2, items: [item('a', 'مهمة ١'), item('b', 'مهمة ٢'), item('c', 'مهمة ٣'), Object.assign(item('d', 'كتاب'), { type: 'book' })], log: [{ id: 'l1', d: '2026-12-01', k: 'p' }], settings: { name: '', views: {}, _tombstones: [] } };
+    w.__app.importText(JSON.stringify(backup));
+    const okBtn = await waitFor(() => d.querySelector('[data-act="importConfirm"]'), 4000);
+    log(!!okBtn, 'T43a the preview still comes before the restore');
+    if (okBtn) okBtn.click();
+    await sleep(700);
+    const r = w.__app.lastImportReport;
+    log(!!r && r.before.items === 2 && r.after.items === 4, 'T43b the report counts items before and after', r ? r.before.items + '->' + r.after.items : 'none');
+    const task = r && r.rows.find(x => x.b === 2 && x.a === 3);
+    log(!!task && task.d === 1, 'T43c the tasks row shows 2 -> 3 with +1', task ? j(task) : 'no row');
+    log(!!r && r.before.log === 0 && r.after.log === 1, 'T43d focus sessions are counted', r ? r.before.log + '->' + r.after.log : '');
+    const shown = d.getElementById('sheet');
+    log(!!shown && /تقرير الاستيراد/.test(shown.textContent), 'T43e the report is on screen after the restore', shown ? shown.textContent.slice(0, 40) : 'no sheet');
+  });
+
+  await T('T44 every write path stores already-valid data and a delete leaves a tombstone', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'مهمة'), item('k', 'محفوظة')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const C = w.__app.Core;
+    const stored = () => JSON.parse(ls(w, 'mutabeti_v2'));
+    const canon = o => Array.isArray(o) ? o.map(canon) : (o && typeof o === 'object' ? Object.keys(o).sort().reduce((a, k) => { a[k] = canon(o[k]); return a; }, {}) : o);
+    const clean = () => { const s = stored(); return JSON.stringify(canon(C.validate(JSON.parse(JSON.stringify(s))))) === JSON.stringify(canon(s)); };
+    addIncome(w, '10'); await sleep(250);
+    log(clean(), 'T44a after adding an income the stored state is already valid');
+    w.__app.go('#/tasks'); await sleep(400);
+    const tick = d.querySelector('[data-act="tick"]'); if (tick) tick.click(); await sleep(350);
+    log(clean(), 'T44b after ticking a task the stored state is still valid');
+    const bad = { v: 2, items: [item('a', 'مهمة'), item('k', 'محفوظة'), { id: 'x1', type: 'nope', title: '??' }], log: [], settings: { name: '', views: {}, _tombstones: [] } };
+    w.__app.go('#/settings'); await sleep(500);
+    const inp = d.getElementById('ifile');
+    const dt = new w.DataTransfer(); dt.items.add(new w.File([JSON.stringify(bad)], 'backup.json', { type: 'application/json' }));
+    inp.files = dt.files; inp.dispatchEvent(new w.Event('change', { bubbles: true }));
+    const okBtn = await waitFor(() => d.querySelector('[data-act="importConfirm"]'), 6000);
+    log(!!okBtn, 'T44c the import preview appears for a chosen file');
+    if (okBtn) okBtn.click(); await sleep(700);
+    const s1 = stored();
+    log(!s1.items.some(x => x.id === 'x1'), 'T44d an invalid record never reaches storage', s1.items.map(x => x.id).join(','));
+    log(clean(), 'T44e after an import the stored state is still valid');
+    w.__app.go('#/item/k'); await sleep(500);
+    const del = d.querySelector('[data-act="del"]'); if (del) del.click(); await sleep(400);
+    const conf = [...d.querySelectorAll('button')].filter(b => /تأكيد|حذف/.test(b.textContent)).pop();
+    if (conf) conf.click(); await sleep(600);
+    const s2 = stored();
+    log(!s2.items.some(x => x.id === 'k'), 'T44f the deleted item is gone', s2.items.map(x => x.id).join(','));
+    log((s2.settings._tombstones || []).some(x => x.kind === 'item' && x.id === 'k'), 'T44g the delete left a tombstone', JSON.stringify((s2.settings._tombstones || []).map(x => x.id)));
+    log(clean(), 'T44h the state after a delete is still valid');
+  });
+
+  await T('T45 snapshots never crowd out the data itself', async () => {
+    const big = 'x'.repeat(300000), now = Date.now();
+    const seed = { mutabeti_v2: j(baseState([item('a', 'مهمة')])), mutabeti_v2_noacct: '1', mutabeti_v2_snaps: j([{ t: now - 60000, j: big }, { t: now - 120000, j: big }]) };
+    const { w, d } = await boot(seed, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    const orig = w.Storage.prototype.setItem;
+    w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2' && this.getItem('mutabeti_v2_snaps')) { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    addIncome(w, '9'); await sleep(500);
+    const st = JSON.parse(ls(w, 'mutabeti_v2'));
+    log(!!st.exp && (st.exp.inc || []).some(x => x.amt === 9), 'T45a a full storage still lands the data, by giving up the snapshots', 'inc=' + ((st.exp || {}).inc || []).length);
+    const after = JSON.parse(ls(w, 'mutabeti_v2_snaps')) || [];
+    log(after.length <= 1, 'T45b the old snapshots were the thing that got freed', 'left=' + after.length);
+    w.Storage.prototype.setItem = orig;
+    const snaps = []; for (let i = 0; i < 6; i++) snaps.push({ t: now - (i + 30) * 60000, j: 'y'.repeat(100000) });
+    const r2 = await boot({ mutabeti_v2: j(baseState([item('a', 'مهمة')])), mutabeti_v2_noacct: '1', mutabeti_v2_snaps: j(snaps) }, () => ({ status: 500 }));
+    await waitFor(() => r2.d.getElementById('topadd'));
+    addIncome(r2.w, '5'); await sleep(600);
+    const kept = JSON.parse(ls(r2.w, 'mutabeti_v2_snaps')) || [];
+    const total = kept.reduce((n, x) => n + (x.j || '').length, 0);
+    log(total <= 250000 && kept.length >= 1, 'T45c snapshots stay within a share of the data they protect', 'kept=' + kept.length + ' bytes=' + total);
+  });
   await T('T46 the stored format behaves as docs/persistence.md says', async () => {
     const st = baseState([item('a', 'مهمة')]);
     st.items[0].futureField = 'keep me';
@@ -513,8 +1668,6 @@
     }
     w.location.hash = '#/'; w.__app.render(); await sleep(250);
   });
-  })();
-</script></body></html>
 
   })();
 </script></body></html>
