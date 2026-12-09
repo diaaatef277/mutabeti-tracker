@@ -1001,6 +1001,19 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('T46 the stored format behaves as docs/persistence.md says', async () => {
+    const st = baseState([item('a', 'مهمة')]);
+    st.items[0].futureField = 'keep me';
+    st.settings._tombstones = [{ kind: 'futureKind', id: 'zzz1', at: Date.now() }];
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    addIncome(w, '3'); await sleep(500);
+    const s = JSON.parse(ls(w, 'mutabeti_v2'));
+    log(s.v === 2 && Array.isArray(s.items) && Array.isArray(s.log) && s.settings && typeof s.settings === 'object' && !Array.isArray(s.settings), 'T46a the document keeps v, items, log and settings');
+    log(!!s.items[0] && s.items[0].futureField === 'keep me', 'T46b a field written by a newer build survives a save', s.items[0] && s.items[0].futureField);
+    log((s.settings._tombstones || []).some(x => x.kind === 'futureKind' && x.id === 'zzz1'), 'T46c a tombstone of an unknown kind is kept');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
