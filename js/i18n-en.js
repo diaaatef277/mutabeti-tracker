@@ -31,3 +31,5 @@ Object.assign(EN, {"مفيش الكتب هنا لسه": "No books here yet", "م
 Object.assign(EN, {"مفيش مهام هنا. اكتب مهمة في المربع اللي فوق واضغط «إضافة»": "No tasks here. Type a task in the box above and press \"Add\""});
 Object.assign(EN, {"اكتب مهمة في المربع اللي فوق واضغط «إضافة»": "Type a task in the box above and press \"Add\""});
 Object.assign(EN, {"اكتب مهمة في المربع اللي فوق واضغط": "Type a task in the box above and press"});
+  Object.assign(EN, {'صندوق الوارد فارغ حاليًا': 'Your inbox is empty', 'الصق أي لينك أو اكتب فكرة في المربع اللي فوق، وهتلاقيها هنا. «تحويل لمهمة» تحولها لمهمة، و🗑 تمسحها.': 'Paste a link or type an idea in the box above and it shows up here. «Turn into a task» converts it, and 🗑 deletes it.', 'حذف من صندوق الوارد': 'Delete from inbox', 'تحويل': 'Convert', 'الحاجة دي موجودة في الوارد': 'This is already in your inbox', 'هيتحول العنصر ده لمهمة في المهام، ويتشال من صندوق الوارد.': 'This item becomes a task and leaves the inbox.'});
+  Object.assign(EN, {'مراجعة قديمة': 'Older review', 'الأسبوع الذي يبدأ': 'Week starting'});

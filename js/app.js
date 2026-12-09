@@ -964,18 +964,40 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // The weekly review keeps what he is typing in memory until he saves it. Every render unmounts and remounts the
   // React screen, so an uncontrolled field would otherwise come back holding the saved value and swallow the edit,
   // which is what the 60-second sync tick used to do to a half-written review.
-  let rv = { ws: null, good: '', hard: '', next: '' };
+  let rv = { ws: null, sel: null, good: '', hard: '', next: '' };
+  // Every review is stored under the date of the week it belongs to, so a week can never own two entries.
+  function reviewWeeks() {
+    const cur = C.ymd(C.weekStart(now()));
+    const keys = Object.keys(state.settings.weeklyReviews || {}).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k));
+    if (keys.indexOf(cur) < 0) keys.push(cur);
+    return keys.sort().reverse().map(w => ({ w, label: dfmt(w), current: w === cur }));
+  }
   function reviewData() {
-    const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
+    const cur = C.ymd(C.weekStart(now()));
+    state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
+    const weeks = reviewWeeks();
+    const ws = rv.sel && weeks.some(x => x.w === rv.sel) ? rv.sel : cur;
     const r = state.settings.weeklyReviews[ws] || {};
-    if (rv.ws !== ws) rv = { ws, good: r.good || '', hard: r.hard || '', next: r.next || '' };
-    return { weekLabel: dfmt(ws), good: rv.good, hard: rv.hard, next: rv.next };
+    if (rv.ws !== ws) rv = { ws, sel: ws, good: r.good || '', hard: r.hard || '', next: r.next || '' };
+    return { week: ws, isCurrent: ws === cur, weeks, weekLabel: dfmt(ws), good: rv.good, hard: rv.hard, next: rv.next };
   }
   function reviewPage() {
     const r = reviewData();
-    return `<div class="pg-head"><div class="pg-title"><h1>المراجعة الأسبوعية</h1></div></div><p class="muted">الأسبوع الذي يبدأ ${r.weekLabel}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3" data-mxi="rvg">${esc(r.good)}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3" data-mxi="rvh">${esc(r.hard)}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3" data-mxi="rvn">${esc(r.next)}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
+    const picker = r.weeks.length > 1 ? `<div class="chips">${r.weeks.map(x => `<button class="btn sm${x.w === r.week ? ' pri' : ''}" data-act="rvweek" data-w="${x.w}">${esc(x.label)}</button>`).join('')}</div>` : '';
+    return `<div class="pg-head"><div class="pg-title"><h1>المراجعة الأسبوعية</h1></div></div>${picker}<p class="muted">${r.isCurrent ? 'الأسبوع الذي يبدأ ' + r.weekLabel : 'مراجعة قديمة · الأسبوع الذي يبدأ ' + r.weekLabel}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3" data-mxi="rvg">${esc(r.good)}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3" data-mxi="rvh">${esc(r.hard)}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3" data-mxi="rvn">${esc(r.next)}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
   }
-  function saveWeeklyReview() { const d = reviewData(); const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {}; state.settings.weeklyReviews[ws] = { good: d.good, hard: d.hard, next: d.next, updated: Date.now() }; save(); toast('اتحفظت المراجعة الأسبوعية'); }
+  function saveWeeklyReview() {
+    const d = reviewData();
+    const ws = d.week || C.ymd(C.weekStart(now()));
+    state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
+    const prev = state.settings.weeklyReviews[ws] || {};
+    const typed = [d.good, d.hard, d.next].some(v => String(v || '').trim());
+    const saved = [prev.good, prev.hard, prev.next].some(v => String(v || '').trim());
+    // An empty form must not wipe a review that already has text in it.
+    if (!typed && saved) { toast(X('المراجعة فاضية، اللي محفوظ فضل زي ما هو', 'The form is empty, so the saved review was kept')); render(); return; }
+    state.settings.weeklyReviews[ws] = { good: d.good, hard: d.hard, next: d.next, updated: Date.now() };
+    save(); toast(X('اتحفظت المراجعة الأسبوعية', 'Weekly review saved')); render();
+  }
   function exportCalendarICS() {
     const escI = v => String(v || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
     const stamp = d => String(d || '').replace(/-/g, '');
@@ -2685,6 +2707,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'inboxDel': { addTombstone('inbox', id); state.settings.inbox = inboxItems().filter(x => x.id !== id); save(); render(); break; }
       case 'inboxTask': { const x = inboxItems().find(z => z.id === id); if (!x) break; addTombstone('inbox', id); state.items.push(Object.assign({ id: uid(), type: 'task', title: x.text, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: 'once', due: C.ymd(now()) })); state.settings.inbox = inboxItems().filter(z => z.id !== id); save(); toast('اتحولت لمهمة'); go('#/tasks'); break; }
       case 'reviewSave': saveWeeklyReview(); break;
+      case 'rvweek': { rv = { ws: null, sel: b.dataset.w || null, good: '', hard: '', next: '' }; render(); break; }
       case 'enStartPlan': { const p = enPlanState(); if (!p.start) { p.start = C.ymd(now()); save(); render(); } break; }
       case 'enWeekTick': { const p = enPlanState(), w = String(Math.max(1, Math.min(12, Number(b.dataset.w) || 1))), old = p.weeks[w] || {}; if (!p.start) p.start = C.ymd(now()); p.weeks[w] = { done: old.done ? 0 : 1, _u: Date.now() }; save(); render(); break; }
       case 'weekShift': weekOffset = Math.max(-260, Math.min(260, weekOffset + Number(b.dataset.v || 0))); render(); break;
