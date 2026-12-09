@@ -1985,6 +1985,27 @@
     log(cs(el).opacity === '0' && cs(box).visibility !== 'hidden' && box.textContent.trim() === '20/12/2026', 'T80d at rest it is back to the dd/mm/yyyy box', cs(el).opacity + ' / ' + box.textContent.trim());
   });
 
+  await T('T82 a half-typed date is not saved until he leaves the field', async () => {
+    const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/item/a'); await sleep(1000);
+    const el = d.querySelector('[data-f="due"]');
+    if (!el) { log(false, 'T82a the due date field exists', 'missing'); return; }
+    el.focus(); await sleep(150);
+    log(d.activeElement === el, 'T82a the field has the caret', d.activeElement === el ? 'focused' : String(d.activeElement && d.activeElement.tagName));
+    // What Chrome holds after the first digit of a new month is typed into 2026-12-20.
+    el.value = '2026-01-20';
+    el.dispatchEvent(new w.Event('change', { bubbles: true }));
+    await sleep(600);
+    log(w.__app.state.items[0].due === '2026-12-20', 'T82b a change while he is still typing is not saved', String(w.__app.state.items[0].due));
+    log(d.querySelector('[data-f="due"]') === el, 'T82c the field he is typing in is not replaced under him', d.querySelector('[data-f="due"]') === el ? 'same element' : 'replaced');
+    el.value = '2026-11-20';
+    el.dispatchEvent(new w.Event('change', { bubbles: true }));
+    el.blur();
+    await sleep(800);
+    log(w.__app.state.items[0].due === '2026-11-20', 'T82d the finished date is saved once he leaves the field', String(w.__app.state.items[0].due));
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
   const missed = only.filter(o => !ran.has(o));
   if (missed.length) log(false, 'the only filter named blocks that do not exist', missed.join(','));

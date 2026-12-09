@@ -2004,8 +2004,22 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const q = mn($('#mxq-' + id).value); l.items.push({ id: uid(), n, q: q > 0 ? q : 1, p: mn($('#mxpr-' + id).value), ck: false }); save(); render(); setTimeout(() => { const el = $('#mxn-' + id); if (el) el.focus(); }, 30);
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-mx]'); if (b) { e.preventDefault(); mxClick(b); } });
-  // The visible dd/mm/yyyy box follows its date input, on both the plain and the React-rendered screens.
-  ['input', 'change'].forEach(ev => document.addEventListener(ev, e => { const el = e.target; if (el && el.matches && el.matches('.dtwrap input[type=date]')) dtSync(el); }, true));
+  // The visible dd/mm/yyyy box follows its date input, on both the plain and the React-rendered screens. A native
+  // date input also fires change as soon as one segment completes, which can be mid-edit: typing 11 into the month
+  // of 2026-12-20 gives 2026-01-20, a valid date. Saving there re-renders and replaces the focused field, so the
+  // rest of the digits are lost. A change is therefore held until the field loses focus, then replayed.
+  ['input', 'change'].forEach(ev => document.addEventListener(ev, e => {
+    const el = e.target;
+    if (!el || !el.matches || !el.matches('.dtwrap input[type=date]')) return;
+    dtSync(el);
+    if (ev === 'change' && el === document.activeElement) { e.stopPropagation(); el.__dtHeld = true; }
+  }, true));
+  document.addEventListener('focusout', e => {
+    const el = e.target;
+    if (!el || !el.matches || !el.matches('.dtwrap input[type=date]')) return;
+    dtSync(el);
+    if (el.__dtHeld) { el.__dtHeld = false; el.dispatchEvent(new Event('change', { bubbles: true })); }
+  }, true);
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset && el.dataset.mxi;
     if (k === 'rvg' || k === 'rvh' || k === 'rvn') { rv[k === 'rvg' ? 'good' : k === 'rvh' ? 'hard' : 'next'] = el.value; return; }
