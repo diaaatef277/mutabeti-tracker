@@ -1888,6 +1888,32 @@
     log(saved.good === 'new', 'T72j2 saving the untouched week keeps the synced text', String(saved.good || ''));
   });
 
+  await T('T73 the weekly table fits the column at desktop widths, not just on a phone', async () => {
+    const mk = id => Object.assign(item(id, 'مهمة ' + id), { startTime: '09:00', durationMin: 30, freq: 'daily' });
+    const st = { v: 2, items: ['a','b','c','d','e','f','g','h'].map(mk), log: [], settings: { name: '', views: {}, goalsInit: true, _tombstones: [] } };
+    for (const W of [1920, 1366]) {
+      document.querySelectorAll('iframe').forEach(f => f.remove());
+      const pre = `<script>(function(){localStorage.clear();var s=${j({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' })};for(var k in s)localStorage.setItem(k,s[k]);
+        window.prompt=function(){return null};window.confirm=function(){return false};
+        window.fetch=function(){return Promise.resolve(new Response('[]',{status:500,headers:{'content-type':'application/json'}}));};
+      })();<\/script>`;
+      const f = document.createElement('iframe'); f.style.cssText = 'width:' + W + 'px;height:900px;border:0';
+      f.srcdoc = appHtml.replace('<head>', '<head>' + pre);
+      document.body.appendChild(f);
+      await waitFor(() => f.contentWindow && f.contentWindow.__app, 8000);
+      const w2 = f.contentWindow, d2 = f.contentDocument;
+      w2.__app.go('#/week'); await sleep(1100);
+      const gt = d2.querySelector('.week-timeline');
+      const gr = gt.getBoundingClientRect();
+      const rects = [...d2.querySelectorAll('.wt-day')].map(x => x.getBoundingClientRect());
+      const overflow = gt.scrollWidth - gt.clientWidth;
+      const clipped = rects.filter(r => r.right > gr.right + 0.5 || r.left < gr.left - 0.5).length;
+      log(overflow === 0, 'T73a ' + W + 'px: the week does not scroll sideways', 'overflow=' + overflow + ' grid=' + gt.clientWidth);
+      log(clipped === 0, 'T73b ' + W + 'px: every day is fully inside the table', 'clipped=' + clipped + ' of ' + rects.length);
+      log(rects.length === 7 && rects.every(r => r.width >= 120), 'T73c ' + W + 'px: all seven days are shown, none squeezed under 120px', 'dayW=' + Math.round(rects[0].width));
+    }
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
