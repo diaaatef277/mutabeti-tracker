@@ -1948,6 +1948,53 @@
     log(/\d{4}/.test(head), 'T78d the heading names the year too', head.trim().slice(0, 60));
   });
 
+  await T('T83 a deliberate replacement from another tab drops the drafts here, an ordinary sync keeps them', async () => {
+    const mk = async mark => {
+      const st = baseState([]);
+      st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة', hard: '', next: '', updated: 1 } };
+      const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+      w.__app.go('#/review'); await sleep(800);
+      const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+      if (chip('2026-11-28')) { chip('2026-11-28').click(); await sleep(600); }
+      const f = d.getElementById('review-good');
+      f.value = 'مسودة قديمة'; f.dispatchEvent(new w.Event('input', { bubbles: true }));
+      await sleep(300);
+      if (mark) w.localStorage.setItem('mutabeti_v2_replaced', String(Date.now()));
+      w.dispatchEvent(new w.StorageEvent('storage', { key: 'mutabeti_v2', newValue: j(baseState([])) }));
+      await sleep(800);
+      w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+      const field = d.getElementById('review-good');
+      return field ? field.value : '(no field)';
+    };
+    const replaced = await mk(true);
+    log(replaced === '', 'T83a a replacement from another tab drops the draft here', JSON.stringify(replaced));
+    const synced = await mk(false);
+    log(synced === 'مسودة قديمة', 'T83b an ordinary sync keeps the draft', JSON.stringify(synced));
+  });
+
+  await T('T84 clearing an older week and saving still writes that week, not the current one', async () => {
+    const st = baseState([]);
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const wk = ms => w.__app.Core.ymd(w.__app.Core.weekStart(new w.Date(ms)));
+    const start = Date.UTC(2026, 10, 26, 9, 0, 0), next = start + 8 * 864e5;
+    w.__NOW = start;
+    w.__app.go('#/review'); await sleep(800);
+    const oldKey = wk(start), newKey = wk(next);
+    const f = () => d.getElementById('review-good');
+    f().value = 'مسودة'; f().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    w.__NOW = next;
+    w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+    ['review-good', 'review-hard', 'review-next'].forEach(id => { const el = d.getElementById(id); el.value = ''; el.dispatchEvent(new w.Event('input', { bubbles: true })); });
+    await sleep(300);
+    const save = d.querySelector('[data-act="reviewSave"]');
+    if (save) { save.click(); await sleep(900); }
+    const store = w.__app.state.settings.weeklyReviews || {};
+    log(oldKey !== newKey, 'T84a the clock crossed into another week', oldKey + ' -> ' + newKey);
+    log(!store[newKey], 'T84b Save does not write the week he is not looking at', JSON.stringify(store[newKey] || {}));
+    log(Object.prototype.hasOwnProperty.call(store, oldKey), 'T84c Save writes the week the form shows', JSON.stringify(Object.keys(store)));
+  });
+
   await T('T77 a half-typed date never wipes a saved date', async () => {
     const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
     const { w, d } = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
