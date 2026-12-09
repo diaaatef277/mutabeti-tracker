@@ -2389,7 +2389,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     try { if (had) s.__hist = true; else { history.pushState({ sabeeliSheet: 1 }, ''); s.__hist = true; } } catch (e) { }
     ensureButtonLabels(); return s;
   }
-  function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); clearTimeout(backTimer); backTimer = setTimeout(() => { sheetBack = 0; flushGo(); }, 800); } } catch (e) { } } if (pomo) { pomo.run = false; } }
+  function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); setTimeout(extCheck, 0); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); clearTimeout(backTimer); backTimer = setTimeout(() => { sheetBack = 0; flushGo(); }, 800); } } catch (e) { } } if (pomo) { pomo.run = false; } }
   function addChooser() { sheet(`<h3>إضافة جديد</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-act="add" data-t="${k}">${v.icon}<br>${v.label}</button>`).join('')}<button data-act="tpls">📋<br>قوالب جاهزة</button></div>`); }
   function addForm(type, preset) {
     const t = T[type]; preset = preset || {};
@@ -2763,12 +2763,27 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   syncThemeColor(); try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeColor); } catch (e) { }
   pwaInit();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+  // Another tab changed the data while this one has a form open: the state is already the newer one, the screen is not.
+  // Say so plainly instead of leaving him looking at stale numbers, and catch up as soon as the form closes.
+  let extStale = false;
+  function extBar(show) {
+    let b = document.getElementById('extbar');
+    if (!show) { if (b) b.remove(); return; }
+    if (b) return;
+    b = document.createElement('div'); b.id = 'extbar'; b.className = 'extbar'; b.setAttribute('role', 'status');
+    const sp = document.createElement('span'); sp.textContent = X('البيانات اتغيّرت في تاب تاني', 'Data changed in another tab');
+    const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = X('تحديث', 'Refresh');
+    bt.onclick = () => { extStale = false; extBar(false); try { render(); } catch (e) { } };
+    b.appendChild(sp); b.appendChild(bt); document.body.appendChild(b);
+  }
+  function extCheck() { if (!extStale) return; extStale = false; extBar(false); try { render(); } catch (e) { } }
   window.addEventListener('storage', ev => {
     if (ev.key !== KEY || !ev.newValue) return;
     try {
       const v = C.validate(JSON.parse(ev.newValue)); if (!v) return;
       state = v; dataRevision++; summaryCache.clear(); const ae = document.activeElement;
-      if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) render();
+      if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) { extStale = false; extBar(false); render(); }
+      else { extStale = true; extBar(true); }
     } catch (e) { }
   });
   // Another tab signed in or out: follow it here instead of keeping a stale session until reload.
