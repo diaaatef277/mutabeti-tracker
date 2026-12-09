@@ -1669,6 +1669,24 @@
     w.location.hash = '#/'; w.__app.render(); await sleep(250);
   });
 
+  await T('T68 expense category shares add up to 100 percent', async () => {
+    const st = baseState([]);
+    st.exp = { inc: [{ id: 'i1', d: '2026-12-01', amt: 1000, kind: 'salary' }], tx: [{ id: 't1', d: '2026-12-02', amt: 500, cat: 'food' }, { id: 't2', d: '2026-12-03', amt: 300, cat: 'transport' }] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/money'); await sleep(900);
+    const pcts = [...d.querySelectorAll('#view .mxcat small')].map(s => parseInt(s.textContent, 10)).filter(n => !isNaN(n));
+    const sum = pcts.reduce((a, b) => a + b, 0);
+    log(pcts.length === 2, 'T68a both categories show a share', pcts.join('+'));
+    log(pcts.length === 2 && sum === 100, 'T68b the shares add up to 100', pcts.join('+') + '=' + sum);
+    const st2 = baseState([]);
+    st2.exp = { inc: [{ id: 'i1', d: '2026-12-01', amt: 1000, kind: 'salary' }], tx: [{ id: 't1', d: '2026-12-02', amt: 100, cat: 'food' }, { id: 't2', d: '2026-12-03', amt: 100, cat: 'transport' }, { id: 't3', d: '2026-12-04', amt: 100, cat: 'other' }] };
+    const b2 = await boot({ mutabeti_v2: j(st2), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    b2.w.__app.go('#/money'); await sleep(900);
+    const p3 = [...b2.d.querySelectorAll('#view .mxcat small')].map(s => parseInt(s.textContent, 10)).filter(n => !isNaN(n));
+    const s3 = p3.reduce((a, b) => a + b, 0);
+    log(p3.length === 3 && s3 === 100, 'T68c three equal categories still total 100', p3.join('+') + '=' + s3);
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
