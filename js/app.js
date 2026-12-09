@@ -1925,6 +1925,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (k === 'rvg' || k === 'rvh' || k === 'rvn') { rv[k === 'rvg' ? 'good' : k === 'rvh' ? 'hard' : 'next'] = el.value; return; }
     const el = e.target, k = el.dataset && el.dataset.mxi;
     if (el && el.id && QKEEP.indexOf(el.id) !== -1) { qkeep[el.id] = el.value; }
+    const el = e.target, k = el.dataset && el.dataset.mxi;
+    { const fk = fkey(el); if (fk) fkeep[fk] = el.value; }
     if (!k) return; const p = k.split('|');
     if (k === 'pt') mx.pasteTxt = el.value; else if (k === 'jt') mx.jsonTxt = el.value;
     else if (k === 'cq') { mx.cq = el.value; debounceSearch('mx-price', () => updateOnly('#mx-price-results', mxCompare())); }
@@ -2349,6 +2351,22 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
   }
   function qClear(id) { qkeep[id] = ''; }
+  // The detail property fields and the English-plan score inputs commit on change, and every render remounts the
+  // React tree, so text typed but not yet committed used to disappear. Keep it per field and put it back after each
+  // render; each commit path clears its own key so a saved value is never overwritten by a stale draft.
+  const fkeep = {};
+  function fkey(el) {
+    if (!el || !el.dataset) return null;
+    if (el.dataset.enTest != null) return 'en|' + el.dataset.enTest;
+    if (el.dataset.f && !el.dataset.new) return 'f|' + (location.hash.split('/')[2] || '') + '|' + el.dataset.f;
+    return null;
+  }
+  function fRestore() {
+    document.querySelectorAll('[data-en-test],[data-f]').forEach(el => {
+      const k = fkey(el);
+      if (k && fkeep[k] != null && el.value !== fkeep[k]) el.value = fkeep[k];
+    });
+  }
   function render() {
     const y = window.scrollY, route = location.hash || '#/';
     try { renderInner(); } catch (err) { console.error(err); showCrash(err); }
@@ -2356,6 +2374,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     try { window.scrollTo(0, route === lastRoute ? y : 0); } catch (e) { }
     lastRoute = route;
     qRestore();
+    fRestore();
   }
   function showCrash(err) {
     const v = $('#view'); if (!v) return;
@@ -2758,8 +2777,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     if (e.target && e.target.dataset && e.target.dataset.enTest != null) {
       const p = enPlanState(), w = String(Math.max(1, Math.min(12, Number(e.target.dataset.enTest) || 1))), raw = e.target.value.trim();
-      if (raw !== '' && (!/^\d+$/.test(raw) || Number(raw) < 0 || Number(raw) > 15)) { e.target.value = p.tests[w] && p.tests[w].score != null ? p.tests[w].score : ''; toast(X('الدرجة لازم تكون من 0 إلى 15','Score must be from 0 to 15')); return; }
+      if (raw !== '' && (!/^\d+$/.test(raw) || Number(raw) < 0 || Number(raw) > 15)) { delete fkeep['en|' + w]; e.target.value = p.tests[w] && p.tests[w].score != null ? p.tests[w].score : ''; toast(X('الدرجة لازم تكون من 0 إلى 15','Score must be from 0 to 15')); return; }
       const score = raw === '' ? null : Number(raw);
+      delete fkeep['en|' + w];
       p.tests[w] = { score, _u: Date.now() }; save(); toast(X('تم حفظ الدرجة','Score saved')); return;
     }
     if (e.target.id === 'day-date') { dayViewDate = e.target.value || C.ymd(now()); render(); return; }
@@ -2776,6 +2796,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     const el = e.target; const k = el.dataset && el.dataset.f; if (!k || el.dataset.new) return;
     const id = location.hash.split('/')[2]; const it = find(id); if (!it) return;
+    delete fkeep['f|' + id + '|' + k];
     const f = T[it.type].fields.find(x => x[0] === k);
     let v = el.value; if (f && (f[2] === 'num')) v = C.num(v); if (k === 'rating') v = C.num(v);
     if (it.type === 'task' && (k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) { delete it[k]; addTombstone(k === 'startTime' ? 'taskField_startTime' : 'taskField_durationMin', it.id); save(); render(); return; }

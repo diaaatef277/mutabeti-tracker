@@ -1531,6 +1531,38 @@
     w.__app.render(); await sleep(300);
     const ib2 = d.getElementById('inbox-input') || d.getElementById('inbox-quick');
     log(!!ib2 && ib2.value === 'فكرة مشروع', 'T63d the inbox capture keeps its text', ib2 ? ib2.value : 'gone');
+  await T('T64 property and score fields keep what he typed across a re-render', async () => {
+    const seed = [{ id: 'b', type: 'book', title: 'كتاب تجريبي', author: '', pages: 100, read: 0, status: 'reading' }];
+    const { w, d } = await boot({ mutabeti_v2: j(baseState(seed)), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+    w.location.hash = '#/item/b'; w.__app.render(); await sleep(650);
+    const tf = d.querySelector('[data-f]');
+    log(!!tf, 'T64a the detail screen renders a property field');
+    if (tf) {
+      const key = tf.dataset.f, typed = tf.type === 'number' ? '42' : 'قيمة جديدة';
+      type(tf, typed);
+      w.__app.render(); await sleep(250);
+      const tf2 = d.querySelector('[data-f="' + key + '"]');
+      log(!!tf2 && tf2.value === typed, 'T64b the property field keeps its text (' + key + ')', tf2 ? tf2.value : 'gone');
+      tf2.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(350);
+      const saved = (w.__app.state.items || []).find(i => i.id === 'b') || {};
+      log(String(saved[key]) === typed, 'T64c the change commits the typed value', String(saved[key]));
+      w.__app.render(); await sleep(250);
+      const tf3 = d.querySelector('[data-f="' + key + '"]');
+      log(!!tf3 && tf3.value === typed, 'T64d a committed value is not replaced by a stale draft', tf3 ? tf3.value : 'gone');
+    }
+    w.location.hash = '#/learning'; w.__app.render(); await sleep(500);
+    const sc = d.querySelector('[data-en-test="1"]');
+    log(!!sc, 'T64e the English plan renders its week-1 score field');
+    if (sc) {
+      type(sc, '12');
+      w.__app.render(); await sleep(250);
+      const sc2 = d.querySelector('[data-en-test="1"]');
+      log(!!sc2 && sc2.value === '12', 'T64f the score field keeps its text', sc2 ? sc2.value : 'gone');
+      sc2.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(350);
+      w.__app.render(); await sleep(250);
+      log(d.querySelector('[data-en-test="1"]').value === '12', 'T64g the score is saved and survives a re-render', d.querySelector('[data-en-test="1"]').value);
+    }
     w.location.hash = '#/'; w.__app.render(); await sleep(300);
   });
 
