@@ -1861,6 +1861,33 @@
     log(saved.good === 'new', 'T72i3 saving does not write the old text back', String(saved.good || ''));
   });
 
+  await T('T72j a sync that lands while an unedited week is open is not overwritten by Save', async () => {
+    const past = '2026-11-28';
+    const local = baseState([item('a', 'local')]);
+    local.settings.weeklyReviews = { [past]: { good: 'old', hard: '', next: '', updated: 1 } };
+    const remote = JSON.parse(JSON.stringify(local));
+    remote.settings.weeklyReviews[past] = { good: 'new', hard: '', next: '', updated: 2 };
+    let phase = 0;
+    const seed = { mutabeti_v2: j(local), mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)) };
+    const { w, d } = await boot(seed, c => c.method === 'GET' ? { body: [{ data: (phase ? remote : local), rev: phase ? 5 : 4 }] } : { status: 500 });
+    await waitFor(() => d.getElementById('topadd'));
+    await sleep(1500);
+    const field = () => d.getElementById('review-good');
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    w.__app.go('#/review'); await sleep(900);
+    chip(past).click(); await sleep(800);
+    log(field().value === 'old', 'T72j1 the week opens with its saved text', field().value);
+    phase = 1;
+    w.__app.sync();
+    await waitFor(() => (w.__app.state.settings.weeklyReviews[past] || {}).good === 'new', 8000);
+    await sleep(600);
+    const saveBtn = d.querySelector('[data-act="reviewSave"]');
+    if (saveBtn) saveBtn.click();
+    await sleep(800);
+    const saved = (w.__app.state.settings.weeklyReviews[past] || {});
+    log(saved.good === 'new', 'T72j2 saving the untouched week keeps the synced text', String(saved.good || ''));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

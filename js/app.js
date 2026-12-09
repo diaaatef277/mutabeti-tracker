@@ -985,7 +985,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // The weekly review keeps what he is typing in memory until he saves it. Every render unmounts and remounts the
   // React screen, so an uncontrolled field would otherwise come back holding the saved value and swallow the edit,
   // which is what the 60-second sync tick used to do to a half-written review.
-  let rv = { ws: null, sel: null, good: '', hard: '', next: '' };
+  let rv = { ws: null, sel: null, base: null, good: '', hard: '', next: '' };
   // Every review is stored under the date of the week it belongs to, so a week can never own two entries.
   function reviewWeeks() {
     const cur = C.ymd(C.weekStart(now()));
@@ -999,7 +999,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // object with the same account's data keeps them, so a sync landing mid-sentence never loses the sentence, and
   // nothing typed in one account can be shown as, or saved into, another account's review.
   let rvDrafts = {};
-  function rvForget() { rvDrafts = {}; rv = { ws: null, sel: null, good: '', hard: '', next: '' }; }
+  function rvForget() { rvDrafts = {}; rv = { ws: null, sel: null, base: null, good: '', hard: '', next: '' }; }
   const rvSavedOf = w => { const r = state.settings.weeklyReviews[w] || {}; return { good: r.good || '', hard: r.hard || '', next: r.next || '' }; };
   const rvDiffers = (a, b) => !!a && (a.good !== b.good || a.hard !== b.hard || a.next !== b.next);
   function reviewData() {
@@ -1010,9 +1010,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     // Keep what he actually typed against the week it was typed in, and nothing else: an untouched form is not a
     // draft, so a week he only looked at still reloads whatever the saved review says now, including a newer copy
     // that synced in from another device while he was away from that week.
-    if (rv.ws) { const typed = { good: rv.good, hard: rv.hard, next: rv.next }; if (rvDiffers(typed, rvSavedOf(rv.ws))) rvDrafts[rv.ws] = typed; else delete rvDrafts[rv.ws]; }
+    if (rv.ws) { const typed = { good: rv.good, hard: rv.hard, next: rv.next }; if (rvDiffers(typed, rv.base || rvSavedOf(rv.ws))) rvDrafts[rv.ws] = typed; else delete rvDrafts[rv.ws]; }
     const d = rvDrafts[ws], saved = rvSavedOf(ws);
-    rv = { ws, sel: ws, good: d ? d.good : saved.good, hard: d ? d.hard : saved.hard, next: d ? d.next : saved.next };
+    rv = { ws, sel: ws, base: saved, good: d ? d.good : saved.good, hard: d ? d.hard : saved.hard, next: d ? d.next : saved.next };
     return { week: ws, isCurrent: ws === cur, weeks, weekLabel: dfmt(ws), good: rv.good, hard: rv.hard, next: rv.next, drafted: !!d };
   }
   function reviewPage() {
@@ -1030,7 +1030,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     // An empty form must not wipe a review that already has text in it.
     if (!typed && saved) { toast(X('المراجعة فاضية، اللي محفوظ فضل زي ما هو', 'The form is empty, so the saved review was kept')); render(); return; }
     state.settings.weeklyReviews[ws] = { good: d.good, hard: d.hard, next: d.next, updated: Date.now() };
-    delete rvDrafts[ws]; rv = { ws, sel: ws, good: d.good, hard: d.hard, next: d.next };
+    delete rvDrafts[ws]; rv = { ws, sel: ws, base: { good: d.good, hard: d.hard, next: d.next }, good: d.good, hard: d.hard, next: d.next };
     save(); toast(X('اتحفظت المراجعة الأسبوعية', 'Weekly review saved')); render();
   }
   function exportCalendarICS() {
@@ -2754,7 +2754,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'inboxDel': { addTombstone('inbox', id); state.settings.inbox = inboxItems().filter(x => x.id !== id); save(); render(); break; }
       case 'inboxTask': { const x = inboxItems().find(z => z.id === id); if (!x) break; addTombstone('inbox', id); state.items.push(Object.assign({ id: uid(), type: 'task', title: x.text, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: 'once', due: C.ymd(now()) })); state.settings.inbox = inboxItems().filter(z => z.id !== id); save(); toast('اتحولت لمهمة'); go('#/tasks'); break; }
       case 'reviewSave': saveWeeklyReview(); break;
-      case 'rvweek': { const w = b.dataset.w || null, curW = rv.ws || C.ymd(C.weekStart(now())); if (!w || w === curW) break; rv = { ws: rv.ws, sel: w, good: rv.good, hard: rv.hard, next: rv.next }; render(); break; }
+      case 'rvweek': { const w = b.dataset.w || null, curW = rv.ws || C.ymd(C.weekStart(now())); if (!w || w === curW) break; rv = { ws: rv.ws, sel: w, base: rv.base, good: rv.good, hard: rv.hard, next: rv.next }; render(); break; }
       case 'enStartPlan': { const p = enPlanState(); if (!p.start) { p.start = C.ymd(now()); save(); render(); } break; }
       case 'enWeekTick': { const p = enPlanState(), w = String(Math.max(1, Math.min(12, Number(b.dataset.w) || 1))), old = p.weeks[w] || {}; if (!p.start) p.start = C.ymd(now()); p.weeks[w] = { done: old.done ? 0 : 1, _u: Date.now() }; save(); render(); break; }
       case 'weekShift': weekOffset = Math.max(-260, Math.min(260, weekOffset + Number(b.dataset.v || 0))); render(); break;
