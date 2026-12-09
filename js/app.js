@@ -917,16 +917,21 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const items = inboxItems();
     return `<div class="pg-head"><div class="pg-title"><h1>صندوق الوارد</h1></div><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? items.slice().reverse().map(x => `<div class="row"><div class="t"><b>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.text)}</a>` : esc(x.text)}</b><span class="muted">${x.url ? '🔗 ' + esc(linkHost(x.url)) + ' · ' : ''}${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف">🗑</button></div>`).join('') : '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div>'}</div>`;
   }
+  // The weekly review keeps what he is typing in memory until he saves it. Every render unmounts and remounts the
+  // React screen, so an uncontrolled field would otherwise come back holding the saved value and swallow the edit,
+  // which is what the 60-second sync tick used to do to a half-written review.
+  let rv = { ws: null, good: '', hard: '', next: '' };
   function reviewData() {
     const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
     const r = state.settings.weeklyReviews[ws] || {};
-    return { weekLabel: dfmt(ws), good: r.good || '', hard: r.hard || '', next: r.next || '' };
+    if (rv.ws !== ws) rv = { ws, good: r.good || '', hard: r.hard || '', next: r.next || '' };
+    return { weekLabel: dfmt(ws), good: rv.good, hard: rv.hard, next: rv.next };
   }
   function reviewPage() {
     const r = reviewData();
-    return `<div class="pg-head"><div class="pg-title"><h1>المراجعة الأسبوعية</h1></div></div><p class="muted">الأسبوع الذي يبدأ ${r.weekLabel}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3">${esc(r.good)}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3">${esc(r.hard)}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3">${esc(r.next)}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
+    return `<div class="pg-head"><div class="pg-title"><h1>المراجعة الأسبوعية</h1></div></div><p class="muted">الأسبوع الذي يبدأ ${r.weekLabel}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3" data-mxi="rvg">${esc(r.good)}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3" data-mxi="rvh">${esc(r.hard)}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3" data-mxi="rvn">${esc(r.next)}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
   }
-  function saveWeeklyReview() { const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {}; state.settings.weeklyReviews[ws] = { good: ($('#review-good') || {}).value || '', hard: ($('#review-hard') || {}).value || '', next: ($('#review-next') || {}).value || '', updated: Date.now() }; save(); toast('اتحفظت المراجعة الأسبوعية'); }
+  function saveWeeklyReview() { const d = reviewData(); const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {}; state.settings.weeklyReviews[ws] = { good: d.good, hard: d.hard, next: d.next, updated: Date.now() }; save(); toast('اتحفظت المراجعة الأسبوعية'); }
   function exportCalendarICS() {
     const escI = v => String(v || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
     const stamp = d => String(d || '').replace(/-/g, '');
@@ -1851,6 +1856,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('click', e => { const b = e.target.closest('[data-mx]'); if (b) { e.preventDefault(); mxClick(b); } });
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset && el.dataset.mxi; if (!k) return; const p = k.split('|');
+    if (k === 'rvg' || k === 'rvh' || k === 'rvn') { rv[k === 'rvg' ? 'good' : k === 'rvh' ? 'hard' : 'next'] = el.value; return; }
     if (k === 'pt') mx.pasteTxt = el.value; else if (k === 'jt') mx.jsonTxt = el.value;
     else if (k === 'cq') { mx.cq = el.value; debounceSearch('mx-price', () => updateOnly('#mx-price-results', mxCompare())); }
     else if (k === 'buyq') { mx.buyq = el.value; debounceSearch('mx-buy', () => updateOnly('#buy-results', `<div id="buy-results">${mxBuyResults()}</div>`)); }
