@@ -139,7 +139,8 @@
     d.getElementById('pin1').value = '4821'; d.getElementById('pin2').value = '4821'; d.querySelector('[data-mx="pinset"]').click();
     const rec = await waitFor(() => { const r = ls(w, 'mutabeti_pin'); return r ? JSON.parse(r) : null; });
     log(!!rec && typeof rec.h === 'string' && rec.h.startsWith('p') && !!rec.salt, 'T6b PIN stored as salted hash', rec ? '' : 'page says: ' + ((d.querySelector('.toast') ? d.querySelector('.toast').textContent : 'no toast')) + ' crypto=' + typeof (w.crypto && w.crypto.subtle) + ' secure=' + w.isSecureContext);
-    log(!JSON.stringify(rec).includes('4821'), 'T6c PIN not stored in plain text');
+    // The salt and hash are random hex, so a 4-digit PIN can turn up inside them by chance; compare whole values.
+    log(!!rec && Object.keys(rec).sort().join(',') === 'h,salt' && !Object.values(rec).some(v => String(v) === '4821'), 'T6c PIN not stored in plain text', rec ? Object.keys(rec).join(',') : 'no record');
     const pinRecord = ls(w, 'mutabeti_pin');
     // reopen after being away > 5 minutes: must be locked
     ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: String(Date.now() - 10 * 60 * 1000) }));
@@ -551,7 +552,6 @@
     log(latin.length === 0, 'T22d Arabic mode: no English aria-labels (view buttons, quick add)', latin.join(' | '));
   });
 
-  // T23 the React renderer and the old string templates must save exactly the same data for the same actions
   await T('T23 React and old templates save identical data for the same actions', async () => {
     const canon = v => {
       if (Array.isArray(v)) return v.map(canon);
@@ -592,7 +592,6 @@
     const dAt = a.exp === b.exp ? -1 : (() => { let i = 0; while (i < a.exp.length && i < b.exp.length && a.exp[i] === b.exp[i]) i++; return i; })();
     log(a.exp === b.exp, 'T23b both renderers save identical expense data for the same actions', a.exp === b.exp ? '' : ('at ' + dAt + ' react: ' + a.exp.slice(Math.max(0, dAt - 90), dAt + 160) + ' || old: ' + b.exp.slice(Math.max(0, dAt - 90), dAt + 160)));
   });
-
   await T('T24 two tabs follow the session', async () => {
     const A = await boot(syncSeed([item('a', 'أ')], 1, false));
     const pre = `<script>(function(){window.prompt=function(){return null};window.confirm=function(){return false};
@@ -999,6 +998,675 @@
     if (s5) s5.querySelector('[data-act="linkSave"]').click(); await sleep(800);
     const mv = (w.__app.state.items || []).find(x => x.type === 'movie');
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
+  });
+
+  await T('T18 a full or blocked storage leaves one standing warning and keeps working in memory', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'a')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const orig = w.Storage.prototype.setItem;
+    w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    addIncome(w, '5');
+    const warned = await waitFor(() => d.getElementById('savefail'), 4000);
+    log(!!warned && warned.getAttribute('role') === 'alert', 'T18a a failed save shows a standing warning');
+    addIncome(w, '6'); await sleep(300);
+    const n = d.querySelectorAll('#savefail').length;
+    log(n === 1, 'T18b there is one warning, not one more per edit', 'count=' + n);
+    log(!!w.__app.state.exp && (w.__app.state.exp.inc || []).length === 2, 'T18c edits stay in memory after a failed save', 'inc=' + ((w.__app.state.exp || {}).inc || []).length);
+    w.Storage.prototype.setItem = orig;
+    log(JSON.parse(ls(w, 'mutabeti_v2')).items.length === 1, 'T18d the last good copy in storage is not corrupted');
+    // T18e-i: the failure is a standing state on screen, not only a toast, and it clears itself when saving works again
+    w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2') { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    addIncome(w, '7');
+    const bar = await waitFor(() => d.getElementById('savefail'), 3000);
+    log(!!bar && bar.getAttribute('role') === 'alert', 'T18e a failed save leaves a standing alert, not only a toast');
+    w.__app.go('#/settings'); await sleep(250);
+    const bar2 = d.getElementById('savefail');
+    log(!!bar2 && /مش قادر أحفظ/.test(bar2.textContent), 'T18f the alert stays up on another screen', bar2 ? bar2.textContent.slice(0, 40) : 'missing');
+    log(!!bar2 && !!bar2.querySelector('[data-act="export"]') && !!bar2.querySelector('[data-act="saveretry"]'), 'T18g the alert offers a backup download and a retry');
+    w.Storage.prototype.setItem = orig;
+    if (bar2) bar2.querySelector('[data-act="saveretry"]').click();
+    await sleep(400);
+    log(!d.getElementById('savefail'), 'T18h the alert clears once a save works again');
+    const stored = JSON.parse(ls(w, 'mutabeti_v2'));
+    log(!!stored.exp && (stored.exp.inc || []).some(x => x.amt === 7), 'T18i the retry wrote the in-memory change to storage');
+  });
+
+  await T('T38 tombstones are trimmed instead of growing forever', async () => {
+    const now = Date.now(), DAY = 864e5;
+    const seed = baseState([item('a', 'a')]);
+    seed.settings._tombstones = [{ kind: 'item', id: 'old1', at: now - 120 * DAY }, { kind: 'item', id: 'fresh1', at: now - 5 * DAY }, { kind: 'item', id: 'noat' }];
+    const { w, d } = await boot({ mutabeti_v2: j(seed), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    addIncome(w, '5'); await sleep(250);
+    const t = (JSON.parse(ls(w, 'mutabeti_v2')).settings._tombstones || []).map(x => x.id);
+    log(!t.includes('old1'), 'T38a a tombstone past the retention window is dropped', t.join(','));
+    log(t.includes('fresh1') && t.includes('noat'), 'T38b recent and undated tombstones are kept', t.join(','));
+    const many = []; for (let i = 0; i < 420; i++) many.push({ kind: 'item', id: 'x' + i, at: now - i * 1000 });
+    const seed2 = baseState([item('a', 'a')]); seed2.settings._tombstones = many;
+    const b = await boot({ mutabeti_v2: j(seed2), mutabeti_v2_noacct: '1' });
+    await waitFor(() => b.d.getElementById('topadd'));
+    addIncome(b.w, '5'); await sleep(250);
+    const t2 = JSON.parse(ls(b.w, 'mutabeti_v2')).settings._tombstones || [];
+    log(t2.length === 400, 'T38c the list is capped at 400', 'n=' + t2.length);
+    log(t2.some(x => x.id === 'x0') && !t2.some(x => x.id === 'x419'), 'T38d the newest tombstones are the ones kept', 'kept x0=' + t2.some(x => x.id === 'x0'));
+  });
+
+  await T('T39 imported money data is cleaned before it reaches the ledger', async () => {
+    const st = baseState([]);
+    st.exp = { inc: [], loans: [], tx: [{ id: 't1', d: '2026-12-01', amt: 'abc' }, { id: 't2', d: 'not-a-date', amt: 50 }],
+      fixed: [{ id: 'f1', n: 'Net', amt: 'x', day: 99, start: 'bad' }, { id: 'f2', n: 'Rent', amt: 3000, day: -4, start: '2026-12' }],
+      errands: [], errTpl: [{ id: 'p1', n: 'Milk', q: -3 }], lists: [], fxskip: [], tplDone: [] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const e = w.__app.state.exp || {};
+    const t1 = (e.tx || []).find(x => x.id === 't1'), t2 = (e.tx || []).find(x => x.id === 't2');
+    log(!!t1 && typeof t1.amt === 'number' && t1.amt === 0, 'T39a an unusable expense amount becomes a number', t1 && typeof t1.amt + ':' + t1.amt);
+    log(!!t2 && t2.amt === 50 && /^\d{4}-\d{2}-\d{2}$/.test(String(t2.d)), 'T39b a good amount survives and a bad date is replaced', t2 && t2.amt + ' ' + t2.d);
+    const f1 = (e.fixed || []).find(x => x.id === 'f1'), f2 = (e.fixed || []).find(x => x.id === 'f2');
+    log(!!f1 && f1.amt === 0 && f1.day === 1 && f1.start === undefined, 'T39c a fixed expense with a broken amount, day and start month is cleaned', j(f1));
+    log(!!f2 && f2.day === 1 && f2.start === '2026-12', 'T39d a day outside the month is clamped and a good start month kept', j(f2));
+    const tp = (e.errTpl || []).find(x => x.id === 'p1');
+    log(!!tp && tp.q === 1, 'T39e a recurring errand with a negative quantity becomes one', tp && tp.q);
+  });
+
+  await T('T40 the sync runs as one unit, so the account question is asked once', async () => {
+    const seed = syncSeed([item('a', 'local')], 3, true);
+    const meta = JSON.parse(seed.mutabeti_v2_sbmeta); meta.uid = 'other-uid'; seed.mutabeti_v2_sbmeta = j(meta);
+    const { w, d, calls } = await boot(seed, c => c.method === 'GET' ? { body: [{ data: baseState([item('b', 'cloud')]), rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+    await waitFor(() => d.getElementById('topadd'));
+    const mergeBtn = () => [...d.querySelectorAll('button')].filter(b => /ادمج بيانات هذا الجهاز/.test(b.textContent));
+    w.__app.sync(); w.__app.sync(); w.__app.sync();
+    await waitFor(() => mergeBtn().length > 0, 6000);
+    await sleep(500);
+    log(mergeBtn().length === 1, 'T40a three sync calls at once ask the account question once', 'buttons=' + mergeBtn().length);
+    const b0 = mergeBtn()[0]; if (b0) b0.click();
+    await waitFor(() => calls.filter(c => c.method === 'PATCH').length >= 1, 8000);
+    await sleep(900);
+    const patches = calls.filter(c => c.method === 'PATCH').length;
+    log(patches === 1, 'T40b answering once produces one write, not two', 'patches=' + patches);
+  });
+
+  await T('T41 the weekly review keeps the copy written last when two devices merge', async () => {
+    const local = baseState([item('a', 'local')]);
+    local.settings.weeklyReviews = { '2026-W49': { good: 'من الجهاز', updated: 1000 } };
+    const cloud = baseState([item('b', 'cloud')]);
+    cloud.settings.weeklyReviews = { '2026-W49': { good: 'من السحابة', updated: 2000 }, '2026-W48': { good: 'أسبوع قديم', updated: 500 } };
+    const { w, calls } = await boot(syncSeed([item('a', 'local')], 3, true), c => c.method === 'GET' ? { body: [{ data: cloud, rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+    const p = await waitFor(() => calls.find(c => c.method === 'PATCH'), 8000);
+    const wr = p && p.body.data.settings.weeklyReviews;
+    log(!!wr && wr['2026-W49'] && wr['2026-W49'].good === 'من السحابة', 'T41a the week written last wins, not this device', wr ? j(wr['2026-W49']) : 'no PATCH');
+    log(!!wr && !!wr['2026-W48'], 'T41b a week that only the other device has is kept', wr ? Object.keys(wr).join(',') : 'no PATCH');
+  });
+
+  await T('T42 per-record edit times: the newest edit wins and old records never beat it', async () => {
+    const mkState = items => ({ v: 2, items, log: [], settings: { name: '', views: {}, goalsInit: true, _tombstones: [] } });
+    const withUt = (id, title, ut, extra) => Object.assign(item(id, title), extra || {}, ut == null ? {} : { ut });
+    const syncBoot = async (localState, cloudState) => {
+      const seed = { mutabeti_v2: j(localState), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) };
+      const r = await boot(seed, c => c.method === 'GET' ? { body: [{ data: cloudState, rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+      const p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+      return p ? p.body.data : null;
+    };
+    const d1 = await syncBoot(mkState([withUt('a', 'local', 2000, { notes: 'local edit' })]), mkState([withUt('a', 'remote', 3000, { notes: 'remote edit' })]));
+    const g1 = d1 && d1.items.find(x => x.id === 'a');
+    log(!!g1 && g1.notes === 'remote edit', 'T42a the record edited last wins', g1 && g1.notes);
+    const d2 = await syncBoot(mkState([withUt('a', 'local', 5000, { notes: 'stamped here' })]), mkState([withUt('a', 'remote', null, { notes: 'old build' })]));
+    const g2 = d2 && d2.items.find(x => x.id === 'a');
+    log(!!g2 && g2.notes === 'stamped here', 'T42b a copy with no edit time never beats a timestamped edit', g2 && g2.notes);
+    const d3 = await syncBoot(mkState([withUt('a', 'local', null)]), mkState([withUt('a', 'remote', null)]));
+    log(!!d3 && d3.items.filter(x => x.id === 'a').length === 1, 'T42c two copies with no edit time still merge to one record', d3 ? 'n=' + d3.items.filter(x => x.id === 'a').length : 'no PATCH');
+    const gLocal = Object.assign(mkState([]), { settings: { name: '', views: {}, goalsInit: true, _tombstones: [], goals: [{ id: 'g1', title: 'قديم', year: '2026', ut: 1000 }] } });
+    const gCloud = Object.assign(mkState([]), { settings: { name: '', views: {}, goalsInit: true, _tombstones: [], goals: [{ id: 'g1', title: 'أحدث', year: '2026', ut: 4000 }, { id: 'g2', title: 'هدف تاني', year: '2026', ut: 3000 }] } });
+    const d4 = await syncBoot(gLocal, gCloud);
+    const goals = d4 && d4.settings && d4.settings.goals || [];
+    log(goals.length === 2 && goals.find(x => x.id === 'g1').title === 'أحدث', 'T42d goals merge per record, newest edit wins', j(goals.map(x => x.id + ':' + x.title)));
+    log(goals.some(x => x.id === 'g2'), 'T42e a goal only the other device has is kept');
+    // the edit time is set by editing, not by loading
+    const plain = baseState([item('a', 'مهمة')]);
+    const r6 = await boot({ mutabeti_v2: j(plain), mutabeti_v2_noacct: '1' });
+    await waitFor(() => r6.d.getElementById('topadd'));
+    await sleep(300);
+    log(r6.w.__app.state.items[0].ut === undefined, 'T42f loading does not stamp a record', String(r6.w.__app.state.items[0].ut));
+    r6.w.__app.go('#/tasks'); await sleep(400);
+    const tick = r6.d.querySelector('[data-act="tick"]');
+    if (tick) tick.click();
+    await sleep(500);
+    const it0 = r6.w.__app.state.items[0];
+    const ut = it0.ut, done = Object.keys(it0.done || {}).length;
+    log(!!tick && done > 0, 'T42g the tick landed', 'tick=' + !!tick + ' doneKeys=' + done);
+    log(typeof ut === 'number' && Math.abs(Date.now() - ut) < 120000, 'T42h editing a record stamps it', String(ut));
+  });
+
+  await T('T43 the import says what actually changed', async () => {
+    const local = baseState([item('a', 'مهمة ١'), item('b', 'مهمة ٢')]);
+    const { w, d } = await boot({ mutabeti_v2: j(local), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const backup = { v: 2, items: [item('a', 'مهمة ١'), item('b', 'مهمة ٢'), item('c', 'مهمة ٣'), Object.assign(item('d', 'كتاب'), { type: 'book' })], log: [{ id: 'l1', d: '2026-12-01', k: 'p' }], settings: { name: '', views: {}, _tombstones: [] } };
+    w.__app.importText(JSON.stringify(backup));
+    const okBtn = await waitFor(() => d.querySelector('[data-act="importConfirm"]'), 4000);
+    log(!!okBtn, 'T43a the preview still comes before the restore');
+    if (okBtn) okBtn.click();
+    await sleep(700);
+    const r = w.__app.lastImportReport;
+    log(!!r && r.before.items === 2 && r.after.items === 4, 'T43b the report counts items before and after', r ? r.before.items + '->' + r.after.items : 'none');
+    const task = r && r.rows.find(x => x.b === 2 && x.a === 3);
+    log(!!task && task.d === 1, 'T43c the tasks row shows 2 -> 3 with +1', task ? j(task) : 'no row');
+    log(!!r && r.before.log === 0 && r.after.log === 1, 'T43d focus sessions are counted', r ? r.before.log + '->' + r.after.log : '');
+    const shown = d.getElementById('sheet');
+    log(!!shown && /تقرير الاستيراد/.test(shown.textContent), 'T43e the report is on screen after the restore', shown ? shown.textContent.slice(0, 40) : 'no sheet');
+  });
+
+  await T('T44 every write path stores already-valid data and a delete leaves a tombstone', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'مهمة'), item('k', 'محفوظة')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const C = w.__app.Core;
+    const stored = () => JSON.parse(ls(w, 'mutabeti_v2'));
+    const canon = o => Array.isArray(o) ? o.map(canon) : (o && typeof o === 'object' ? Object.keys(o).sort().reduce((a, k) => { a[k] = canon(o[k]); return a; }, {}) : o);
+    const clean = () => { const s = stored(); return JSON.stringify(canon(C.validate(JSON.parse(JSON.stringify(s))))) === JSON.stringify(canon(s)); };
+    addIncome(w, '10'); await sleep(250);
+    log(clean(), 'T44a after adding an income the stored state is already valid');
+    w.__app.go('#/tasks'); await sleep(400);
+    const tick = d.querySelector('[data-act="tick"]'); if (tick) tick.click(); await sleep(350);
+    log(clean(), 'T44b after ticking a task the stored state is still valid');
+    const bad = { v: 2, items: [item('a', 'مهمة'), item('k', 'محفوظة'), { id: 'x1', type: 'nope', title: '??' }], log: [], settings: { name: '', views: {}, _tombstones: [] } };
+    w.__app.go('#/settings'); await sleep(500);
+    const inp = d.getElementById('ifile');
+    const dt = new w.DataTransfer(); dt.items.add(new w.File([JSON.stringify(bad)], 'backup.json', { type: 'application/json' }));
+    inp.files = dt.files; inp.dispatchEvent(new w.Event('change', { bubbles: true }));
+    const okBtn = await waitFor(() => d.querySelector('[data-act="importConfirm"]'), 6000);
+    log(!!okBtn, 'T44c the import preview appears for a chosen file');
+    if (okBtn) okBtn.click(); await sleep(700);
+    const s1 = stored();
+    log(!s1.items.some(x => x.id === 'x1'), 'T44d an invalid record never reaches storage', s1.items.map(x => x.id).join(','));
+    log(clean(), 'T44e after an import the stored state is still valid');
+    w.__app.go('#/item/k'); await sleep(500);
+    const del = d.querySelector('[data-act="del"]'); if (del) del.click(); await sleep(400);
+    const conf = [...d.querySelectorAll('button')].filter(b => /تأكيد|حذف/.test(b.textContent)).pop();
+    if (conf) conf.click(); await sleep(600);
+    const s2 = stored();
+    log(!s2.items.some(x => x.id === 'k'), 'T44f the deleted item is gone', s2.items.map(x => x.id).join(','));
+    log((s2.settings._tombstones || []).some(x => x.kind === 'item' && x.id === 'k'), 'T44g the delete left a tombstone', JSON.stringify((s2.settings._tombstones || []).map(x => x.id)));
+    log(clean(), 'T44h the state after a delete is still valid');
+  });
+
+  await T('T45 snapshots never crowd out the data itself', async () => {
+    const big = 'x'.repeat(300000), now = Date.now();
+    const seed = { mutabeti_v2: j(baseState([item('a', 'مهمة')])), mutabeti_v2_noacct: '1', mutabeti_v2_snaps: j([{ t: now - 60000, j: big }, { t: now - 120000, j: big }]) };
+    const { w, d } = await boot(seed, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    const orig = w.Storage.prototype.setItem;
+    w.Storage.prototype.setItem = function (k, v) { if (k === 'mutabeti_v2' && this.getItem('mutabeti_v2_snaps')) { const e = new Error('quota'); e.name = 'QuotaExceededError'; throw e; } return orig.call(this, k, v); };
+    addIncome(w, '9'); await sleep(500);
+    const st = JSON.parse(ls(w, 'mutabeti_v2'));
+    log(!!st.exp && (st.exp.inc || []).some(x => x.amt === 9), 'T45a a full storage still lands the data, by giving up the snapshots', 'inc=' + ((st.exp || {}).inc || []).length);
+    const after = JSON.parse(ls(w, 'mutabeti_v2_snaps')) || [];
+    log(after.length <= 1, 'T45b the old snapshots were the thing that got freed', 'left=' + after.length);
+    w.Storage.prototype.setItem = orig;
+    const snaps = []; for (let i = 0; i < 6; i++) snaps.push({ t: now - (i + 30) * 60000, j: 'y'.repeat(100000) });
+    const r2 = await boot({ mutabeti_v2: j(baseState([item('a', 'مهمة')])), mutabeti_v2_noacct: '1', mutabeti_v2_snaps: j(snaps) }, () => ({ status: 500 }));
+    await waitFor(() => r2.d.getElementById('topadd'));
+    addIncome(r2.w, '5'); await sleep(600);
+    const kept = JSON.parse(ls(r2.w, 'mutabeti_v2_snaps')) || [];
+    const total = kept.reduce((n, x) => n + (x.j || '').length, 0);
+    log(total <= 250000 && kept.length >= 1, 'T45c snapshots stay within a share of the data they protect', 'kept=' + kept.length + ' bytes=' + total);
+  });
+  await T('T46 the stored format behaves as docs/persistence.md says', async () => {
+    const st = baseState([item('a', 'مهمة')]);
+    st.items[0].futureField = 'keep me';
+    st.settings._tombstones = [{ kind: 'futureKind', id: 'zzz1', at: Date.now() }];
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    addIncome(w, '3'); await sleep(500);
+    const s = JSON.parse(ls(w, 'mutabeti_v2'));
+    log(s.v === 2 && Array.isArray(s.items) && Array.isArray(s.log) && s.settings && typeof s.settings === 'object' && !Array.isArray(s.settings), 'T46a the document keeps v, items, log and settings');
+    log(!!s.items[0] && s.items[0].futureField === 'keep me', 'T46b a field written by a newer build survives a save', s.items[0] && s.items[0].futureField);
+    log((s.settings._tombstones || []).some(x => x.kind === 'futureKind' && x.id === 'zzz1'), 'T46c a tombstone of an unknown kind is kept');
+  });
+
+  await T('T47 a change from another tab is flagged, and the screen catches up when the form closes', async () => {
+    const st = baseState([item('a', 'مهمة قديمة')]);
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/tasks'); await sleep(300);
+    d.getElementById('topadd').click(); await waitFor(() => d.getElementById('sheet'));
+    d.querySelector('#sheet [data-t=task]').click(); await sleep(300);
+    const ti = d.getElementById('f-title'); ti.value = 'نص بيكتبه دلوقتي'; ti.dispatchEvent(new w.Event('input', { bubbles: true }));
+    const next = baseState([item('a', 'مهمة قديمة'), item('b', 'مهمة جديدة')]);
+    w.dispatchEvent(new w.StorageEvent('storage', { key: 'mutabeti_v2', newValue: j(next) }));
+    await sleep(250);
+    log(!!d.getElementById('extbar'), 'T47a a change from another tab is flagged while a form is open');
+    const ti2 = d.getElementById('f-title');
+    log(!!ti2 && ti2.value === 'نص بيكتبه دلوقتي', 'T47b the form he is typing in is left alone', ti2 && ti2.value);
+    d.getElementById('sheet').click(); await sleep(700);
+    log(!d.getElementById('extbar'), 'T47c closing the form clears the flag', d.getElementById('extbar') ? 'still there' : 'gone');
+    log(d.body.textContent.includes('مهمة جديدة'), 'T47d and the screen then shows the other tab change');
+  });
+
+  await T('T48 money rounds the way docs/money-rounding.md says', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    const M = w.__app.Money;
+    log(M.lineTot({ q: 3, p: 0.335 }) === 1.01, 'T48a a line is rounded once (3 x 0.335 = 1.01)', M.lineTot({ q: 3, p: 0.335 }));
+    const perLine = M.itemsSum([{ q: 1, p: 0.005 }, { q: 1, p: 0.005 }]);
+    log(perLine === 0.02, 'T48b totals sum the rounded lines, not the raw sum', perLine);
+    log(M.fm(1234.567) === '1,234.57', 'T48c display is two decimals with separators', M.fm(1234.567));
+    log(M.loanLeft({ amt: 100, pays: [{ amt: 33.335 }] }) === 66.66, 'T48d what is left on a loan is rounded, ties as documented', M.loanLeft({ amt: 100, pays: [{ amt: 33.335 }] }));
+    log(M.r2(0.1 + 0.2) === 0.3, 'T48e float noise does not survive r2', M.r2(0.1 + 0.2));
+  });
+
+  await T('T49 the PIN is described as a screen lock, not encryption', async () => {
+    const mk = lang => { const st = baseState([]); st.settings.lang = lang; return { mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }; };
+    const ar = await boot(mk('ar'), () => ({ status: 500 }));
+    await waitFor(() => ar.d.getElementById('topadd'));
+    ar.w.__app.go('#/settings'); await sleep(500);
+    const at = ar.d.body.textContent;
+    log(at.includes('قفل شاشة، مش تشفير'), 'T49a Arabic settings carry the plain label');
+    log(at.includes('مش بيشفّر البيانات') && at.includes('أدوات المتصفح'), 'T49b and say the data is readable without the PIN');
+    const en = await boot(mk('en'), () => ({ status: 500 }));
+    await waitFor(() => en.d.getElementById('topadd'));
+    en.w.__app.go('#/settings'); await sleep(500);
+    const et = en.d.body.textContent;
+    log(et.includes('Screen lock, not encryption'), 'T49c English settings carry the same label');
+    log(et.includes('does not encrypt the data') && et.includes('developer tools'), 'T49d and the same sentence about reading the data');
+    log(!!en.d.getElementById('pin1') && !!en.d.getElementById('pin2') && !!en.d.querySelector('[data-mx="pinset"]'), 'T49e the PIN controls themselves are unchanged');
+  });
+
+  await T('T50 the PIN lock discourages short PINs and its attempt block survives a reload', async () => {
+    const mk = lang => { const st = baseState([]); st.settings.lang = lang; return { mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }; };
+    const ar = await boot(mk('ar'), () => ({ status: 500 }));
+    await waitFor(() => ar.d.getElementById('topadd'));
+    ar.w.__app.go('#/settings'); await sleep(500);
+    log(ar.d.body.textContent.includes('٦ أرقام أو أكتر أأمن من ٤'), 'T50a the settings screen says six digits beat four');
+    log(ar.d.body.textContent.includes('مش حماية من التخمين'), 'T50b and does not pretend the lock stops guessing');
+    ar.d.getElementById('pin1').value = '1234'; ar.d.getElementById('pin2').value = '1234';
+    ar.d.querySelector('[data-mx="pinset"]').click();
+    const nudged = await waitFor(() => ar.d.body.textContent.includes('٤ أرقام سهلة التخمين') ? true : null, 4000);
+    log(!!nudged, 'T50c setting four digits still works and nudges for more');
+    const en = await boot(mk('en'), () => ({ status: 500 }));
+    await waitFor(() => en.d.getElementById('topadd'));
+    en.w.__app.go('#/settings'); await sleep(500);
+    log(en.d.body.textContent.includes('Six digits or more is safer than four') && en.d.body.textContent.includes('not protection against guessing'), 'T50d the same two sentences in English');
+    const rec = { salt: 'ab'.repeat(16), h: 'cd'.repeat(32) };
+    const r3 = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1', mutabeti_pin: j(rec), mutabeti_pin_bu: String(Date.now() + 20000) }, () => ({ status: 500 }));
+    const lk = await waitFor(() => r3.d.getElementById('lock'), 5000);
+    log(!!lk, 'T50e a stored block brings the lock screen up on a fresh load');
+    r3.d.getElementById('lockin').value = '1234'; r3.d.getElementById('lockgo').click(); await sleep(600);
+    const msg = (r3.d.getElementById('lockmsg') || {}).textContent || '';
+    log(/استنى شوية|محاولات كتير/.test(msg), 'T50f and the block is still in force, so attempts are refused', msg);
+  });
+
+  await T('T51 sign-in tells the truth about rate limits, dead sessions and a late email', async () => {
+    const r1 = await boot({ mutabeti_v2: j(baseState([])) }, c => c.url.includes('/auth/v1/token') ? { status: 429, body: { error: 'over_request_rate_limit' } } : { status: 500 });
+    await waitFor(() => r1.d.getElementById('authscr'), 8000);
+    r1.d.getElementById('aem').value = 'x@example.com'; r1.d.getElementById('apw').value = 'secret123';
+    r1.d.getElementById('ago').click();
+    const m1 = await waitFor(() => /محاولات كتير/.test(((r1.d.getElementById('amsg') || {}).textContent) || '') ? true : null, 4000);
+    log(!!m1, 'T51a a rate-limited sign-in says wait, not wrong password', ((r1.d.getElementById('amsg') || {}).textContent || '').slice(0, 40));
+    const exp = Object.assign({}, SESS, { exp: Date.now() - 1000 });
+    const seed = () => ({ mutabeti_v2: j(baseState([])), mutabeti_v2_sb: j(exp), mutabeti_v2_sbmeta: j(META(1, false)) });
+    const r2 = await boot(seed(), c => c.url.includes('grant_type=refresh_token') ? { status: 400, body: { error: 'invalid_grant' } } : { status: 500 });
+    await waitFor(() => r2.d.getElementById('topadd'), 8000);
+    r2.w.__app.go('#/settings'); await sleep(700);
+    log(/الجلسة اتلغت من السيرفر/.test(r2.d.body.textContent), 'T51b a revoked session says so, and says the data is still on the device');
+    const r3 = await boot(seed(), c => c.url.includes('grant_type=refresh_token') ? { status: 401, body: { error: 'invalid_jwt' } } : { status: 500 });
+    await waitFor(() => r3.d.getElementById('topadd'), 8000);
+    r3.w.__app.go('#/settings'); await sleep(700);
+    log(/الجلسة انتهت\. بياناتك على الجهاز/.test(r3.d.body.textContent), 'T51c an expired session says the data is still on the device');
+    const r4 = await boot(seed(), c => c.url.includes('grant_type=refresh_token') ? { status: 500, body: {} } : { status: 500 });
+    await waitFor(() => r4.d.getElementById('topadd'), 8000);
+    r4.w.__app.go('#/settings'); await sleep(700);
+    log(/مفيش نت والجلسة محتاجة تتجدد/.test(r4.d.body.textContent), 'T51d a refresh that never reached the server is its own message');
+    const r5 = await boot({ mutabeti_v2: j(baseState([])) }, c => c.url.includes('/auth/v1/signup') ? { status: 200, body: { id: 'u1', email: 'x@example.com' } } : { status: 500 });
+    await waitFor(() => r5.d.getElementById('authscr'), 8000);
+    r5.d.getElementById('amode').click(); await sleep(400);
+    r5.d.getElementById('aem').value = 'x@example.com'; r5.d.getElementById('apw').value = 'secret123'; r5.d.getElementById('apw2').value = 'secret123';
+    r5.d.getElementById('ago').click();
+    const rb = await waitFor(() => r5.d.getElementById('aresend'), 6000);
+    log(!!rb && /٥ دقايق/.test(r5.d.body.textContent), 'T51e the confirmation message says what to do if the email is late, with a real resend button');
+  });
+
+  await T('T52 user text is shown, never executed, on every screen', async () => {
+    const XSS = '<img src=x onerror="window.__xss=1">';
+    const XSS2 = '"><svg onload="window.__xss=2">';
+    const st = baseState([]);
+    st.settings.name = XSS;
+    st.settings.inbox = [{ id: 'inb0000001', text: XSS, created: '2026-12-01', kind: 'note' }];
+    st.items.push(Object.assign(item('a', XSS), { notes: XSS2, todos: [{ t: XSS, d: false }], subtasks: [{ id: 'sub0000001', t: XSS, done: false }], cat: XSS }));
+    st.items.push(Object.assign(item('b', XSS2), { type: 'book', author: XSS, linkedNotes: [{ id: 'ln00000001', text: XSS, created: '2026-12-01' }] }));
+    st.exp = { inc: [{ id: 'inc0000001', d: '2026-12-01', amt: 100, note: XSS }], tx: [{ id: 'tx00000001', d: '2026-12-02', amt: 50, note: XSS2, items: [{ n: XSS, q: 1, p: 50 }] }], loans: [{ id: 'ln00000002', who: XSS, amt: 100, pays: [] }], lists: [{ id: 'ls00000001', title: XSS, items: [{ id: 'li00000001', n: XSS2, q: 1, p: 0 }] }], fixed: [{ id: 'fx00000001', n: XSS, amt: 10, day: 1, cat: 'tel' }] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    const routes = ['#/', '#/tasks', '#/books', '#/money', '#/inbox', '#/settings', '#/day', '#/week', '#/calendar', '#/report', '#/goals', '#/review', '#/more', '#/item/a', '#/item/b', '#/learning', '#/yearplan'];
+    for (const r of routes) { w.__app.go(r); await sleep(320); }
+    log(!w.__xss, 'T52a no payload executed anywhere', String(w.__xss || ''));
+    log(d.querySelectorAll('img[src="x"], svg[onload]').length === 0, 'T52b no injected element exists in the page');
+    w.__app.go('#/tasks'); await sleep(400);
+    log(d.body.textContent.includes('onerror'), 'T52c the payload shows as text where the title is shown');
+  });
+
+  await T('T53 the dialogs that quote his words quote them safely', async () => {
+    const XSS = '<img src=x onerror="window.__xss=1">';
+    const st = baseState([]);
+    st.items.push(Object.assign(item('a', XSS), { notes: 'ملاحظة' }));
+    st.exp = { inc: [], tx: [], loans: [], lists: [], fixed: [], savingsGoals: [{ id: 'sg00000001', name: XSS, target: 1000, saved: 0, created: '2026-12-01' }] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/item/a'); await sleep(400);
+    const del = d.querySelector('[data-act="del"]');
+    if (del) { del.click(); await sleep(500); }
+    log(!w.__xss, 'T53a opening the delete dialog with a hostile title executes nothing');
+    const dlg = d.querySelector('#sheet') || d.querySelector('.dlg') || d.body;
+    log(dlg && dlg.textContent.includes('onerror'), 'T53b and the title appears as text in the dialog');
+    const sheet = d.getElementById('sheet');
+    if (sheet) sheet.click();
+    await sleep(300);
+    w.__app.go('#/money'); await sleep(400);
+    const fund = d.querySelector('[data-mx="sgaddfund"]');
+    if (fund) { fund.click(); await sleep(500); }
+    log(!w.__xss, 'T53c the savings dialog titled with a goal name executes nothing');
+    const sh2 = d.getElementById('sheet');
+    if (sh2) sh2.click();
+    await sleep(300);
+    const ta = d.createElement('textarea'); ta.id = 'jtxt'; ta.value = JSON.stringify(st); d.body.appendChild(ta);
+    const ib = d.createElement('button'); ib.setAttribute('data-act', 'importtxt'); d.body.appendChild(ib); ib.click();
+    await sleep(700);
+    log(!w.__xss, 'T53d the import preview of hostile data executes nothing');
+    log(d.body.textContent.includes('استيراد') || d.body.textContent.includes('Import') || d.body.textContent.includes('onerror'), 'T53e the preview still opens');
+  });
+
+  await T('T54 external links are safe and say where they go', async () => {
+    const st = baseState([]);
+    st.items.push(Object.assign(item('a', 'كتاب'), { type: 'book', title: 'x" onmouseover="window.__xss=1', author: '' }));
+    st.settings.inbox = [{ id: 'inb0000001', text: 'رابط', url: 'https://example.com/path?q=1', created: '2026-12-01', kind: 'note' }];
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    const bad = [];
+    const check = () => [...d.querySelectorAll('a[target="_blank"]')].forEach(a => { const rel = a.getAttribute('rel') || ''; if (!/noopener/.test(rel) || !/noreferrer/.test(rel)) bad.push((a.getAttribute('href') || '') + ' :: ' + rel); });
+    for (const r of ['#/inbox', '#/item/a', '#/books', '#/tasks']) { w.__app.go(r); await sleep(400); check(); }
+    log(bad.length === 0, 'T54a every external link opens with noopener and noreferrer', bad.slice(0, 3).join(' | '));
+    w.__app.go('#/item/a'); await sleep(450);
+    log(!d.querySelector('[onmouseover]'), 'T54b a quote in the title cannot break out of the search link');
+    const hint = d.querySelector('#coverhint a');
+    log(!!hint && /q=x%22%20onmouseover/.test(hint.getAttribute('href') || '') && !/%2522/.test(hint.getAttribute('href') || ''), 'T54c the search link carries the title url-encoded exactly once', hint && (hint.getAttribute('href') || '').slice(0, 80));
+    w.__app.go('#/inbox'); await sleep(450);
+    log(d.body.textContent.includes('example.com'), 'T54d the inbox shows the host of a pasted link');
+  });
+
+  await T('T55 a receipt photo leaves with its receipt, and old orphans do not pile up', async () => {
+    const put = (w, rec) => new Promise(res => { const rq = w.indexedDB.open('sabeeli_photos', 1); rq.onupgradeneeded = () => { const db = rq.result; if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' }); }; rq.onsuccess = () => { const db = rq.result; const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').put(rec); tx.oncomplete = () => res(true); }; rq.onerror = () => res(false); });
+    const has = (w, id) => new Promise(res => { const rq = w.indexedDB.open('sabeeli_photos', 1); rq.onsuccess = () => { const db = rq.result; if (!db.objectStoreNames.contains('photos')) return res(false); const g = db.transaction('photos', 'readonly').objectStore('photos').get(id); g.onsuccess = () => res(!!g.result); }; rq.onerror = () => res(false); });
+    const st = baseState([]);
+    st.exp = { inc: [], loans: [], lists: [], fixed: [], tx: [{ id: 'tx00000001', d: '2026-12-01', amt: 50, cat: 'food', ph: { id: 'ph_attached' } }] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    await put(w, { id: 'ph_attached', blob: new w.Blob(['a']), at: Date.now(), up: 0 });
+    await put(w, { id: 'ph_orphan', blob: new w.Blob(['b']), at: Date.now() - 30 * 864e5, up: 0 });
+    await sleep(5200);
+    log(await has(w, 'ph_attached'), 'T55a the photo a receipt still points at is kept');
+    log(!(await has(w, 'ph_orphan')), 'T55b a month-old photo no receipt points at is swept away');
+    const b = d.createElement('button'); b.setAttribute('data-mx', 'txdel'); b.setAttribute('data-a', 'tx00000001'); d.body.appendChild(b); b.click();
+    await sleep(400);
+    const ok = [...d.querySelectorAll('button')].find(x => (x.textContent || '').trim() === 'تأكيد');
+    if (ok) ok.click();
+    await sleep(700);
+    log(!(await has(w, 'ph_attached')), 'T55c deleting the purchase deletes its photo too', ok ? 'confirmed' : 'no confirm button found');
+  });
+
+  await T('one table owns the render lifecycle', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const list = w.__app.screens();
+    const want = ['#/','#/report','#/inbox','#/more','#/review','#/goals','#/books','#/movies','#/plans','#/learning','#/tasks','#/habits','#/week','#/calendar','#/day','#/yearplan','#/money','#/settings'];
+    const got = list.map(x => x.route);
+    log(list.length === want.length + 1, 'T56a every screen is registered once', list.length + ' entries');
+    const missing = want.filter(r => got.indexOf(r) < 0);
+    log(!missing.length, 'T56b the table covers every route the router used to handle', missing.join(',') || 'all covered');
+    log(got.some(r => /item/.test(r)), 'T56c the item detail screen is in the table too', got.filter(r => /item/.test(r)).join(','));
+    const bad = list.filter(x => x.mount !== 'function' || x.unmount !== 'function' || x.old !== 'function');
+    log(!bad.length, 'T56d every entry can mount, render the old template and unmount', bad.map(b => b.route).join(',') || 'all complete');
+    const extra = got.filter(r => want.indexOf(r) < 0 && !/item/.test(r));
+    log(!extra.length, 'T56e nothing in the table is unreachable from the router', extra.join(',') || 'none');
+  });
+
+  await T('every route renders, and falls back to the old templates', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const routes = ['#/','#/report','#/inbox','#/more','#/review','#/goals','#/books','#/movies','#/plans','#/learning','#/tasks','#/habits','#/week','#/calendar','#/day','#/yearplan','#/money','#/settings'];
+    const empty = [];
+    for (const r of routes) { w.location.hash = r; w.__app.render(); await sleep(90); const v = d.querySelector('#view'); if (!v || !v.innerHTML.trim()) empty.push(r); }
+    log(!empty.length, 'T56f every route renders something on React', empty.join(',') || 'all 18 routes rendered');
+    const R = w.React, RD = w.ReactDOM, H = w.htm;
+    const emptyOld = [];
+    try {
+      w.React = null; w.ReactDOM = null; w.htm = null;
+      for (const r of routes) { w.location.hash = r; w.__app.render(); await sleep(90); const v = d.querySelector('#view'); if (!v || !v.innerHTML.trim()) emptyOld.push(r); }
+    } finally { w.React = R; w.ReactDOM = RD; w.htm = H; }
+    log(!emptyOld.length, 'T56g with React gone every route falls back to the old template', emptyOld.join(',') || 'all 18 fell back');
+    w.location.hash = '#/item/nope'; w.__app.render(); await sleep(300);
+    const vd = d.querySelector('#view');
+    log(!!vd && vd.innerHTML.trim().length > 0, 'T56h an item link to a missing record shows a screen, not a blank page');
+    w.location.hash = '#/'; w.__app.render(); await sleep(300);
+  });
+
+  await T('the app still starts when the React files are missing', async () => {
+    const noReact = appHtml.replace(/<script>[\s\S]*?<\/script>/g, m => (/@license React|Hypertext Markup Language|htm\.umd/.test(m) ? '' : m));
+    const pre = `<script>(function(){localStorage.clear();localStorage.setItem('mutabeti_v2',${JSON.stringify(j(baseState([])))});localStorage.setItem('mutabeti_v2_noacct','1');})();<\/script>`;
+    const f = document.createElement('iframe'); f.style.cssText = 'width:390px;height:700px;border:1px solid #888';
+    f.srcdoc = noReact.replace('<head>', '<head>' + pre);
+    document.body.appendChild(f);
+    let ok = true;
+    try { await waitFor(() => f.contentWindow && f.contentWindow.__app, 8000); } catch (e) { ok = false; }
+    log(ok, 'T57a the app boots with no React on the page');
+    if (ok) {
+      const w2 = f.contentWindow, d2 = f.contentDocument;
+      try { await waitFor(() => w2.__app, 4000); } catch (e) { }
+      log(!w2.React && !w2.ReactDOM, 'T57b React really was absent', 'React=' + typeof w2.React + ' ReactDOM=' + typeof w2.ReactDOM);
+      w2.location.hash = '#/tasks'; w2.__app.render(); await sleep(400);
+      const v = d2.querySelector('#view');
+      log(!!v && v.innerHTML.trim().length > 0, 'T57c the old template renders instead of a blank screen', v ? String(v.innerHTML.trim().length) + ' chars' : 'no view');
+      w2.location.hash = '#/'; w2.__app.render(); await sleep(400);
+    }
+    f.remove();
+  });
+
+  await T('T58 the React screen and the old template offer the same actions', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const routes = ['#/','#/report','#/inbox','#/more','#/review','#/goals','#/books','#/movies','#/plans','#/learning','#/tasks','#/habits','#/week','#/calendar','#/day','#/yearplan','#/money','#/settings'];
+    const acts = () => [...d.querySelectorAll('#view [data-act]')].map(e => e.dataset.act).sort();
+    const counts = a => a.reduce((m, x) => (m[x] = (m[x] || 0) + 1, m), {});
+    const R = w.React, RD = w.ReactDOM, H = w.htm;
+    const diffs = [];
+    try {
+      for (const r of routes) {
+        w.location.hash = r; w.__app.render(); await sleep(250);
+        const A = counts(acts());
+        w.React = null; w.ReactDOM = null; w.htm = null; w.__app.render(); await sleep(150);
+        const B = counts(acts());
+        w.React = R; w.ReactDOM = RD; w.htm = H;
+        const keys = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter(k => A[k] !== B[k]);
+        if (keys.length) diffs.push(r + ':' + keys.map(k => k + ' ' + (A[k] || 0) + '/' + (B[k] || 0)).join(','));
+      }
+    } finally { w.React = R; w.ReactDOM = RD; w.htm = H; }
+    log(diffs.length === 1 && diffs[0] === '#/settings:snaprest 1/0', 'T58a every route offers the actions the old template offers, except the documented settings difference', diffs.join(' | ') || 'all identical');
+    log(diffs.every(x => x === '#/settings:snaprest 1/0'), 'T58b no route drifts from the old template in any other way', String(diffs.length) + ' route(s) differ');
+    w.location.hash = '#/'; w.__app.render(); await sleep(200);
+  });
+
+  await T('T59 a React-rendered screen owns its own nodes', async () => {
+    const bk = Object.assign(item('b1', 'كتاب'), { type: 'book' });
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([bk])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/item/b1'; w.__app.render(); await sleep(700);
+    const inp = d.querySelector('#cfile');
+    log(!!inp, 'T59a the detail screen renders the cover picker');
+    log(!!inp && typeof inp.onchange !== 'function', 'T59b nothing attaches a property handler to the React-rendered input', inp ? String(inp.onchange) : 'no input');
+    log(!!d.querySelector('#view [data-act="coverurl"]'), 'T59c the cover actions still render on the React screen');
+    let threw = '';
+    try { if (inp) { inp.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(150); } } catch (e) { threw = String(e && e.message || e); }
+    log(!threw, 'T59d the delegated change handler runs without touching a missing file', threw || 'no error');
+    w.location.hash = '#/'; w.__app.render(); await sleep(200);
+  });
+
+  await T('T60 a failed React mount leaves a record behind', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const orig = w.ReactDOM.flushSync;
+    w.ReactDOM.flushSync = () => { throw new Error('diag-boom'); };
+    w.location.hash = '#/tasks'; w.__app.render(); await sleep(600);
+    w.ReactDOM.flushSync = orig;
+    const recs = (w.__renderDiag || []).slice();
+    log(Array.isArray(recs) && recs.length > 0, 'T60a a failed React mount is recorded', String(recs.length) + ' record(s)');
+    const e = recs[0] || {};
+    log(e.route === '#/tasks' && e.renderer === 'react' && /diag-boom/.test(String(e.error || '')), 'T60b the record names the route, the renderer and the error', JSON.stringify(e).slice(0, 140));
+    log(recs.some(x => x.renderer === 'old' && x.fallback === 'ok'), 'T60c it records that the fallback rendered', recs.map(x => x.renderer + ':' + (x.fallback || '')).join(' '));
+    const v = d.querySelector('#view');
+    log(!!v && v.innerHTML.trim().length > 0, 'T60d the old template is on screen after the failure');
+    log(JSON.stringify(w.__app.renderDiag()).length > 2, 'T60e the record is reachable from the app object too');
+    w.location.hash = '#/'; w.__app.render(); await sleep(400);
+  });
+
+  await T('T61 every money tab matches its old template', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const tabs = ['sum', 'buy', 'loans', 'lists', 'scan', 'items'];
+    const norm = x => String(x || '').replace(/>\s+</g, '><').trim();
+    // The summary renders one action the old template never had: sharing the month to WhatsApp. It is live today, so the
+    // test allows exactly that button and nothing else, the same way the settings snapshot restore is allowed in T58.
+    const SHARE = /<button class="btn" data-mx="mshare">[^<]*<\/button>/;
+    const acts = () => [...d.querySelectorAll('#view [data-mx]')].map(e => e.dataset.mx + '|' + (e.dataset.a || '')).filter(x => x !== 'mshare|').sort().join(',');
+    const R = w.React, RD = w.ReactDOM, H = w.htm;
+    const diffs = [], actDiffs = [];
+    let shareSeen = 0;
+    try {
+      for (const tb of tabs) {
+        w.location.hash = '#/money'; w.__app.render(); await sleep(300);
+        const sel = d.querySelector('select[data-fsel=mxtab]');
+        if (sel) { sel.value = tb; sel.dispatchEvent(new w.Event('change', { bubbles: true })); }
+        await sleep(350);
+        const rawReact = d.querySelector('#view') ? d.querySelector('#view').innerHTML : '';
+        if (SHARE.test(rawReact)) shareSeen++;
+        const reactHtml = norm(rawReact.replace(SHARE, ''));
+        const reactActs = acts();
+        w.React = null; w.ReactDOM = null; w.htm = null; w.__app.render(); await sleep(300);
+        const oldHtml = norm(d.querySelector('#view') ? d.querySelector('#view').innerHTML : '');
+        const oldActs = acts();
+        w.React = R; w.ReactDOM = RD; w.htm = H;
+        if (reactHtml !== oldHtml) diffs.push(tb);
+        if (reactActs !== oldActs) actDiffs.push(tb);
+      }
+    } finally { w.React = R; w.ReactDOM = RD; w.htm = H; }
+    log(diffs.length === 0, 'T61a all six money tabs render the same markup as the old template', diffs.join(',') || 'sum, buy, loans, lists, scan, items all match');
+    log(actDiffs.length === 0, 'T61b all six tabs offer the same actions with the same payloads', actDiffs.join(',') || 'all six match');
+    log(shareSeen === 1, 'T61c the one documented difference is the WhatsApp share button on the summary, and only there', String(shareSeen) + ' tab(s)');
+    w.location.hash = '#/'; w.__app.render(); await sleep(200);
+  });
+
+  await T('T62 a form keeps what he typed across a re-render, and loses what he did not save', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/review'; w.__app.render(); await sleep(700);
+    const ta = d.getElementById('review-good');
+    log(!!ta, 'T62a the weekly review renders its first field');
+    ta.value = 'أسبوع هادي'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.__app.render(); await sleep(300);
+    log(d.getElementById('review-good') && d.getElementById('review-good').value === 'أسبوع هادي', 'T62b a re-render keeps what he typed', d.getElementById('review-good') ? d.getElementById('review-good').value : 'gone');
+    d.querySelector('[data-act="reviewSave"]').click(); await sleep(600);
+    const ws = Object.keys(w.__app.state.settings.weeklyReviews || {})[0];
+    const saved = (w.__app.state.settings.weeklyReviews || {})[ws] || {};
+    log(saved.good === 'أسبوع هادي', 'T62c saving stores the typed value', saved.good || 'empty');
+    w.location.hash = '#/tasks'; w.__app.render(); await sleep(400);
+    w.location.hash = '#/review'; w.__app.render(); await sleep(500);
+    log(d.getElementById('review-good') && d.getElementById('review-good').value === 'أسبوع هادي', 'T62d coming back to the screen shows the saved value');
+    const ta2 = d.getElementById('review-good');
+    ta2.value = 'نص مش محفوظ'; ta2.dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.location.hash = '#/tasks'; w.__app.render(); await sleep(400);
+    w.location.hash = '#/review'; w.__app.render(); await sleep(500);
+    const after = d.getElementById('review-good') ? d.getElementById('review-good').value : '';
+    const kept = ((w.__app.state.settings.weeklyReviews || {})[ws] || {}).good;
+    log(after === 'نص مش محفوظ' && kept === 'أسبوع هادي', 'T62e an unsaved edit survives navigation and does not overwrite the saved one', after + ' / stored: ' + kept);
+    w.location.hash = '#/'; w.__app.render(); await sleep(300);
+  });
+
+  await T('T63 quick-add rows keep what he typed across a re-render', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+    w.location.hash = '#/tasks'; w.__app.render(); await sleep(600);
+    type(d.getElementById('qat'), 'اشتري لبن');
+    w.__app.render(); await sleep(300);
+    log(d.getElementById('qat').value === 'اشتري لبن', 'T63a the task quick-add keeps its text', d.getElementById('qat').value);
+    d.getElementById('qat').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(800);
+    log((w.__app.state.items || []).some(i => (i.title || '') === 'اشتري لبن') && d.getElementById('qat').value === '', 'T63b adding the task works and clears the field', (w.__app.state.items || []).map(i => i.title).join(','));
+    w.location.hash = '#/habits'; w.__app.render(); await sleep(600);
+    type(d.getElementById('qah'), 'قراءة 10 صفحات');
+    w.__app.render(); await sleep(300);
+    log(d.getElementById('qah').value === 'قراءة 10 صفحات', 'T63c the habit quick-add keeps its text', d.getElementById('qah').value);
+    w.location.hash = '#/inbox'; w.__app.render(); await sleep(600);
+    const ib = d.getElementById('inbox-input') || d.getElementById('inbox-quick');
+    type(ib, 'فكرة مشروع');
+    w.__app.render(); await sleep(300);
+    const ib2 = d.getElementById('inbox-input') || d.getElementById('inbox-quick');
+    log(!!ib2 && ib2.value === 'فكرة مشروع', 'T63d the inbox capture keeps its text', ib2 ? ib2.value : 'gone');
+    w.location.hash = '#/'; w.__app.render(); await sleep(300);
+  });
+
+  await T('T64 property and score fields keep what he typed across a re-render', async () => {
+    const seed = [{ id: 'b', type: 'book', title: 'كتاب تجريبي', author: '', pages: 100, read: 0, status: 'reading' }];
+    const { w, d } = await boot({ mutabeti_v2: j(baseState(seed)), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+    w.location.hash = '#/item/b'; w.__app.render(); await sleep(650);
+    const tf = d.querySelector('[data-f]');
+    log(!!tf, 'T64a the detail screen renders a property field');
+    if (tf) {
+      const key = tf.dataset.f, typed = tf.type === 'number' ? '42' : 'قيمة جديدة';
+      type(tf, typed);
+      w.__app.render(); await sleep(250);
+      const tf2 = d.querySelector('[data-f="' + key + '"]');
+      log(!!tf2 && tf2.value === typed, 'T64b the property field keeps its text (' + key + ')', tf2 ? tf2.value : 'gone');
+      tf2.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(350);
+      const saved = (w.__app.state.items || []).find(i => i.id === 'b') || {};
+      log(String(saved[key]) === typed, 'T64c the change commits the typed value', String(saved[key]));
+      w.__app.render(); await sleep(250);
+      const tf3 = d.querySelector('[data-f="' + key + '"]');
+      log(!!tf3 && tf3.value === typed, 'T64d a committed value is not replaced by a stale draft', tf3 ? tf3.value : 'gone');
+    }
+    w.location.hash = '#/learning'; w.__app.render(); await sleep(500);
+    const sc = d.querySelector('[data-en-test="1"]');
+    log(!!sc, 'T64e the English plan renders its week-1 score field');
+    if (sc) {
+      type(sc, '12');
+      w.__app.render(); await sleep(250);
+      const sc2 = d.querySelector('[data-en-test="1"]');
+      log(!!sc2 && sc2.value === '12', 'T64f the score field keeps its text', sc2 ? sc2.value : 'gone');
+      sc2.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(350);
+      w.__app.render(); await sleep(250);
+      log(d.querySelector('[data-en-test="1"]').value === '12', 'T64g the score is saved and survives a re-render', d.querySelector('[data-en-test="1"]').value);
+    }
+    w.location.hash = '#/'; w.__app.render(); await sleep(300);
+  });
+
+  await T('T65 settings fields keep what he typed across a re-render', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+    w.location.hash = '#/settings'; w.__app.render(); await sleep(650);
+    const nm = d.getElementById('sname');
+    log(!!nm, 'T65a the settings screen renders the name field');
+    if (nm) {
+      type(nm, 'ضياء');
+      w.__app.render(); await sleep(250);
+      log(d.getElementById('sname').value === 'ضياء', 'T65b the name field keeps its text', d.getElementById('sname').value);
+      log((w.__app.state.settings || {}).name === 'ضياء', 'T65c the name is saved as he types', String((w.__app.state.settings || {}).name));
+    }
+    const nc = d.querySelector('[id^="newcat-"]');
+    log(!!nc, 'T65d the settings screen renders a new-category field');
+    if (nc) {
+      const id = nc.id, g = id.slice(7);
+      type(nc, 'تصنيف جديد');
+      w.__app.render(); await sleep(250);
+      const nc2 = d.getElementById(id);
+      log(!!nc2 && nc2.value === 'تصنيف جديد', 'T65e the new-category field keeps its text', nc2 ? nc2.value : 'gone');
+      const btn = d.querySelector('[data-act="catadd"][data-g="' + g + '"]');
+      if (btn) {
+        btn.click(); await sleep(450);
+        const cats = ((w.__app.state.settings || {}).cats || {});
+        const list = Array.isArray(cats) ? cats : (cats[g] || []);
+        log(list.includes('تصنيف جديد') && d.getElementById(id).value === '', 'T65f adding the category works and clears the field', JSON.stringify(list).slice(0, 80));
+      }
+    }
+    w.location.hash = '#/'; w.__app.render(); await sleep(250);
   });
 
   const failed = results.filter(x => !x).length;

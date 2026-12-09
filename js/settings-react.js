@@ -51,10 +51,11 @@ function StBackup(props) {
 function StLock(props) {
   const L = props.l;
   return [stH`<h2 key="h">${L.title}</h2>`,
-    stH`<div class="box" key="b"><p class="muted">${L.desc}</p>
+    stH`<div class="box" key="b"><p class="pinlab"><b>${L.label}</b></p><p class="muted">${L.desc}</p>
     <div class="fld"><label>${L.l1}</label><input id="pin1" type="password" inputMode="numeric" maxLength="12" autoComplete="off" /></div>
     <div class="fld"><label>${L.l2}</label><input id="pin2" type="password" inputMode="numeric" maxLength="12" autoComplete="off" /></div>
     ${L.has ? stH`<div class="fld" key="cur"><label>${L.l0}</label><input id="pin0" type="password" inputMode="numeric" maxLength="12" autoComplete="off" /></div>` : ''}
+    <p class="muted pinhint">${L.hint}</p>
     <div class="big-btns"><button class="btn pri" data-mx="pinset">${L.set}</button>${L.off ? stH`<button class="btn bad" data-mx="pinoff" key="off">${L.off}</button>` : ''}</div></div>`];
 }
 

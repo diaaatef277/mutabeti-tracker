@@ -187,6 +187,10 @@ const Core = (() => {
       ['inc','tx','loans'].forEach(k => { if (Array.isArray(exp[k])) exp[k].forEach(x => { if (x.d == null || !validDate(x.d)) x.d = ymd(new Date()); const a = Number(x.amt); if (x.amt == null || !Number.isFinite(a) || a < 0 || a > 1000000000000) x.amt = 0; }); });
       (exp.tx || []).forEach(x => { if (Array.isArray(x.items)) x.items = x.items.filter(i => i && typeof i.n === 'string' && i.n.trim() && i.n.length <= 500 && Number.isFinite(Number(i.q == null ? 1 : i.q)) && Number(i.q == null ? 1 : i.q) > 0 && Number.isFinite(Number(i.p)) && Number(i.p) >= 0 && Number(i.p) <= 1000000000); });
       (exp.loans || []).forEach(x => { if (Array.isArray(x.pays)) x.pays = x.pays.filter(p => validRecord(p) && (p.d == null || validDate(p.d)) && Number.isFinite(Number(p.amt)) && Number(p.amt) >= 0 && Number(p.amt) <= 1000000000000); });
+      // Fixed expenses and recurring errands feed the auto-generated ledger entries, so their numbers are cleaned too:
+      // a fixed expense needs a usable amount, a day inside the month and a month it starts in; a template needs a positive quantity.
+      (exp.fixed || []).forEach(x => { const a = Number(x.amt); x.amt = Number.isFinite(a) && a >= 0 && a <= 1000000000000 ? a : 0; const dy = Math.floor(Number(x.day)); x.day = Number.isFinite(dy) && dy >= 1 && dy <= 31 ? dy : 1; if (x.start != null && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(x.start))) delete x.start; });
+      (exp.errTpl || []).forEach(x => { const q = Math.floor(Number(x.q)); x.q = Number.isFinite(q) && q >= 1 && q <= 100000 ? q : 1; const a = Number(x.amt); if (x.amt != null) x.amt = Number.isFinite(a) && a >= 0 && a <= 1000000000000 ? a : 0; });
       (exp.lists || []).forEach(x => { if (Array.isArray(x.items)) x.items = x.items.filter(i => validRecord(i) && typeof i.n === 'string' && i.n.trim() && i.n.length <= 500 && Number.isFinite(Number(i.q == null ? 1 : i.q)) && Number(i.q == null ? 1 : i.q) >= 0 && Number.isFinite(Number(i.p == null ? 0 : i.p)) && Number(i.p == null ? 0 : i.p) >= 0); });
     }
     return { v: 2, items, log, settings, exp };

@@ -33,8 +33,25 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function catList(g) { const c = state.settings.cats; return (c && Array.isArray(c[g])) ? c[g] : CAT_DEFAULTS[g]; }
   function syncCats() { state.items.forEach(i => { if (i.type === 'task' && i.prio !== 'h' && i.prio !== 'm' && i.prio !== 'l') i.prio = 'm'; }); for (const g of ['book', 'movie', 'course', 'platform']) { const a = catArr[g]; a.length = 0; if (g === 'course' || g === 'platform') a.push(['', '—']); catList(g).forEach(x => a.push([x, x])); } }
 
+  // Per-record edit times. A record gets its ut the first time it is edited on this device; records never edited
+  // since this build carry no ut, which the merge treats as older than any record that has one.
+  const utOf = x => Number(x && x.ut) || 0;
+  const utSeen = new Map();
+  function stampEdits() {
+    const t = Date.now(), mark = (rec, key) => {
+      if (!rec || !rec.id) return;
+      const sig = JSON.stringify(rec), prev = utSeen.get(key);
+      if (prev === undefined) { utSeen.set(key, sig); return; }
+      if (prev !== sig) { rec.ut = t; utSeen.set(key, JSON.stringify(rec)); }
+    };
+    state.items.forEach(it => mark(it, 'i:' + it.id));
+    ((state.settings && state.settings.goals) || []).forEach(g => mark(g, 'g:' + g.id));
+  }
   const loadInfo = { corrupt: false, dropped: 0 };
   let state = load();
+  let saveFailed = false; // a save that failed leaves the change in memory only; the app says so until a save works again
+  // Prime the edit-time cache from what was loaded, so the first real edit is stamped rather than mistaken for the baseline.
+  try { state.items.forEach(it => utSeen.set('i:' + it.id, JSON.stringify(it))); ((state.settings && state.settings.goals) || []).forEach(g => utSeen.set('g:' + g.id, JSON.stringify(g))); } catch (e) { }
   let memoryOnly = false;
   function backupRaw(raw, suf) { try { localStorage.setItem(KEY + suf, raw); } catch (e) { } }
   const hasKey = suf => { try { return !!localStorage.getItem(KEY + suf); } catch (e) { return false; } };
@@ -72,10 +89,38 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const summaryCache = new Map();
   function save() {
     dataRevision++; summaryCache.clear();
+    pruneTombstones();
+    stampEdits();
     const json = JSON.stringify(state);
-    try { try { localStorage.setItem(KEY, json); try { snapTake(json); } catch (e3) { } } finally { try { syncDirty(); } catch (e2) { } } }
-    catch (e) { if (!memoryOnly) { memoryOnly = true; toast('تعذّر الحفظ (المساحة ممتلئة أو التخزين مقفول)، اعمل نسخة احتياطية'); } }
+    let saved = false;
+    try { try { localStorage.setItem(KEY, json); try { snapTake(json); } catch (e3) { } saved = true; } finally { try { syncDirty(); } catch (e2) { } } }
+    catch (e) { }
+    if (saved) { if (saveFailed) { saveFailed = false; saveBanner(); } }
+    else if (!saveFailed) { saveFailed = true; saveBanner(); }
   }
+  // A failed save keeps the change in memory only, so it is a standing state on screen, not a toast that vanishes.
+  // The bar lives outside #view so it stays up on every screen, and it clears itself once a save works again.
+  function saveBanner() {
+    let el = document.getElementById('savefail');
+    if (!saveFailed) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div'); el.id = 'savefail'; el.setAttribute('role', 'alert'); el.setAttribute('aria-live', 'assertive');
+      el.style.cssText = 'position:fixed;bottom:calc(96px + env(safe-area-inset-bottom));inset-inline:0;margin:auto;width:min(92vw,520px);z-index:66;background:var(--bg,#fff);border:1px solid var(--warn,#b26a00);color:var(--warn,#8a4d00);border-radius:14px;padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;box-shadow:0 8px 28px rgba(0,0,0,.18)';
+      document.body.appendChild(el);
+    }
+    const msg = X('مش قادر أحفظ على الجهاز، التعديلات الجديدة في الذاكرة بس. نزّل نسخة احتياطية قبل ما تقفل.', 'Cannot save on this device. New changes are in memory only. Download a backup before you close.');
+    el.innerHTML = '<span style="font-size:20px">⚠️</span><b style="flex:1;min-width:150px;font-size:14px;line-height:1.4">' + esc(msg) + '</b><button class="btn pri sm" data-act="export">' + esc(X('تنزيل نسخة', 'Download a copy')) + '</button><button class="btn sm" data-act="saveretry">' + esc(X('حاول تاني', 'Try again')) + '</button>';
+    try { try { localStorage.setItem(KEY, json); try { snapTake(json); } catch (e3) { } } finally { try { syncDirty(); } catch (e2) { } } }
+    catch (e) {
+      // Out of space: the automatic snapshots are ours to lose, the data is not. Free them and try the data once more.
+      let ok = false;
+      try { localStorage.removeItem(SNAPKEY); localStorage.setItem(KEY, json); ok = true; } catch (e2) { }
+      if (ok) { try { syncDirty(); } catch (e3) { } }
+      else if (!memoryOnly) { memoryOnly = true; toast('تعذّر الحفظ (المساحة ممتلئة أو التخزين مقفول)، اعمل نسخة احتياطية'); }
+    }
+  }
+  // Closing with unsaved changes asks first, so a memory-only session is not lost by accident.
+  window.addEventListener('beforeunload', e => { if (saveFailed) { e.preventDefault(); e.returnValue = ''; } });
   // Rolling automatic snapshots kept on this device. They live under their own key, outside the data key and outside the sync protocol, so a bad import, a wrong wipe or a bug stays recoverable while offline or signed out.
   const SNAPKEY = KEY + '_snaps', SNAP_GAP = 15 * 60000, SNAP_MAX = 6, SNAP_BYTES = 1600000;
   function snapList() { try { const v = JSON.parse(localStorage.getItem(SNAPKEY) || '[]'); return Array.isArray(v) ? v.filter(x => x && x.t && typeof x.j === 'string') : []; } catch (e) { return []; } }
@@ -86,7 +131,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       if (l.length && l[0].j === json) return;
       l.unshift({ t: now, j: json });
       let s = JSON.stringify(l);
-      while (l.length > 1 && (l.length > SNAP_MAX || s.length > SNAP_BYTES)) { l.pop(); s = JSON.stringify(l); }
+      // Snapshots share the device's storage with the data itself, so they are also capped against the size of that data:
+      // never more than half as much again as the state they protect, so a full device costs the newest history first.
+      const share = Math.max(200000, Math.min(SNAP_BYTES, Math.round(json.length * 1.5)));
+      while (l.length > 1 && (l.length > SNAP_MAX || s.length > share)) { l.pop(); s = JSON.stringify(l); }
       localStorage.setItem(SNAPKEY, s);
     } catch (e) { }
   }
@@ -199,7 +247,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function dashboardData() {
     const d = now(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
     const hr = d.getHours();
-    const greet = hr < 12 ? 'صباح الخير' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
+    const greet = hr < 12 ? X('صباح الخير','Good morning') : hr < 18 ? X('نهارك سعيد','Good afternoon') : X('مساء الخير','Good evening');
     const today = ofType('task').filter(t => C.showsToday(t, d));
     const over = ofType('task').filter(t => t.freq === 'once' && t.due && t.due < C.ymd(d) && !(t.done && t.done.once)).sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
     const dhabs = ofType('habit');
@@ -219,20 +267,20 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     state.items.forEach(it => {
       if (!isCourse(it)) return;
       const bd = behindDays(it, d);
-      if (bd > 0) alerts.push({ id: it.id, icon: '⏰', title: it.title, muted: 'متأخر عن الخطة ' + bd + ' يوم' });
-      if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) alerts.push({ id: it.id, icon: '🔔', title: it.code || it.title, muted: dl < 0 ? 'الشهادة انتهت، جدّدها' : dl === 0 ? 'الشهادة بتنتهي النهارده' : 'الشهادة بتنتهي بعد ' + dl + ' يوم، جدّدها' }); }
+      if (bd > 0) alerts.push({ id: it.id, icon: '⏰', title: it.title, muted: X('متأخر عن الخطة ','Behind plan ') + bd + X(' يوم',' days') });
+      if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) alerts.push({ id: it.id, icon: '🔔', title: it.code || it.title, muted: dl < 0 ? X('الشهادة انتهت، جدّدها','Certificate expired, renew it') : dl === 0 ? X('الشهادة بتنتهي النهارده','Certificate expires today') : X('الشهادة بتنتهي بعد ','Certificate expires in ') + dl + X(' يوم، جدّدها',' days, renew it') }); }
     });
     let backup = null;
-    { const st2 = state.settings; const snoozed = st2.bkSnooze && st2.bkSnooze > Date.now(); const age = st2.lastBackup ? (Date.now() - st2.lastBackup) / 864e5 : null; if (state.items.length && !snoozed && !(age != null && age < 7)) backup = age == null ? 'لسه معملتش نسخة احتياطية، اعملها دلوقتي عشان بياناتك ما تضيعش' : 'عدّى أكتر من أسبوع على آخر نسخة احتياطية'; }
+    { const st2 = state.settings; const snoozed = st2.bkSnooze && st2.bkSnooze > Date.now(); const age = st2.lastBackup ? (Date.now() - st2.lastBackup) / 864e5 : null; if (state.items.length && !snoozed && !(age != null && age < 7)) backup = age == null ? X('لسه معملتش نسخة احتياطية، اعملها دلوقتي عشان بياناتك ما تضيعش','No backup yet. Make one now so your data is safe') : X('عدّى أكتر من أسبوع على آخر نسخة احتياطية','More than a week since the last backup'); }
     return {
       bannerTitle: greet + nm + ' 👋', bannerDate: dfmt(C.ymd(d), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
       isDay,
-      recovery: loadInfo.corrupt ? 'البيانات المحفوظة كانت تالفة واتحفظت نسخة منها' : (loadInfo.dropped ? 'اتشال ' + loadInfo.dropped + ' عنصر تالف عند التحميل، واتحفظت نسخة كاملة قبل التنضيف' : null),
+      recovery: loadInfo.corrupt ? X('البيانات المحفوظة كانت تالفة واتحفظت نسخة منها','The saved data was corrupt and a copy was kept') : (loadInfo.dropped ? X('اتشال ','removed') + loadInfo.dropped + X(' عنصر تالف عند التحميل، واتحفظت نسخة كاملة قبل التنضيف','A corrupt item was found on load, and a full copy was saved before cleanup') : null),
       backup,
       alerts,
       ring: { p, text: done + '/' + today.length },
       weekN: week, streakN: C.maxStreak(state, d),
-      examN: near ? C.daysLeft(near.date, d) : '—', examLabel: near ? 'يوم على ' + (near.code || near.title) : 'مفيش امتحان قريب',
+      examN: near ? C.daysLeft(near.date, d) : '—', examLabel: near ? X('يوم على ','days until ') + (near.code || near.title) : X('مفيش امتحان قريب','No exam coming up'),
       over: over.map(t => taskVM(t, d)),
       today: today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskVM(t, d)),
       habits: dhabs.map(h => habitVM(h, d)),
@@ -241,7 +289,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       favs: favs.map(itemVM),
       cont: cont.map(itemVM),
       playlists: ofType('playlist').filter(x => C.statusOf(x) !== 'done').slice(0, 4).map(itemVM),
-      certs: certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return { id: c.id, code: c.code || c.title, title: c.title, pct: pct(c), muted: 'باقي ' + C.daysLeft(c.date, d) + ' يوم · ' + pct(c) + '% ' + (tp ? '· ' + tp + ' موضوع/يوم' : '') }; }),
+      certs: certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return { id: c.id, code: c.code || c.title, title: c.title, pct: pct(c), muted: X(X('باقي ','remaining'),'remaining ') + C.daysLeft(c.date, d) + X(' يوم · ',' days · ') + pct(c) + '% ' + (tp ? '· ' + tp + ' ' + X('موضوع', 'topics') + '/' + X('يوم', 'days') : '') }; }),
       plans: plans.map(itemVM),
       heat: act.map(a => ({ cls: heatCls(a.n), title: a.d + ': ' + a.n })),
       showEmpty: state.items.length === 0,
@@ -250,7 +298,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function dashboard() {
     const d = now(); const hr = d.getHours(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
-    const greet = hr < 12 ? 'صباح الخير' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
+    const greet = hr < 12 ? X('صباح الخير','Good morning') : hr < 18 ? X('نهارك سعيد','Good afternoon') : X('مساء الخير','Good evening');
     const today = ofType('task').filter(t => C.showsToday(t, d));
     const over = ofType('task').filter(t => t.freq === 'once' && t.due && t.due < C.ymd(d) && !(t.done && t.done.once)).sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
     const dhabs = ofType('habit');
@@ -266,29 +314,29 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const heatCls = n => n >= 5 ? 'l3' : n >= 3 ? 'l2' : n >= 1 ? 'l1' : '';
     const favs = state.items.filter(i => i.fav && i.type !== 'task');
     return `<div class="banner"><div class="pg-head"><div class="pg-title"><h1>${greet}${nm} 👋</h1><p class="pg-sub">${dfmt(C.ymd(d), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div></div>
-    <div class="acts2"><button class="btn pri" data-act="add" data-t="task">＋ مهمة</button><button class="btn" data-act="add" data-t="book">＋ كتاب</button><button class="btn" data-act="add" data-t="movie">＋ فيلم</button><button class="btn" data-act="add" data-t="plan">＋ خطة</button><button class="btn" data-act="add">＋ حاجة تانية</button></div>
-    <div class="gs"><input type="search" id="gq" placeholder="🔎 دوّر في كل حاجة (مهام، كتب، شهادات، مصاريف، طلبات...)"></div><div id="gres"></div><div class="qa" style="margin-top:10px"><input id="inbox-quick" maxlength="240" placeholder="📥 التقط فكرة أو حاجة بسرعة…"><button class="btn" data-act="inboxAddQuick">＋</button></div></div>
+    <div class="acts2"><button class="btn pri" data-act="add" data-t="task">＋ ${X('مهمة', 'Task')}</button><button class="btn" data-act="add" data-t="book">＋ ${X('كتاب', 'Book')}</button><button class="btn" data-act="add" data-t="movie">＋ ${X('فيلم', 'Movie')}</button><button class="btn" data-act="add" data-t="plan">＋ ${X('خطة', 'Plan')}</button><button class="btn" data-act="add">＋ ${X('حاجة تانية', 'Something else')}</button></div>
+    <div class="gs"><input type="search" id="gq" placeholder="${X('🔎 دوّر في كل حاجة (مهام، كتب، شهادات، مصاريف، طلبات...)', '🔎 Search everything (tasks, books, certificates, expenses, errands...)')}"></div><div id="gres"></div><div class="qa" style="margin-top:10px"><input id="inbox-quick" maxlength="240" placeholder="${X('📥 التقط فكرة أو حاجة بسرعة…', '📥 Capture a thought or task quickly…')}"><button class="btn" data-act="inboxAddQuick">＋</button></div></div>
     ${recoveryBanner()}${bkBanner()}
     ${alertsBox(d)}
     ${isDay ? `<div class="grid g4" style="margin-top:14px">
-     <div class="box stat"><div class="ring" style="--p:${p}"><i>${p}%</i></div><div><div class="n" id="st-today">${done}/${today.length}</div><div class="muted">مهام النهارده</div></div></div>
-     <div class="box stat"><div class="emo">⚡</div><div><div class="n" id="st-week">${week}</div><div class="muted">إنجازات آخر 7 أيام</div></div></div>
-     <div class="box stat"><div class="emo">🔥</div><div><div class="n" id="st-streak">${C.maxStreak(state, d)}</div><div class="muted">أطول سلسلة التزام</div></div></div>
-     <div class="box stat"><div class="emo">🎓</div><div><div class="n" id="st-exam">${near ? C.daysLeft(near.date, d) : '—'}</div><div class="muted">${near ? 'يوم على ' + esc(near.code || near.title) : 'مفيش امتحان قريب'}</div></div></div>
+     <div class="box stat"><div class="ring" style="--p:${p}"><i>${p}%</i></div><div><div class="n" id="st-today">${done}/${today.length}</div><div class="muted">${X('مهام النهارده', 'Today\'s tasks')}</div></div></div>
+     <div class="box stat"><div class="emo">⚡</div><div><div class="n" id="st-week">${week}</div><div class="muted">${X('إنجازات آخر 7 أيام', 'Completions in the last 7 days')}</div></div></div>
+     <div class="box stat"><div class="emo">🔥</div><div><div class="n" id="st-streak">${C.maxStreak(state, d)}</div><div class="muted">${X('أطول سلسلة التزام', 'Longest streak')}</div></div></div>
+     <div class="box stat"><div class="emo">🎓</div><div><div class="n" id="st-exam">${near ? C.daysLeft(near.date, d) : '—'}</div><div class="muted">${near ? X('يوم على ','days until ') + esc(near.code || near.title) : X('مفيش امتحان قريب','No exam coming up')}</div></div></div>
     </div>` : ''}
-    ${over.length ? `<h2>⚠️ مهام متأخرة</h2><div class="box warn-b list">${over.map(t => taskRow(t, d)).join('')}</div>` : ''}
-    ${isDay ? `<h2>✅ مهام النهارده <small><a href="#/tasks">الكل</a> · <a href="#/calendar">التقويم</a> · <a href="#/day">🕒 جدول اليوم</a></small></h2>
-    <div class="box list">${today.length ? today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskRow(t, d)).join('') : '<div class="empty"><b>🌿</b>مفيش مهام النهارده. أضف مهمة بزر +</div>'}</div>` : `<p class="muted"><a href="#/tasks" style="color:var(--ac)">✅ كل المهام</a></p>`}
-    ${dhabs.length ? `<h2>🔁 العادات <small><a href="#/habits">الكل</a></small></h2><div class="box list">${dhabs.map(h => habitRow(h, d)).join('')}</div>` : ''}
+    ${over.length ? `<h2>⚠️ ${X('مهام متأخرة', 'Overdue tasks')}</h2><div class="box warn-b list">${over.map(t => taskRow(t, d)).join('')}</div>` : ''}
+    ${isDay ? `<h2>✅ ${X('مهام النهارده', 'Today\'s tasks')} <small><a href="#/tasks">${X('الكل', 'All')}</a> · <a href="#/calendar">${X('التقويم', 'Calendar')}</a> · <a href="#/day">🕒 ${X('جدول اليوم', 'Day schedule')}</a></small></h2>
+    <div class="box list">${today.length ? today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskRow(t, d)).join('') : '<div class="empty"><b>🌿</b>' + X('مفيش مهام النهارده. أضف مهمة بزر +','No tasks today. Add one with the + button') + '</div>'}</div>` : `<p class="muted"><a href="#/tasks" style="color:var(--ac)">✅ ${X('كل المهام','All tasks')}</a></p>`}
+    ${dhabs.length ? `<h2>🔁 ${X('العادات', 'Habits')} <small><a href="#/habits">${X('الكل', 'All')}</a></small></h2><div class="box list">${dhabs.map(h => habitRow(h, d)).join('')}</div>` : ''}
     ${goalsBox()}
     ${periodBox(d)}
-    ${favs.length ? `<h2>⭐ المفضلة</h2><div class="shelf">${favs.map(it => miniCard(it)).join('')}</div>` : ''}
-    ${cont.length ? `<h2>📖 كمّل من حيث وقفت</h2><div class="shelf">${cont.map(it => miniCard(it)).join('')}</div>` : ''}
-    ${ofType('playlist').filter(x => C.statusOf(x) !== 'done').length ? `<h2>▶️ البلاي ليست <small><a href="#/learning">الكل</a></small></h2><div class="box list">${ofType('playlist').filter(x => C.statusOf(x) !== 'done').slice(0, 4).map(playRow).join('')}</div>` : ''}
-    ${certs.length ? `<h2>🎓 العد التنازلي للامتحانات</h2><div class="grid g2">${certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return `<a class="box" href="#/item/${c.id}"><b>${esc(c.code || c.title)}</b> <span class="muted">${esc(c.title)}</span><div style="margin:6px 0">${bar(c)}</div><span class="muted">باقي ${C.daysLeft(c.date, d)} يوم · ${pct(c)}% ${tp ? '· ' + tp + ' موضوع/يوم' : ''}</span></a>`; }).join('')}</div>` : ''}
-    ${plans.length ? `<h2>🗺️ قريب <small><a href="#/plans">الكل</a></small></h2><div class="box list">${plans.map(rowItem).join('')}</div>` : ''}
-    <h2>📈 نشاطك آخر 14 يوم <small><a href="#/week">📊 مراجعة الأسبوع</a></small></h2><div class="box"><div class="heat">${act.map(a => `<i class="${heatCls(a.n)}" title="${a.d}: ${a.n}"></i>`).join('')}</div></div>
-    ${state.items.length === 0 ? `<div class="box" style="margin-top:14px;text-align:center"><p>ابدأ فاضي أو جرّب بيانات تجريبية</p><button class="btn pri" data-act="demo">حمّل بيانات تجريبية</button></div>` : ''}`;
+    ${favs.length ? `<h2>⭐ ${X('المفضلة', 'Favorites')}</h2><div class="shelf">${favs.map(it => miniCard(it)).join('')}</div>` : ''}
+    ${cont.length ? `<h2>📖 ${X('كمّل من حيث وقفت', 'Continue where you left off')}</h2><div class="shelf">${cont.map(it => miniCard(it)).join('')}</div>` : ''}
+    ${ofType('playlist').filter(x => C.statusOf(x) !== 'done').length ? `<h2>▶️ ${X('البلاي ليست', 'Playlists')} <small><a href="#/learning">${X('الكل', 'All')}</a></small></h2><div class="box list">${ofType('playlist').filter(x => C.statusOf(x) !== 'done').slice(0, 4).map(playRow).join('')}</div>` : ''}
+    ${certs.length ? `<h2>🎓 ${X('العد التنازلي للامتحانات','Exam countdown')}</h2><div class="grid g2">${certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return `<a class="box" href="#/item/${c.id}"><b>${esc(c.code || c.title)}</b> <span class="muted">${esc(c.title)}</span><div style="margin:6px 0">${bar(c)}</div><span class="muted">${X('باقي','remaining')} ${C.daysLeft(c.date, d)} ${X('يوم','days')} · ${pct(c)}% ${tp ? '· ' + tp + ' ' + X('موضوع','topics') + '/' + X('يوم','days') : ''}</span></a>`; }).join('')}</div>` : ''}
+    ${plans.length ? `<h2>🗺️ ${X('قريب', 'Coming up')} <small><a href="#/plans">${X('الكل', 'All')}</a></small></h2><div class="box list">${plans.map(rowItem).join('')}</div>` : ''}
+    <h2>📈 ${X('نشاطك آخر 14 يوم', 'Your activity, last 14 days')} <small><a href="#/week">📊 ${X('مراجعة الأسبوع', 'Weekly review')}</a></small></h2><div class="box"><div class="heat">${act.map(a => `<i class="${heatCls(a.n)}" title="${a.d}: ${a.n}"></i>`).join('')}</div></div>
+    ${state.items.length === 0 ? `<div class="box" style="margin-top:14px;text-align:center"><p>${X('ابدأ فاضي أو جرّب بيانات تجريبية', 'Start empty or try sample data')}</p><button class="btn pri" data-act="demo">${X('حمّل بيانات تجريبية', 'Load sample data')}</button></div>` : ''}`;
   }
   function playRow(it) {
     return `<div class="row"><div style="width:52px;flex:none">${coverEl(it, 'wide')}</div><div class="t"><a href="#/item/${it.id}">${esc(it.title)}</a><span class="muted">${sub(it)}</span><div style="margin-top:4px">${bar(it)}</div></div><button class="btn sm" data-act="bump" data-id="${it.id}" data-d="1">+1</button><button class="btn sm" data-act="bump" data-id="${it.id}" data-d="5">+5</button></div>`;
@@ -357,17 +405,11 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   const EN_PLAN_WEEKS = [
     ['الأساسيات: الحروف والنطق، تعريف نفسك، أرقام، أيام وشهور','to be (am/is/are) + this/that','تعرّف نفسك وتسأل أسئلة بسيطة'],
-    ['الأساسيات: الحروف والنطق، تعريف نفسك، أرقام، أيام وشهور','to be (am/is/are) + this/that','تعرّف نفسك وتسأل أسئلة بسيطة'],
-    ['الأسرة، البيت، الأكل، الروتين اليومي','Present simple + have/has + a/an/the','تحكي يومك في 5 جمل'],
     ['الأسرة، البيت، الأكل، الروتين اليومي','Present simple + have/has + a/an/the','تحكي يومك في 5 جمل'],
     ['الشغل، الفلوس، الشراء، الوقت','Questions (what, where, how much) + can/can’t + plurals','تسأل عن سعر وتطلب حاجة في محل'],
-    ['الشغل، الفلوس، الشراء، الوقت','Questions (what, where, how much) + can/can’t + plurals','تسأل عن سعر وتطلب حاجة في محل'],
     ['الأماكن والمواصلات، الطقس، الهوايات','there is/there are + prepositions (in, on, at) + like + verb-ing','تشرح مكان وتوصف طريق'],
-    ['الأماكن والمواصلات، الطقس، الهوايات','there is/there are + prepositions (in, on, at) + like + verb-ing','تشرح مكان وتوصف طريق'],
-    ['اللي حصل: إجازة، أخبار، قصص قصيرة','Past simple (regular + common irregular)','تحكي حاجة حصلت امبارح أو في الأجازة'],
     ['اللي حصل: إجازة، أخبار، قصص قصيرة','Past simple (regular + common irregular)','تحكي حاجة حصلت امبارح أو في الأجازة'],
     ['الخطط والمستقبل، رسائل ومكالمات بسيطة','going to + will + want to + would like','تكتب رسالة قصيرة وتعمل محادثة 3 دقايق'],
-    ['الخطط والمستقبل، رسائل ومكالمات بسيطة','going to + will + want to + would like','تكتب رسالة قصيرة وتعمل محادثة 3 دقايق']
   ];
   function enPlanCurrentWeek(p, todayKey) {
     if (!p.start) return 0;
@@ -824,7 +866,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const linkedNotes = ['book','playlist','cert'].includes(it.type) ? (it.linkedNotes || []).map(x => `<div class="box" style="margin:8px 0"><div class="muted" style="font-size:12px;margin-bottom:5px">${x.created ? dfmt(x.created) : 'ملاحظة مرتبطة'}</div><textarea class="notes" data-linked-note-edit="${x.id}" data-id="${it.id}" rows="3" aria-label="تعديل الملاحظة المرتبطة">${esc(x.text)}</textarea><div class="big-btns"><button class="btn sm pri" data-act="linkedNoteSave" data-id="${it.id}" data-noteid="${x.id}">حفظ التعديل</button><button class="btn sm bad" data-act="linkedNoteDel" data-id="${it.id}" data-noteid="${x.id}">حذف</button></div></div>`).join('') : '';
     return `${hasCover ? `<div class="hero" style="--g:${grad(it)}">${u ? `<img src="${esc(u)}" alt="" onerror="this.remove()">` : ''}<div class="acts"><label class="btn sm" style="cursor:pointer">📷 صورة من الجهاز<input type="file" accept="image/*" id="cfile" hidden></label><button class="btn sm" data-act="coverurl" data-id="${it.id}">🔗 رابط</button>${it.type === 'book' || it.type === 'movie' ? `<button class="btn sm" data-act="autocover" data-id="${it.id}">🔎 تلقائي</button>` : ''}${it.cover ? `<button class="btn sm" data-act="coverrm" data-id="${it.id}">إزالة</button>` : ''}</div></div>` : '<div style="height:6px"></div>'}
     <div class="dhead" ${hasCover ? '' : 'style="margin-top:8px"'}>${hasCover ? `<div class="poster">${coverEl(it)}</div>` : ''}<div class="ttl pg-title"><textarea class="big" rows="2" data-f="title" aria-label="العنوان">${esc(it.title)}</textarea><p class="pg-sub"><span class="chip">${tdef.icon} ${tdef.label}</span></p></div><span class="pg-acts"><button class="favb" data-act="fav" data-id="${it.id}" aria-label="مفضلة">${it.fav ? '⭐' : '☆'}</button><button class="btn sm" data-act="back">→ رجوع</button></span></div>
-    ${hasCover ? `<div class="muted" style="margin-top:8px" id="coverhint">${it.type === 'book' || it.type === 'movie' ? `مفيش صورة؟ <a style="color:var(--ac)" target="_blank" rel="noopener" href="https://www.google.com/search?tbm=isch&q=${title}">دوّر على ${it.type === 'book' ? 'غلاف' : 'بوستر'}</a> وانزّل الصورة وارفعها من الجهاز.` : ''}</div>` : ''}
+    ${hasCover ? `<div class="muted" style="margin-top:8px" id="coverhint">${it.type === 'book' || it.type === 'movie' ? `مفيش صورة؟ <a style="color:var(--ac)" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?tbm=isch&q=${title}">دوّر على ${it.type === 'book' ? 'غلاف' : 'بوستر'}</a> وانزّل الصورة وارفعها من الجهاز.` : ''}</div>` : ''}
     ${prog}${detAlert(it, d)}
     <div class="props"><div class="prop"><label>الأيقونة</label><input data-f="icon" value="${esc(it.icon || '')}" placeholder="${tdef.icon}" maxlength="4"></div>${tdef.fields.filter(f => visible(f, it)).map(f => `<div class="prop"><label>${f[1]}</label>${fieldInput(f, it[f[0]])}</div>`).join('')}</div>
     <h2>☑️ ${todosLabel}${subPct(it) != null ? ` <small class="muted">${subPct(it)}%</small>` : ''}</h2>${subPct(it) != null ? `<div class="bar ${subPct(it) >= 100 ? 'ok' : ''}"><i style="width:${subPct(it)}%"></i></div>` : ''}<div id="todos">${todos}</div>
@@ -893,10 +935,12 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       wipeWarn: wipeSignedIn() ? 'أنت مسجل دخول: المسح هيمسح نسختك على السحابة وعلى كل أجهزتك كمان. لو غلطت تقدر ترجّع نسخة قديمة من الإعدادات (آخر 40 نسخة).' : null,
       lock: {
         title: '🔒 ' + X('قفل التطبيق', 'App lock'), has,
-        desc: X('رقم سري بيتطلب عند فتح التطبيق وبعد ما تغيب عنه ٥ دقايق أو أكتر. ده قفل شاشة بس: البيانات نفسها مش متشفّرة، ومحدش يقدر يفتح التطبيق من غير الرقم، لكن اللي معاه جهازك ومعاه خبرة ممكن يوصلها من المتصفح. لو نسيت الرقم لازم تمسح البيانات.', 'A PIN is required when the app opens and after you have been away for 5 minutes or more. This is a screen lock only: the data is not encrypted. If you forget the PIN you must erase the data.'),
+        label: X('قفل شاشة، مش تشفير', 'Screen lock, not encryption'),
+        desc: X('رقم سري بيتطلب عند فتح التطبيق، وبعد ما تسيبه ٥ دقايق أو أكتر. القفل بيمنع حد يفتح التطبيق من غير الرقم، بس مش بيشفّر البيانات: البيانات محفوظة في المتصفح، وأي حد بيدخل على جهازك ويستخدم أدوات المتصفح يقدر يوصلها من غير الرقم. قفل شاشة الموبايل نفسه هو الحماية الأقوى. ولو نسيت الرقم، لازم تمسح البيانات.', "A PIN is asked for when the app opens, and again after you have been away for 5 minutes or more. The lock stops someone opening the app without the PIN, but it does not encrypt the data: the data is kept in the browser, and anyone who gets into your device and uses the browser's developer tools can read it without the PIN. Your phone's own screen lock is the stronger protection. If you forget the PIN, the data has to be erased."),
         l1: has ? X('رقم جديد (٤ إلى ١٢ رقم)', 'New PIN (4 to 12 digits)') : X('الرقم السري (٤ إلى ١٢ رقم)', 'PIN (4 to 12 digits)'),
         l2: X('أكّد الرقم', 'Confirm PIN'), l0: X('الرقم الحالي', 'Current PIN'),
-        set: has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock'), off: has ? X('إلغاء القفل', 'Turn off lock') : null
+        set: has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock'), off: has ? X('إلغاء القفل', 'Turn off lock') : null,
+        hint: X('٦ أرقام أو أكتر أأمن من ٤. القفل بيبطّأ المحاولات على التطبيق، لكنه مش حماية من التخمين لو حد أخد نسخة من بيانات المتصفح.', "Six digits or more is safer than four. The lock slows attempts inside the app, but it is not protection against guessing if someone copies the browser's data.")
       },
       install: {
         title: '📲 ' + X('التثبيت والعمل بدون نت', 'Install and offline'),
@@ -915,18 +959,23 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function inboxPage() {
     const items = inboxItems();
-    return `<div class="pg-head"><div class="pg-title"><h1>صندوق الوارد</h1></div><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? items.slice().reverse().map(x => `<div class="row"><div class="t"><b>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.text)}</a>` : esc(x.text)}</b><span class="muted">${x.url ? '🔗 ' + esc(linkHost(x.url)) + ' · ' : ''}${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف">🗑</button></div>`).join('') : '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div>'}</div>`;
+    return `<div class="pg-head"><div class="pg-title"><h1>صندوق الوارد</h1></div><span class="chip">${items.length}</span></div><p class="muted">اجمع أي فكرة أو مهمة بسرعة، ورتّبها لاحقًا.</p><div class="qa"><input id="inbox-input" maxlength="240" placeholder="اكتب أي حاجة عايز تفتكرها…"><button class="btn pri" data-act="inboxAdd">＋ إضافة</button></div><div class="box list">${items.length ? items.slice().reverse().map(x => `<div class="row"><div class="t"><b>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.text)}</a>` : esc(x.text)}</b><span class="muted">${x.url ? '🔗 ' + esc(linkHost(x.url)) + ' · ' : ''}${x.created ? dfmt(x.created) : ''}</span></div><button class="btn sm" data-act="inboxTask" data-id="${x.id}">تحويل لمهمة</button><button class="ib2" data-act="inboxDel" data-id="${x.id}" aria-label="حذف">🗑</button></div>`).join('') : '<div class="empty">📭 صندوق الوارد فارغ حاليًا</div>'}</div>`;
   }
+  // The weekly review keeps what he is typing in memory until he saves it. Every render unmounts and remounts the
+  // React screen, so an uncontrolled field would otherwise come back holding the saved value and swallow the edit,
+  // which is what the 60-second sync tick used to do to a half-written review.
+  let rv = { ws: null, good: '', hard: '', next: '' };
   function reviewData() {
     const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
     const r = state.settings.weeklyReviews[ws] || {};
-    return { weekLabel: dfmt(ws), good: r.good || '', hard: r.hard || '', next: r.next || '' };
+    if (rv.ws !== ws) rv = { ws, good: r.good || '', hard: r.hard || '', next: r.next || '' };
+    return { weekLabel: dfmt(ws), good: rv.good, hard: rv.hard, next: rv.next };
   }
   function reviewPage() {
     const r = reviewData();
-    return `<div class="pg-head"><div class="pg-title"><h1>المراجعة الأسبوعية</h1></div></div><p class="muted">الأسبوع الذي يبدأ ${r.weekLabel}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3">${esc(r.good)}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3">${esc(r.hard)}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3">${esc(r.next)}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
+    return `<div class="pg-head"><div class="pg-title"><h1>المراجعة الأسبوعية</h1></div></div><p class="muted">الأسبوع الذي يبدأ ${r.weekLabel}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3" data-mxi="rvg">${esc(r.good)}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3" data-mxi="rvh">${esc(r.hard)}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3" data-mxi="rvn">${esc(r.next)}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
   }
-  function saveWeeklyReview() { const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {}; state.settings.weeklyReviews[ws] = { good: ($('#review-good') || {}).value || '', hard: ($('#review-hard') || {}).value || '', next: ($('#review-next') || {}).value || '', updated: Date.now() }; save(); toast('اتحفظت المراجعة الأسبوعية'); }
+  function saveWeeklyReview() { const d = reviewData(); const ws = C.ymd(C.weekStart(now())); state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {}; state.settings.weeklyReviews[ws] = { good: d.good, hard: d.hard, next: d.next, updated: Date.now() }; save(); toast('اتحفظت المراجعة الأسبوعية'); }
   function exportCalendarICS() {
     const escI = v => String(v || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
     const stamp = d => String(d || '').replace(/-/g, '');
@@ -1558,6 +1607,22 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // The bytes live in IndexedDB (js/photos.js); the expense only keeps {id,w,h,bytes,up} under its own `ph` key,
   // so the synced state stays small and a missing photo can never stop an expense from being saved.
   const PHOTO_BUCKET = () => { const c = state.settings && state.settings.photoCloud; return c && c.on && c.bucket ? String(c.bucket) : ''; };
+  const phPath = id => '/storage/v1/object/' + encodeURIComponent(PHOTO_BUCKET()) + '/' + encodeURIComponent((sbSess && sbSess.uid) || 'u') + '/' + encodeURIComponent(id) + '.jpg';
+  // A receipt that is gone must not leave its picture behind, on this device or in the cloud.
+  async function phCloudDel(id) {
+    if (!id || !PHOTO_BUCKET() || !sbSess) return;
+    try { const tok = await sbToken(); if (!tok) return; await sbFetch(phPath(id), { method: 'DELETE', headers: { Authorization: 'Bearer ' + tok } }); } catch (e) { }
+  }
+  async function phDrop(id) { try { await phDel(id); } catch (e) { } phCloudDel(id); }
+  // Retention: a picture no receipt points at any more, older than a week, is not worth keeping.
+  async function phSweep() {
+    try {
+      const all = await phAll(); if (!all.length) return;
+      const used = new Set(); ((state.exp || {}).tx || []).forEach(t => { if (t && t.ph && t.ph.id) used.add(t.ph.id); });
+      const cut = Date.now() - 7 * 864e5;
+      for (const r of all) { if (!r || !r.id || used.has(r.id)) continue; if (!(Number(r.at) > 0) || Number(r.at) > cut) continue; await phDrop(r.id); }
+    } catch (e) { }
+  }
   const photoUrls = new Map();
   async function photoUrl(id) {
     if (photoUrls.has(id)) return photoUrls.get(id);
@@ -1804,7 +1869,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, d: $('#mxi-d').value || today(), note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'buyadd': buySheet(); break;
       case 'txedit': { const t = e.tx.find(x => x.id === v); if (!t) break; if (t.items && t.items.length) newDraft({ items: t.items.map(i => Object.assign({}, i)), date: t.d, store: t.note, cat: t.cat }, t.src || 'manual', { editId: t.id, photo: t.ph ? Object.assign({}, t.ph) : null }); else buySheet(v); break; }
-      case 'txdel': { const t = e.tx.find(x => x.id === v); if (t) ask(X('تحذف المشتريات دي؟', 'Delete this purchase?'), () => { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); save(); render(); }); break; }
+      case 'txdel': { const t = e.tx.find(x => x.id === v); if (t) ask(X('تحذف المشتريات دي؟', 'Delete this purchase?'), () => { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); if (t.ph && t.ph.id) phDrop(t.ph.id); save(); render(); }); break; }
       case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: $('#mxb2-d').value || today() }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'bsave': budgetSave(); break;
       case 'budget': budgetSheet(); break;
@@ -1850,14 +1915,20 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-mx]'); if (b) { e.preventDefault(); mxClick(b); } });
   document.addEventListener('input', e => {
-    const el = e.target, k = el.dataset && el.dataset.mxi; if (!k) return; const p = k.split('|');
+    const el = e.target, k = el.dataset && el.dataset.mxi;
+    if (k === 'rvg' || k === 'rvh' || k === 'rvn') { rv[k === 'rvg' ? 'good' : k === 'rvh' ? 'hard' : 'next'] = el.value; return; }
+    if (el && el.id && QKEEP.indexOf(el.id) !== -1) { qkeep[el.id] = el.value; }
+    { const fk = fkey(el); if (fk) fkeep[fk] = el.value; }
+    if (el && el.id && el.id.indexOf('newcat-') === 0) ckeep[el.id] = el.value;
+    if (!k) return; const p = k.split('|');
     if (k === 'pt') mx.pasteTxt = el.value; else if (k === 'jt') mx.jsonTxt = el.value;
     else if (k === 'cq') { mx.cq = el.value; debounceSearch('mx-price', () => updateOnly('#mx-price-results', mxCompare())); }
     else if (k === 'buyq') { mx.buyq = el.value; debounceSearch('mx-buy', () => updateOnly('#buy-results', `<div id="buy-results">${mxBuyResults()}</div>`)); }
     else if (mx.draft) { const d = mx.draft; if (k === 'dd') d.d = el.value; else if (k === 'ds') d.store = el.value; else if (k === 'dc') d.cat = el.value; else if (p[0] === 'dn') d.items[+p[1]].n = el.value; else if (p[0] === 'dq') d.items[+p[1]].q = el.value; else if (p[0] === 'dp') d.items[+p[1]].p = el.value; updDraft(); }
   });
   document.addEventListener('change', e => {
-    const el = e.target; if (el.id === 'mx-file') { const f = el.files[0]; if (f) runOcr(f); return; }
+    const el = e.target; if (el.id === 'cfile') { onCoverFile(e); return; } // the cover picker lives on a React-rendered screen, so the handler is delegated here instead of being attached to the node
+    if (el.id === 'mx-file') { const f = el.files[0]; if (f) runOcr(f); return; }
     if (el.id === 'mx-photo') { const f = el.files && el.files[0]; el.value = ''; if (f) photoAttach(f); return; }
     const k = el.dataset && el.dataset.mxi; if (k && k.startsWith('li|')) { const [, li, ii, f] = k.split('|'); const it = (ex().lists.find(x => x.id === li) || { items: [] }).items.find(x => x.id === ii); if (it) { it[f] = mn(el.value); save(); render(); } }
   });
@@ -2261,55 +2332,117 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     });
   }
   let lastRoute = null;
+  // Quick-add rows sit on screens that re-render on a timer and after every tap, and each render remounts the
+  // React tree, so a half-typed task or habit used to vanish. Keep what is typed per field and put it back after
+  // each render; each handler clears its own key once the item is added.
+  const qkeep = {};
+  const QKEEP = ['qat', 'qah', 'newtodo', 'inbox-input', 'inbox-quick'];
+  function qRestore() {
+    for (const id of QKEEP) {
+      const el = document.getElementById(id);
+      if (el && qkeep[id] != null && el.value !== qkeep[id]) el.value = qkeep[id];
+    }
+  }
+  function qClear(id) { qkeep[id] = ''; }
+  // The detail property fields and the English-plan score inputs commit on change, and every render remounts the
+  // React tree, so text typed but not yet committed used to disappear. Keep it per field and put it back after each
+  // render; each commit path clears its own key so a saved value is never overwritten by a stale draft.
+  const fkeep = {};
+  function fkey(el) {
+    if (!el || !el.dataset) return null;
+    if (el.dataset.enTest != null) return 'en|' + el.dataset.enTest;
+    if (el.dataset.f && !el.dataset.new) return 'f|' + (location.hash.split('/')[2] || '') + '|' + el.dataset.f;
+    return null;
+  }
+  function fRestore() {
+    document.querySelectorAll('[data-en-test],[data-f]').forEach(el => {
+      const k = fkey(el);
+      if (k && fkeep[k] != null && el.value !== fkeep[k]) el.value = fkeep[k];
+    });
+  }
+  // The new-category fields commit on Enter or the add button, and every render remounts the React tree, so a
+  // category name typed but not yet added used to vanish. Keep it per field and put it back after each render;
+  // catAdd clears its own key once the category is added.
+  const ckeep = {};
+  function cRestore() {
+    for (const id in ckeep) {
+      const el = document.getElementById(id);
+      if (el && el.value !== ckeep[id]) el.value = ckeep[id];
+    }
+  }
   function render() {
     const y = window.scrollY, route = location.hash || '#/';
     try { renderInner(); } catch (err) { console.error(err); showCrash(err); }
     hydratePhotos();
     try { window.scrollTo(0, route === lastRoute ? y : 0); } catch (e) { }
     lastRoute = route;
+    qRestore();
+    fRestore();
+    cRestore();
   }
   function showCrash(err) {
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b state-error" role="alert"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()), '#/settings': () => mountSettings($('#view'), settingsData()) };
+  // One table owns the render lifecycle for every screen: the route it answers, how React mounts it, the old
+  // template that renders when React is unavailable, and the unmount that clears it. The router and the
+  // unmount sweep both read this table, so a screen is registered in one place instead of three.
+  const MONEY_TABS = ['sum', 'buy', 'loans', 'lists', 'scan', 'items'];
+  const SCREENS = [
+    { route: '#/', mount: () => mountDashboard($('#view'), dashboardData()), unmount: unmountDashboard, old: () => dashboard() + mxMini() },
+    { route: '#/report', mount: () => mountReport($('#view'), reportPageData()), unmount: unmountReport, old: () => reportPage() },
+    { route: '#/inbox', mount: () => mountInbox($('#view'), inboxItems(), dfmt), unmount: unmountInbox, old: () => inboxPage() },
+    { route: '#/more', mount: () => mountMore($('#view')), unmount: unmountMore, old: () => morePage() },
+    { route: '#/review', mount: () => mountReview($('#view'), reviewData()), unmount: unmountReview, old: () => reviewPage() },
+    { route: '#/goals', mount: () => mountGoals($('#view'), sortedGoals().map(goalRowData)), unmount: unmountGoals, old: () => goalsPage() },
+    { route: '#/books', mount: () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), unmount: unmountCollection, old: () => collection(['book'], 'الكتب', '📚') },
+    { route: '#/movies', mount: () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), unmount: unmountCollection, old: () => collection(['movie'], 'الأفلام والمسلسلات', '🎬') },
+    { route: '#/plans', mount: () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), unmount: unmountCollection, old: () => collection(['plan'], 'الخطط والإجازات', '🗺️') },
+    { route: '#/learning', mount: () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), unmount: unmountLearning, old: () => englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓') },
+    { route: '#/tasks', mount: () => mountTasks($('#view'), tasksData()), unmount: unmountTasks, old: () => tasks() },
+    { route: '#/habits', mount: () => mountHabits($('#view'), habitsData()), unmount: unmountHabits, old: () => habits() },
+    { route: '#/week', mount: () => mountWeek($('#view'), weekData()), unmount: unmountWeek, old: () => week() },
+    { route: '#/calendar', mount: () => mountCalendar($('#view'), calendarData()), unmount: unmountCalendar, old: () => calendar() },
+    { route: '#/day', mount: () => mountDay($('#view'), dayData()), unmount: unmountDay, old: () => dayView() },
+    { route: '#/yearplan', mount: () => mountYearPlan($('#view'), yearPlanData()), unmount: unmountYearPlan, old: () => yearPlan() },
+    // every money tab mounts on React; money_() is the old template that renders when React is unavailable
+    { route: '#/money', react: () => MONEY_TABS.indexOf(mx.tab) > -1, mount: () => mountMoney($('#view'), moneyData()), unmount: unmountMoney, old: () => money_() },
+    { route: '#/settings', mount: () => mountSettings($('#view'), settingsData()), unmount: unmountSettings, old: () => settings() },
+    { pattern: /^#\/item\/(.+)$/, mount: m => mountDetail($('#view'), detailData(m[1])), unmount: unmountDetail, old: m => detail(m[1]) },
+  ];
+  const screenFor = h => SCREENS.find(s => (s.pattern ? s.pattern.test(h) : s.route === h));
+  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), { items: inboxItems(), dfmt }), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()), '#/settings': () => mountSettings($('#view'), settingsData()) };
   function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); unmountMoney(); unmountSettings(); }
   // A React mount that throws would leave the screen blank because the router renders nothing for this route.
   // forceOld makes the next pass use the old string templates instead.
   let forceOld = false;
   const reactOK = () => !forceOld && !!(window.React && window.ReactDOM && window.htm);
+  // A React mount that throws falls back to the old templates, and that fallback used to leave nothing behind but a
+  // console line: the screen looked fine, so nobody could tell a converted screen had stopped working. This keeps the
+  // last 20 failures in memory, with which route, which renderer ended up on screen and the error, and exposes them as
+  // window.__renderDiag for inspection. Nothing is shown to him and nothing is stored.
+  const renderDiag = [];
+  function diagPush(entry) { try { renderDiag.push(entry); if (renderDiag.length > 20) renderDiag.shift(); window.__renderDiag = renderDiag; } catch (e) { } }
+  const diagNow = () => { try { return new Date().toISOString(); } catch (e) { return ''; } };
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { pinOpenFrom(); autoLog(); genRecurring(); }
     const h = location.hash || '#/'; const m = h.match(/^#\/item\/(.+)$/);
-    let html, cur = h;
-    let reactFn = null;
-    if (m) { html = (reactOK()) ? null : detail(m[1]); if (html === null) reactFn = () => mountDetail($('#view'), detailData(m[1])); } // React: js/detail-react.js
-    else if (h === '#/tasks') html = (reactOK()) ? null : tasks(); // React: js/tasks-react.js
-    else if (h === '#/habits') html = (reactOK()) ? null : habits(); // React: js/habits-react.js
-    else if (h === '#/week') html = (reactOK()) ? null : week(); // React: js/week-react.js
-    else if (h === '#/more') html = (reactOK()) ? null : morePage(); // React: js/more-react.js
-    else if (h === '#/inbox') html = (reactOK()) ? null : inboxPage(); // React trial: js/inbox-react.js
-    else if (h === '#/review') html = (reactOK()) ? null : reviewPage(); // React: js/review-react.js
-    else if (h === '#/books') html = (reactOK()) ? null : collection(['book'], 'الكتب', '📚'); // React: js/collection-react.js
-    else if (h === '#/movies') html = (reactOK()) ? null : collection(['movie'], 'الأفلام والمسلسلات', '🎬'); // React: js/collection-react.js
-    else if (h === '#/learning') html = (reactOK()) ? null : englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓'); // React: js/learning-react.js
-    else if (h === '#/plans') html = (reactOK()) ? null : collection(['plan'], 'الخطط والإجازات', '🗺️'); // React: js/collection-react.js
-    else if (h === '#/calendar') html = (reactOK()) ? null : calendar(); // React: js/calendar-react.js
-    else if (h === '#/day') html = (reactOK()) ? null : dayView(); // React: js/day-react.js
-    else if (h === '#/goals') html = (reactOK()) ? null : goalsPage(); // React: js/goals-react.js
-    else if (h === '#/yearplan') html = (reactOK()) ? null : yearPlan(); // React: js/yearplan-react.js
-    else if (h === '#/money') html = (reactOK() && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists' || mx.tab === 'scan' || mx.tab === 'items')) ? null : money_(); // React: js/money-react.js (every money tab; money_() kept as the fallback when React is unavailable)
-    else if (h === '#/report') html = (reactOK()) ? null : reportPage(); // React: js/report-react.js
-    else if (h === '#/settings') html = (reactOK()) ? null : settings(); // React: js/settings-react.js
-    else { html = (reactOK()) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
+    const hit = screenFor(h), screen = hit || SCREENS[0];
+    const cur = hit ? h : '#/';
+    const useReact = reactOK() && (!screen.react || screen.react());
+    const html = useReact ? null : screen.old(m);
+    const reactFn = useReact ? () => screen.mount(m) : null;
     if (html === null) {
       unmountReactPages();
-      try { (reactFn || REACT_MOUNT[h])(); }
+      try { reactFn(); }
       catch (err) {
         console.error('React mount failed, falling back to the old templates', err);
+        diagPush({ at: diagNow(), route: h, renderer: 'react', error: String((err && err.message) || err) });
         forceOld = true;
-        try { renderInner(); } finally { forceOld = false; }
+        try { renderInner(); diagPush({ at: diagNow(), route: h, renderer: 'old', fallback: 'ok' }); }
+        catch (err2) { diagPush({ at: diagNow(), route: h, renderer: 'old', fallback: 'failed', error: String((err2 && err2.message) || err2) }); throw err2; }
+        finally { forceOld = false; }
         return;
       }
     } else { unmountReactPages(); $('#view').innerHTML = html; }
@@ -2318,7 +2451,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
     ensureButtonLabels();
     document.body.classList.remove('menu');
-    if (m) { const el = $('#cfile'); if (el) el.onchange = onCoverFile; }
     const ii = $('#ifile'); if (ii) ii.onchange = onImportFile;
     $('#top-title').textContent = (NAV.find(n => n[0] === cur) || [0, 0, m ? 'تفاصيل' : 'سبيلي'])[2];
   }
@@ -2341,7 +2473,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     try { if (had) s.__hist = true; else { history.pushState({ sabeeliSheet: 1 }, ''); s.__hist = true; } } catch (e) { }
     ensureButtonLabels(); return s;
   }
-  function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); clearTimeout(backTimer); backTimer = setTimeout(() => { sheetBack = 0; flushGo(); }, 800); } } catch (e) { } } if (pomo) { pomo.run = false; } }
+  function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); setTimeout(extCheck, 0); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); clearTimeout(backTimer); backTimer = setTimeout(() => { sheetBack = 0; flushGo(); }, 800); } } catch (e) { } } if (pomo) { pomo.run = false; } }
   function addChooser() { sheet(`<h3>إضافة جديد</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-act="add" data-t="${k}">${v.icon}<br>${v.label}</button>`).join('')}<button data-act="tpls">📋<br>قوالب جاهزة</button></div>`); }
   function addForm(type, preset) {
     const t = T[type]; preset = preset || {};
@@ -2429,17 +2561,33 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     sheet(`<h3>📦 ${X('معاينة النسخة الاحتياطية','Backup preview')}</h3><p class="muted">${X('راجع محتويات الملف قبل استبدال بيانات التطبيق.','Review the backup contents before replacing app data.')}</p><div class="import-preview-grid"><div class="box"><b>${v.items.length}</b><div class="muted">${X('عنصر','Items')}</div></div><div class="box"><b>${(v.log||[]).filter(l=>l.k==='p'&&l.kind!=='break').length}</b><div class="muted">${X('جلسة تركيز','Focus sessions')}</div></div><div class="box"><b>${expCounts}</b><div class="muted">${X('سجل مالي','Finance records')}</div></div><div class="box"><b>${lost}</b><div class="muted">${X('عناصر غير صالحة تم استبعادها','Invalid items excluded')}</div></div></div><div class="box list">${counts.length ? counts.map(x=>`<div class="row"><span>${x.label}</span><b>${x.n}</b></div>`).join('') : `<div class="empty">${X('لا توجد عناصر','No items')}</div>`}</div><div class="muted">${X('البيانات الحالية على هذا الجهاز','Current items on this device')}: ${state.items.length}. ${X('سيتم حفظ نسخة منها قبل الاستبدال.','A copy will be saved before replacement.')}</div>${lost ? `<p class="muted" style="color:var(--warn)">⚠️ ${X('بعض السجلات غير الصالحة سيتم استبعادها.','Some invalid records will be excluded.')}</p>` : ''}<div class="big-btns"><button class="btn pri" data-act="importConfirm">${X('تأكيد الاستعادة','Confirm restore')}</button><button class="btn" data-act="importCancel">${X('إلغاء','Cancel')}</button></div>`);
     return true;
   }
+  // The import used to end on a one-line toast. It now says what actually changed on this device: per type before -> after,
+  // plus focus sessions and money records, so a restore can be checked instead of trusted.
+  let lastImportReport = null;
+  const moneyCount = e => e ? ['tx','inc','loans','lists','fixed','errands','savingsGoals'].reduce((n,k)=>n+(Array.isArray(e[k])?e[k].length:0),0) : 0;
+  const countByType = items => { const m = {}; (items||[]).forEach(i => { if (i && i.type) m[i.type] = (m[i.type]||0)+1; }); return m; };
+  const importSnapshot = s => ({ items: (s.items||[]).length, byType: countByType(s.items), log: (s.log||[]).length, money: moneyCount(s.exp) });
+  function showImportReport(before, after) {
+    const types = [['task','المهام','Tasks'],['habit','العادات','Habits'],['book','الكتب','Books'],['movie','الأفلام','Movies'],['playlist','الكورسات','Courses'],['cert','الشهادات','Certificates'],['plan','الخطط','Plans']];
+    const rows = types.map(([k,a,e]) => ({ label: X(a,e), b: before.byType[k]||0, a: after.byType[k]||0 })).map(r => Object.assign(r, { d: r.a - r.b })).filter(r => r.b || r.a);
+    lastImportReport = { before, after, rows };
+    const dl = d => d === 0 ? '—' : (d > 0 ? '+' + d : String(d));
+    sheet(`<h3>📦 ${X('تقرير الاستيراد','Import report')}</h3><p class="muted">${X('إيه اللي اتغير على الجهاز بعد الاستعادة.','What changed on this device after the restore.')}</p><div class="box list">${rows.length ? rows.map(r => `<div class="row"><span>${esc(r.label)}</span><b>${r.b} → ${r.a} <small class="muted">${dl(r.d)}</small></b></div>`).join('') : `<div class="empty">${X('مفيش عناصر','No items')}</div>`}</div><div class="box list"><div class="row"><span>${X('جلسات التركيز','Focus sessions')}</span><b>${before.log} → ${after.log} <small class="muted">${dl(after.log - before.log)}</small></b></div><div class="row"><span>${X('سجلات مالية','Finance records')}</span><b>${before.money} → ${after.money} <small class="muted">${dl(after.money - before.money)}</small></b></div></div><div class="big-btns"><button class="btn pri" data-act="importdone">${X('تمام','Done')}</button></div>`);
+  }
   function confirmImport() {
     const v = pendingImport; if (!v) return;
     pendingImport = null;
     try { localStorage.setItem(KEY + '_prev', JSON.stringify(state)); } catch (e) { }
+    const before = importSnapshot(state);
     v.items.forEach(it => { if (['book', 'movie', 'cert', 'playlist'].includes(it.type) && isFin(it) && !it.doneDate) it.doneDate = '0000-00-00'; });
-    state = v; save(); closeSheet(); toast(X('تم الاستيراد: ','Imported: ') + v.items.length + X(' عنصر',' items')); go('#/');
+    state = v; save();
+    showImportReport(before, importSnapshot(state)); // replaces the preview sheet in place; the home screen comes when he closes it
   }
   function onImportFile(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => doImport(String(r.result)); r.readAsText(f); e.target.value = ''; }
 
   function quickAdd() {
     const i = $('#qat'); const v = i.value.trim(); if (!v) { toast('اكتب المهمة الأول'); i.focus(); return; }
+    qClear('qat');
     qaFreq = $('#qaf').value;
     const it = Object.assign({ id: uid(), type: 'task', title: v, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: qaFreq });
     if (tf.cat !== 'all') it.cat = tf.cat;
@@ -2447,6 +2595,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function quickAddHabit() {
     const i = $('#qah'); const v = i.value.trim(); if (!v) { toast('اكتب العادة الأول'); i.focus(); return; }
+    qClear('qah');
     qhFreq = $('#qahf').value;
     state.items.push(Object.assign({ id: uid(), type: 'habit', title: v, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.habit, { freq: qhFreq }));
     state.fresh = false; save(); toast('تمت إضافة العادة'); render(); const n = $('#qah'); if (n) n.focus();
@@ -2519,7 +2668,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       }
       case 'todo': it.todos[+b.dataset.i].d = !it.todos[+b.dataset.i].d; save(); render(); break;
       case 'deltodo': it.todos.splice(+b.dataset.i, 1); save(); render(); break;
-      case 'addtodo': { const i = $('#newtodo'); if (i.value.trim()) { it.todos = it.todos || []; it.todos.push({ t: i.value.trim(), d: false }); save(); render(); $('#newtodo').focus(); } break; }
+      case 'addtodo': { const i = $('#newtodo'); if (i.value.trim()) { qClear('newtodo'); it.todos = it.todos || []; it.todos.push({ t: i.value.trim(), d: false }); save(); render(); $('#newtodo').focus(); } break; }
       case 'subtaskAdd': { const el = $('#new-subtask'), v = el && el.value.trim(); if (!it || !v) break; it.subtasks = Array.isArray(it.subtasks) ? it.subtasks : []; it.subtasks.push({ id: uid(), t: v.slice(0,500), done: false, updated: Date.now() }); save(); render(); break; }
       case 'subtaskTick': { if (!it || !Array.isArray(it.subtasks)) break; const st = it.subtasks.find(x => x.id === b.dataset.subid); if (!st) break; st.done = !st.done; st.updated = Date.now(); save(); render(); break; }
       case 'subtaskDel': { if (!it || !Array.isArray(it.subtasks)) break; const sid = b.dataset.subid; addTombstone('subtask', sid); it.subtasks = it.subtasks.filter(x => x.id !== sid); save(); render(); break; }
@@ -2531,7 +2680,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'fav': it.fav = !it.fav; save(); render(); break;
       case 'back': if (history.length > 1) history.back(); else go('#/'); break;
       case 'qadd': quickAdd(); break;
-      case 'inboxAdd': case 'inboxAddQuick': { const el = a === 'inboxAddQuick' ? $('#inbox-quick') : $('#inbox-input'); const text = el && el.value.trim(); if (!text) { if (el) el.focus(); break; } const u = linkUrl(text); if (u) { linkSheet(u); break; } inboxItems().push({ id: uid(), text, created: C.ymd(now()) }); save(); toast('اتضافت لصندوق الوارد'); render(); break; }
+      case 'inboxAdd': case 'inboxAddQuick': { const el = a === 'inboxAddQuick' ? $('#inbox-quick') : $('#inbox-input'); const text = el && el.value.trim(); if (!text) { if (el) el.focus(); break; } if (el && el.id) qClear(el.id); const u = linkUrl(text); if (u) { linkSheet(u); break; } inboxItems().push({ id: uid(), text, created: C.ymd(now()) }); save(); toast('اتضافت لصندوق الوارد'); render(); break; }
       case 'linkSave': linkSave(); break;
       case 'inboxDel': { addTombstone('inbox', id); state.settings.inbox = inboxItems().filter(x => x.id !== id); save(); render(); break; }
       case 'inboxTask': { const x = inboxItems().find(z => z.id === id); if (!x) break; addTombstone('inbox', id); state.items.push(Object.assign({ id: uid(), type: 'task', title: x.text, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: 'once', due: C.ymd(now()) })); state.settings.inbox = inboxItems().filter(z => z.id !== id); save(); toast('اتحولت لمهمة'); go('#/tasks'); break; }
@@ -2566,6 +2715,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'restoreprev': { try { const raw = localStorage.getItem(KEY + '_prev'); if (raw) doImport(raw); } catch (e) { } break; }
       case 'snaprest': { snapRestore(+(b.dataset.i || 0)); break; }
       case 'importConfirm': confirmImport(); break;
+      case 'importdone': closeSheet(); go('#/'); break;
       case 'importCancel': pendingImport = null; closeSheet(); break;
       case 'reloadapp': location.reload(); break;
       case 'snooze': state.settings.bkSnooze = Date.now() + 864e5; save(); render(); break;
@@ -2598,6 +2748,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'accent': applyAccent(b.dataset.v, true); render(); break;
       case 'theme': if (b.dataset.v === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', b.dataset.v); try { localStorage.setItem(KEY + '_theme', b.dataset.v); } catch (e) { } if (window.dsApply) window.dsApply(); syncThemeColor(); render(); break;
       case 'export': exportJson(); markBackup(); break;
+      case 'saveretry': save(); if (!saveFailed) toast(X('اتحفظ خلاص', 'Saved now')); break;
       case 'showjson': $('#jsonbox').innerHTML = `<textarea id="jtxt" rows="6" dir="ltr" style="margin-top:8px"></textarea><div class="big-btns"><button class="btn" data-act="copyjson">نسخ</button><button class="btn pri" data-act="importtxt">استيراد من النص</button></div>`; $('#jtxt').value = JSON.stringify(state); break;
       case 'copyjson': $('#jtxt').select(); try { document.execCommand('copy'); toast('تم النسخ'); } catch (e) { toast('حدد النص وانسخه'); } break;
       case 'importtxt': doImport($('#jtxt').value); break;
@@ -2617,7 +2768,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     renderCmd(); $('#cmdq').addEventListener('input', renderCmd); setTimeout(() => $('#cmdq') && $('#cmdq').focus(), 40);
   }
   function setCats(g, l) { state.settings.cats = state.settings.cats || {}; if (l) state.settings.cats[g] = l; else delete state.settings.cats[g]; save(); render(); }
-  function catAdd(g) { const el = $('#newcat-' + g); const v = el && el.value.trim(); if (!v) return; const l = catList(g).slice(); if (l.includes(v)) { toast('التصنيف موجود'); return; } l.push(v); setCats(g, l); }
+  function catAdd(g) { const el = $('#newcat-' + g); const v = el && el.value.trim(); if (!v) return; const l = catList(g).slice(); if (l.includes(v)) { toast('التصنيف موجود'); return; } l.push(v); delete ckeep['newcat-' + g]; setCats(g, l); }
   document.addEventListener('change', e => {
     if (e.target && e.target.dataset && e.target.dataset.enDay) {
       const p = enPlanState(), k = e.target.dataset.enDay;
@@ -2629,8 +2780,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     if (e.target && e.target.dataset && e.target.dataset.enTest != null) {
       const p = enPlanState(), w = String(Math.max(1, Math.min(12, Number(e.target.dataset.enTest) || 1))), raw = e.target.value.trim();
-      if (raw !== '' && (!/^\d+$/.test(raw) || Number(raw) < 0 || Number(raw) > 15)) { e.target.value = p.tests[w] && p.tests[w].score != null ? p.tests[w].score : ''; toast(X('الدرجة لازم تكون من 0 إلى 15','Score must be from 0 to 15')); return; }
+      if (raw !== '' && (!/^\d+$/.test(raw) || Number(raw) < 0 || Number(raw) > 15)) { delete fkeep['en|' + w]; e.target.value = p.tests[w] && p.tests[w].score != null ? p.tests[w].score : ''; toast(X('الدرجة لازم تكون من 0 إلى 15','Score must be from 0 to 15')); return; }
       const score = raw === '' ? null : Number(raw);
+      delete fkeep['en|' + w];
       p.tests[w] = { score, _u: Date.now() }; save(); toast(X('تم حفظ الدرجة','Score saved')); return;
     }
     if (e.target.id === 'day-date') { dayViewDate = e.target.value || C.ymd(now()); render(); return; }
@@ -2647,6 +2799,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     const el = e.target; const k = el.dataset && el.dataset.f; if (!k || el.dataset.new) return;
     const id = location.hash.split('/')[2]; const it = find(id); if (!it) return;
+    delete fkeep['f|' + id + '|' + k];
     const f = T[it.type].fields.find(x => x[0] === k);
     let v = el.value; if (f && (f[2] === 'num')) v = C.num(v); if (k === 'rating') v = C.num(v);
     if (it.type === 'task' && (k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) { delete it[k]; addTombstone(k === 'startTime' ? 'taskField_startTime' : 'taskField_durationMin', it.id); save(); render(); return; }
@@ -2698,12 +2851,27 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   syncThemeColor(); try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncThemeColor); } catch (e) { }
   pwaInit();
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+  // Another tab changed the data while this one has a form open: the state is already the newer one, the screen is not.
+  // Say so plainly instead of leaving him looking at stale numbers, and catch up as soon as the form closes.
+  let extStale = false;
+  function extBar(show) {
+    let b = document.getElementById('extbar');
+    if (!show) { if (b) b.remove(); return; }
+    if (b) return;
+    b = document.createElement('div'); b.id = 'extbar'; b.className = 'extbar'; b.setAttribute('role', 'status');
+    const sp = document.createElement('span'); sp.textContent = X('البيانات اتغيّرت في تاب تاني', 'Data changed in another tab');
+    const bt = document.createElement('button'); bt.type = 'button'; bt.textContent = X('تحديث', 'Refresh');
+    bt.onclick = () => { extStale = false; extBar(false); try { render(); } catch (e) { } };
+    b.appendChild(sp); b.appendChild(bt); document.body.appendChild(b);
+  }
+  function extCheck() { if (!extStale) return; extStale = false; extBar(false); try { render(); } catch (e) { } }
   window.addEventListener('storage', ev => {
     if (ev.key !== KEY || !ev.newValue) return;
     try {
       const v = C.validate(JSON.parse(ev.newValue)); if (!v) return;
       state = v; dataRevision++; summaryCache.clear(); const ae = document.activeElement;
-      if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) render();
+      if (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) { extStale = false; extBar(false); render(); }
+      else { extStale = true; extBar(true); }
     } catch (e) { }
   });
   // Another tab signed in or out: follow it here instead of keeping a stale session until reload.
@@ -2732,6 +2900,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const SBU = 'https://vflpbpjxxpyqobksabde.supabase.co', SBK = 'sb_publishable_SfXmk38uQDNN2m5FwP2dtg_uRIkcdL0';
   const SKEY = KEY + '_sb', MKEY = KEY + '_sbmeta';
   let sbSess = null, sbMeta = { rev: 0, uid: null, dirty: false, last: 0 }, sbBusy = false, sbRetryPending = false, sbMsg = '', sbT = null, sbVer = 0, sbSent = '';
+  let sbTokWhy = '';
   try { sbSess = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { }
   try { sbMeta = Object.assign(sbMeta, JSON.parse(localStorage.getItem(MKEY) || 'null') || {}); } catch (e) { }
   const sbSaveMeta = () => { try { localStorage.setItem(MKEY, JSON.stringify(sbMeta)); } catch (e) { } };
@@ -2761,17 +2930,29 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       if (st && st.rt !== sbSess.rt) { sbSess = st; if (Date.now() <= sbSess.exp - 60000) return sbSess.at; }
       const usedRt = sbSess.rt;
       const r = await sbFetch('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: usedRt }) });
-      if (r.ok && r.json && r.json.access_token) sbSetSess(r.json);
+      if (r.ok && r.json && r.json.access_token) { sbSetSess(r.json); sbTokWhy = ''; }
       else if (r.status === 400 || r.status === 401) {
         const st2 = sbStored();
         if (st2 && st2.rt !== usedRt && !again) { sbSess = st2; return sbToken(true); } // the other tab won the race: use its session instead of signing out
+        sbTokWhy = r.status === 400 ? 'rev' : 'out';
         sbSess = null; sbSaveSess(); return null;
       }
-      else throw new Error('net');
+      else throw new Error('netx');
     }
     return sbSess.at;
   }
   function tombstones() { state.settings = state.settings || {}; return Array.isArray(state.settings._tombstones) ? state.settings._tombstones : (state.settings._tombstones = []); }
+  // Tombstones stop a deleted row coming back from another device's copy, but they are carried in every full sync,
+  // so they are trimmed: entries older than the window go, and the list keeps only the newest TOMB_MAX.
+  // The trade-off is deliberate: a device that stays offline longer than TOMB_DAYS could bring back a delete.
+  const TOMB_DAYS = 90, TOMB_MAX = 400;
+  function pruneTombstones() {
+    const a = tombstones(); if (a.length < 2) return;
+    const cut = Date.now() - TOMB_DAYS * 864e5;
+    let keep = a.filter(x => x && x.kind && x.id && (!x.at || x.at >= cut));
+    if (keep.length > TOMB_MAX) keep = keep.slice().sort((p, q) => (q.at || 0) - (p.at || 0)).slice(0, TOMB_MAX);
+    if (keep.length !== a.length) state.settings._tombstones = keep;
+  }
   function addTombstone(kind, id) { if (!id) return; const a = tombstones(); if (!a.some(x => x && x.kind === kind && x.id === id)) a.push({ kind, id, at: Date.now() }); }
   function removeTombstone(kind, id) { state.settings._tombstones = tombstones().filter(x => !(x && x.kind === kind && x.id === id)); }
   function applyTombstones(data) {
@@ -2801,6 +2982,25 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const dead = new Set([...tm.values()].map(x => x.kind + '|' + x.id));
     const settings = Object.assign({}, sb, sa, { _tombstones: [...tm.values()] });
     if (Array.isArray(sa.inbox) || Array.isArray(sb.inbox)) { const im = new Map(); (sa.inbox || []).forEach(x => im.set(x.id, x)); (sb.inbox || []).forEach(x => { if (!im.has(x.id)) im.set(x.id, x); }); settings.inbox = [...im.values()].filter(x => !dead.has('inbox|' + x.id)); }
+    if (sa.weeklyReviews || sb.weeklyReviews) {
+      // Per week, the copy written last wins. A plain Object.assign let this device's week always beat the other's,
+      // even when the other device wrote that week later.
+      const wr = {}, A = sa.weeklyReviews || {}, B = sb.weeklyReviews || {};
+      new Set([...Object.keys(A), ...Object.keys(B)]).forEach(k => {
+        const x = A[k], y = B[k];
+        if (!x) { wr[k] = y; return; }
+        if (!y) { wr[k] = x; return; }
+        wr[k] = (Number(x.updated) || 0) >= (Number(y.updated) || 0) ? x : y;
+      });
+      settings.weeklyReviews = wr;
+    }
+    if (Array.isArray(sa.goals) || Array.isArray(sb.goals)) {
+      // goals merge per record by newest edit instead of the whole array from this device winning
+      const gm = new Map();
+      (sb.goals || []).forEach(g => { if (g && g.id) gm.set(g.id, g); });
+      (sa.goals || []).forEach(g => { if (!g || !g.id) return; const prev = gm.get(g.id); if (!prev || utOf(g) >= utOf(prev)) gm.set(g.id, g); });
+      settings.goals = [...gm.values()];
+    }
     if (sa.weeklyReviews || sb.weeklyReviews) settings.weeklyReviews = Object.assign({}, sb.weeklyReviews || {}, sa.weeklyReviews || {});
     const mergeEnPlan = (left, right) => {
       if (!left && !right) return undefined;
@@ -2835,7 +3035,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     b.items.forEach(i => {
       const old = itemMap.get(i.id);
       if (!old) { itemMap.set(i.id, i); return; }
-      const mergedItem = Object.assign({}, i, old);
+      // newest edit wins per record; with no edit time on either side this device keeps winning, as before
+      const newer = utOf(i) > utOf(old) ? i : old, older = newer === i ? old : i;
+      const mergedItem = Object.assign({}, older, newer);
       { const da = old.done, db = i.done, isM = x => x && typeof x === 'object' && !Array.isArray(x); if (isM(da) || isM(db)) mergedItem.done = Object.assign({}, isM(db) ? db : {}, isM(da) ? da : {}); } // ticks from both devices are kept
       for (const key of ['subtasks','linkedNotes']) {
         if (Array.isArray(old[key]) || Array.isArray(i[key])) {
@@ -2873,20 +3075,22 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function sbStat(t) { sbMsg = t; const el = $('#sbstat'); if (el) el.innerHTML = sbStatHtml(); }
   function sbStatKind() {
     if (sbMsg === 'busy') return 'loading';
-    if (sbMsg === 'err' || sbMsg === 'newer' || sbMsg === 'out') return 'error';
+    if (sbMsg === 'err' || sbMsg === 'newer' || sbMsg === 'out' || sbMsg === 'rev') return 'error';
     return '';
   }
   function sbStatHtml() {
-    if (!sbSess) return '';
+    if (!sbSess && sbMsg !== 'out' && sbMsg !== 'rev') return '';
     return stateHtml(sbStatKind(), sbStatText());
   }
   function sbStatText() {
-    if (!sbSess) return '';
+    if (!sbSess && sbMsg !== 'out' && sbMsg !== 'rev') return '';
     if (sbMsg === 'busy') return X('بيتزامن...', 'Syncing...');
     if (sbMsg === 'off') return X('مفيش نت دلوقتي. التعديلات متحفوظة على الجهاز وهتتزامن أول ما النت يرجع.', 'Offline. Changes are saved on this device and will sync when you are back online.');
     if (sbMsg === 'err') return X('حصلت مشكلة في المزامنة. التعديلات لسه على جهازك، وهنحاول تاني.', 'Sync problem. Your changes are still on this device; will retry.');
     if (sbMsg === 'newer') return X('بيانات السحابة محفوظة بنسخة أحدث من التطبيق ده. حدّث التطبيق (أغلقه وافتحه تاني). المزامنة موقوفة ولم يتم تغيير أي حاجة.', 'Cloud data was saved by a newer version of the app. Update the app (close and reopen it). Sync is paused and nothing was changed.');
-    if (sbMsg === 'out') return X('الجلسة انتهت، سجّل دخول تاني.', 'Session ended, please sign in again.');
+    if (sbMsg === 'offx') return X('مفيش نت والجلسة محتاجة تتجدد. بياناتك على الجهاز زي ما هي، وهنحاول تاني أول ما النت يرجع.', 'No connection and the session needs to refresh. Your data is still on this device; we will try again when you are back online.');
+    if (sbMsg === 'out') return X('الجلسة انتهت. بياناتك على الجهاز زي ما هي — سجّل دخول تاني عشان تتزامن.', 'Session ended. Your data is still on this device — sign in again to sync.');
+    if (sbMsg === 'rev') return X('الجلسة اتلغت من السيرفر (يمكن سجّلت خروج من جهاز تاني). بياناتك على الجهاز زي ما هي — سجّل دخول تاني.', 'The session was revoked on the server (maybe you signed out on another device). Your data is still on this device — sign in again.');
     const t = sbMeta.last ? new Date(sbMeta.last).toLocaleTimeString(isEn() ? 'en-US' : 'ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) : '';
     return (sbMeta.dirty ? X('فيه تعديلات لسه متتزامنتش', 'Changes pending sync') : X('متزامن ✓', 'Synced ✓')) + (t ? ' · ' + t : '');
   }
@@ -2899,6 +3103,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   async function sbSync() {
     if (!sbSess) return;
     if (sbBusy) { sbRetryPending = true; return; }
+    sbBusy = true;
+    try { await sbSyncLocked(); }
+    catch (e) { }
+    finally { sbBusy = false; const retry = sbRetryPending; sbRetryPending = false; if (retry && sbSess && sbMeta.dirty && navigator.onLine !== false) { clearTimeout(sbT); sbT = setTimeout(sbSync, 350); } }
+  }
+  // The lock covers the whole run, the account-switch question included, so a second tab, a sign-in and an
+  // automatic sync can never reach that question at the same time and write twice.
+  async function sbSyncLocked() {
     const accountChanged = sbMeta.uid !== sbSess.uid;
     let switchChoice = 'merge';
     if (accountChanged && !sbEmpty()) {
@@ -2906,10 +3118,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       if (choice === 'cloud') switchChoice = 'cloud'; else if (choice === 'merge') switchChoice = 'merge'; else { sbStat(''); return; }
     }
     if (navigator.onLine === false) { sbStat('off'); return; }
-    sbBusy = true; sbStat('busy');
+    sbStat('busy');
     try {
       for (let round = 0; round < 3; round++) {
-        const tok = await sbToken(); if (!tok) { sbStat('out'); return; }
+        const tok = await sbToken(); if (!tok) { sbStat(sbTokWhy || 'out'); return; }
         const H = { Authorization: 'Bearer ' + tok };
         // cheap check first: when this device is in sync and has nothing to send, ask only for the revision number
         if (sbMeta.uid === sbSess.uid && !sbMeta.dirty && !sbEmpty()) {
@@ -2959,7 +3171,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         if (!sbMeta.dirty) break;
       }
       sbStat('');
-    } catch (e) { sbStat(navigator.onLine === false || (e && e.message === 'net') || (e && e.name === 'TypeError') ? 'off' : 'err'); }
+    } catch (e) { sbStat(navigator.onLine === false || (e && e.message === 'net') || (e && e.name === 'TypeError') ? 'off' : (e && e.message === 'netx' ? 'offx' : 'err')); }
     finally { sbBusy = false; const retry = sbRetryPending; sbRetryPending = false; if (retry && sbSess && sbMeta.dirty && navigator.onLine !== false) { clearTimeout(sbT); sbT = setTimeout(sbSync, 350); } }
   }
   async function sbLogin() {
@@ -3007,21 +3219,40 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         try {
           const r = up ? await sbFetch('/auth/v1/signup', { method: 'POST', body: JSON.stringify({ email: e1, password: p1 }) }) : await sbFetch('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: e1, password: p1 }) });
           if (r.ok && r.json && r.json.access_token) { sbSetSess(r.json); sbMsg = ''; close(); toast(X('اتسجّل الدخول، بيتزامن...', 'Signed in, syncing...')); render(); await sbSync(); render(); return; }
-          if (up && r.ok && r.json) { mode = 'in'; paint(); d.querySelector('#aem').value = e1; d.querySelector('#amsg').textContent = X('بعتنالك إيميل تأكيد. افتحه واضغط على الرابط، وبعدين سجّل دخول هنا. (بص في الرسايل المزعجة لو ما لقيتوش)', 'We sent you a confirmation email. Open it and tap the link, then sign in here. (Check spam if you cannot find it.)'); return; }
+          if (up && r.ok && r.json) {
+            mode = 'in'; paint(); d.querySelector('#aem').value = e1;
+            const m2 = d.querySelector('#amsg');
+            if (m2) {
+              m2.textContent = X('بعتنالك إيميل تأكيد. افتحه واضغط على الرابط، وبعدين سجّل دخول هنا. (بص في الرسايل المزعجة لو ما لقيتهوش) لو الإيميل ما وصلش بعد ٥ دقايق، ابعت تاني.', "We sent you a confirmation email. Open it and tap the link, then sign in here. (Check spam if you cannot find it.) If it has not arrived in 5 minutes, send it again.");
+              const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'btn sm'; rb.id = 'aresend'; rb.textContent = X('ابعت تاني', 'Send again');
+              rb.onclick = async () => {
+                rb.disabled = true;
+                try {
+                  const rr = await sbFetch('/auth/v1/resend', { method: 'POST', body: JSON.stringify({ email: e1, type: 'signup' }) });
+                  m2.textContent = rr.status === 429 ? X('محاولات كتير في وقت قصير. استنى دقيقة وحاول تاني.', 'Too many attempts in a short time. Wait a minute and try again.') : rr.ok ? X('بعتناه تاني. بص في الرسايل المزعجة.', 'Sent again. Check spam.') : X('معرفناش نبعت تاني دلوقتي. حاول بعد شوية.', 'Could not send it again now. Try again in a bit.');
+                } catch (err) { m2.textContent = X('مفيش اتصال بالنت.', 'No connection.'); }
+                finally { rb.disabled = false; }
+              };
+              m2.parentNode.insertBefore(rb, m2.nextSibling);
+            }
+            return;
+          }
           if (up) m.textContent = r.status === 429 ? X('طلبات كتير، استنى شوية وحاول تاني', 'Too many requests, wait a bit and retry') : (r.json && /already|registered/i.test(JSON.stringify(r.json)) ? X('الإيميل ده عنده حساب، سجّل دخول', 'This email already has an account, sign in') : /password/i.test(JSON.stringify(r.json || '')) ? X('الباسورد ضعيف، جرّب باسورد أطول', 'Password too weak, try a longer one') : X('معرفناش نعمل الحساب. اتأكد من الإيميل وحاول تاني', 'Could not create the account. Check the email and retry'));
-          else m.textContent = /confirm/i.test(JSON.stringify(r.json || '')) ? X('لازم تأكّد الإيميل الأول من الرسالة اللي وصلتلك', 'Please confirm your email first using the message we sent') : X('الإيميل أو الباسورد غلط', 'Wrong email or password');
+          else m.textContent = r.status === 429 ? X('محاولات كتير في وقت قصير. استنى دقيقة وحاول تاني.', 'Too many attempts in a short time. Wait a minute and try again.') : /confirm/i.test(JSON.stringify(r.json || '')) ? X('لازم تأكّد الإيميل الأول من الرسالة اللي وصلتلك', 'Please confirm your email first using the message we sent') : X('الإيميل أو الباسورد غلط', 'Wrong email or password');
         } catch (e) { m.textContent = X('مفيش اتصال بالنت. تقدر تكمّل من غير حساب.', 'No internet. You can continue without an account.'); }
       };
       d.querySelector('#ago').onclick = go; (pw2 || pw).onkeydown = e => { if (e.key === 'Enter') go(); }; em.onkeydown = e => { if (e.key === 'Enter') pw.focus(); };
       d.querySelector('#amode').onclick = () => { mode = up ? 'in' : 'up'; paint(); };
       d.querySelector('#askip').onclick = () => { try { localStorage.setItem(NOACCT, '1'); } catch (e) { } close(); };
     };
-    paint(); document.body.appendChild(d); setTimeout(() => { const e = d.querySelector('#aem'); if (e && !document.getElementById('lock')) e.focus(); }, 80);
+    paint(); document.body.appendChild(d);
+    if (sbTokWhy === 'out' || sbTokWhy === 'rev') { const am = d.querySelector('#amsg'); if (am) am.textContent = sbStatText(); }
+    setTimeout(() => { const e = d.querySelector('#aem'); if (e && !document.getElementById('lock')) e.focus(); }, 80);
   }
   function cloudBox() {
     const h = `<h2>☁️ ${X('الحفظ السحابي', 'Cloud sync')}</h2><div class="box">`;
     if (sbSess) return h + `<p class="muted">${X('متصل بحساب', 'Signed in as')} <b dir="ltr">${esc(sbSess.email || '')}</b></p><div id="sbstat">${sbStatHtml()}</div><div class="big-btns"><button class="btn pri" data-sb="now">${X('زامن دلوقتي', 'Sync now')}</button><button class="btn" data-sb="out">${X('تسجيل الخروج', 'Sign out')}</button></div><div class="big-btns"><button class="btn" data-sb="hist">${X('استرجاع نسخة قديمة', 'Restore an older version')}</button></div></div>`;
-    return h + `<p class="muted">${X('سجّل دخول عشان بياناتك تتحفظ على السحابة وتظهر على كل أجهزتك. التطبيق بيفضل شغال على الجهاز حتى من غير نت.', 'Sign in to save your data in the cloud and see it on all your devices. The app keeps working on this device even offline.')}</p>
+    return h + `<div id="sbstat">${sbStatHtml()}</div><p class="muted">${X('سجّل دخول عشان بياناتك تتحفظ على السحابة وتظهر على كل أجهزتك. التطبيق بيفضل شغال على الجهاز حتى من غير نت.', 'Sign in to save your data in the cloud and see it on all your devices. The app keeps working on this device even offline.')}</p>
     <div class="fld"><label>${X('الإيميل', 'Email')}</label><input id="sbem" type="email" autocomplete="username" dir="ltr"></div>
     <div class="fld"><label>${X('الباسورد', 'Password')}</label><input id="sbpw" type="password" autocomplete="current-password" dir="ltr"></div>
     <div class="big-btns"><button class="btn pri" data-sb="in">${X('تسجيل الدخول', 'Sign in')}</button></div><p class="muted" id="sbmsg"></p></div>`;
@@ -3033,7 +3264,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (!sbSess) return;
     const sh = sheet(`<h3>🕘 ${X('استرجاع نسخة قديمة', 'Restore an older version')}</h3>${stateHtml('loading', X('بيحمّل النسخ المحفوظة...', 'Loading saved versions...'))}`);
     try {
-      const tok = await sbToken(); if (!tok) { sbStat('out'); closeSheet(); return; }
+      const tok = await sbToken(); if (!tok) { sbStat(sbTokWhy || 'out'); closeSheet(); return; }
       const r = await sbFetch('/rest/v1/app_state_history?select=id,rev,saved_at&user_id=eq.' + sbSess.uid + '&order=id.desc&limit=40', { headers: { Authorization: 'Bearer ' + tok } });
       if (!r.ok || !Array.isArray(r.json)) throw new Error('srv');
       const rows = r.json.filter(x => x && Number.isInteger(Number(x.id)));
@@ -3046,7 +3277,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   async function sbHistPick(id) {
     if (!sbSess || !Number.isInteger(id)) return;
     try {
-      const tok = await sbToken(); if (!tok) { sbStat('out'); return; }
+      const tok = await sbToken(); if (!tok) { sbStat(sbTokWhy || 'out'); return; }
       const r = await sbFetch('/rest/v1/app_state_history?select=data,rev,saved_at&id=eq.' + id + '&user_id=eq.' + sbSess.uid, { headers: { Authorization: 'Bearer ' + tok } });
       const row = r.ok && Array.isArray(r.json) && r.json[0];
       if (!row || !row.data || Number(row.data.v) > 2) throw new Error('bad');
@@ -3069,9 +3300,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
-  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush };
+  window.__app = { get state() { return state; }, get saveFailed() { return saveFailed; }, get lastImportReport() { return lastImportReport; },
+    Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, render, go, photoFlush, sync: sbSync, importText: doImport,
+    screens: () => SCREENS.map(s => ({ route: s.route || String(s.pattern), mount: typeof s.mount, unmount: typeof s.unmount, old: typeof s.old })),
+    renderDiag: () => renderDiag.slice() };
   render();
   setTimeout(() => { photoFlush(); }, 1500);
+  setTimeout(() => { phSweep(); }, 4000);
   if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }
   showAuth();
 })();

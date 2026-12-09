@@ -1,8 +1,7 @@
 /* React: the Item detail screen (#/item/<id>) rendered with React 18 via js/reactpage.js (vendored UMD + htm, no build step). Markup, attributes and behavior match the old detail() string template exactly; all data and text are computed in app.js (detailData) and actions still flow through the delegated data-act/data-f handlers. */
-import { makePage } from './reactpage.js';
+import { makePage, imgOnerr } from './reactpage.js';
 
 const detPg = makePage(), detH = detPg.h, detSt = detPg.st, detOrd = detPg.ord;
-const detOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
 const detSel = el => { if (el) el.setAttribute('selected', ''); };
 
 function DetBar(props) {
@@ -12,7 +11,7 @@ function DetBar(props) {
 
 function DetCover(props) {
   const it = props.it;
-  return detH`<div class="cov " ref=${detSt('--g:' + it.coverGrad)}><div class="ph"><b>${it.icon}</b>${it.title}</div>${it.coverSrc ? detH`<img src=${it.coverSrc} alt="" loading="lazy" ref=${detOnerr} />` : ''}</div>`;
+  return detH`<div class="cov " ref=${detSt('--g:' + it.coverGrad)}><div class="ph"><b>${it.icon}</b>${it.title}</div>${it.coverSrc ? detH`<img src=${it.coverSrc} alt="" loading="lazy" ref=${imgOnerr} />` : ''}</div>`;
 }
 
 function DetField(props) {
@@ -55,9 +54,9 @@ function DetailScreen(props) {
   if (!d.found) return detH`<div class="empty"><b>🤷</b>العنصر مش موجود<br /><a class="btn" href="#/">الرئيسية</a></div>`;
   const it = d;
   return [
-    d.hasCover ? detH`<div class="hero" ref=${detSt('--g:' + d.grad)} key="hero">${d.coverSrc ? detH`<img src=${d.coverSrc} alt="" ref=${detOnerr} />` : ''}<div class="acts"><label class="btn sm" ref=${detSt('cursor:pointer')}>📷 صورة من الجهاز<input type="file" accept="image/*" id="cfile" hidden=${true} /></label><button class="btn sm" data-act="coverurl" data-id=${d.id}>🔗 رابط</button>${d.canAutoCover ? detH`<button class="btn sm" data-act="autocover" data-id=${d.id}>🔎 تلقائي</button>` : ''}${d.hasCoverImg ? detH`<button class="btn sm" data-act="coverrm" data-id=${d.id}>إزالة</button>` : ''}</div></div>` : detH`<div key="hero" ref=${detSt('height:6px')}></div>`,
+    d.hasCover ? detH`<div class="hero" ref=${detSt('--g:' + d.grad)} key="hero">${d.coverSrc ? detH`<img src=${d.coverSrc} alt="" ref=${imgOnerr} />` : ''}<div class="acts"><label class="btn sm" ref=${detSt('cursor:pointer')}>📷 صورة من الجهاز<input type="file" accept="image/*" id="cfile" hidden=${true} /></label><button class="btn sm" data-act="coverurl" data-id=${d.id}>🔗 رابط</button>${d.canAutoCover ? detH`<button class="btn sm" data-act="autocover" data-id=${d.id}>🔎 تلقائي</button>` : ''}${d.hasCoverImg ? detH`<button class="btn sm" data-act="coverrm" data-id=${d.id}>إزالة</button>` : ''}</div></div>` : detH`<div key="hero" ref=${detSt('height:6px')}></div>`,
     detH`<div class="dhead" ref=${d.hasCover ? null : detSt('margin-top:8px')} key="dhead">${d.hasCover ? detH`<div class="poster"><${DetCover} it=${d.coverIt} /></div>` : ''}<div class="ttl pg-title"><textarea class="big" rows="2" data-f="title" aria-label="العنوان">${d.title}</textarea><p class="pg-sub"><span class="chip">${d.typeChip}</span></p></div><span class="pg-acts"><button class="favb" data-act="fav" data-id=${d.id} aria-label="مفضلة">${d.fav ? '⭐' : '☆'}</button><button class="btn sm" data-act="back">→ رجوع</button></span></div>`,
-    d.hasCover ? detH`<div class="muted" ref=${detSt('margin-top:8px', true)} id="coverhint" key="hint">${d.coverHint ? ['مفيش صورة؟ ', detH`<a key="a" ref=${detSt('color:var(--ac)', true)} target="_blank" rel="noopener" href=${d.coverHintUrl}>${d.coverHintLink}</a>`, ' وانزّل الصورة وارفعها من الجهاز.'] : ''}</div>` : '',
+    d.hasCover ? detH`<div class="muted" ref=${detSt('margin-top:8px', true)} id="coverhint" key="hint">${d.coverHint ? ['مفيش صورة؟ ', detH`<a key="a" ref=${detSt('color:var(--ac)', true)} target="_blank" rel="noopener noreferrer" href=${d.coverHintUrl}>${d.coverHintLink}</a>`, ' وانزّل الصورة وارفعها من الجهاز.'] : ''}</div>` : '',
     detH`<${DetProg} key="prog" p=${d.prog} id=${d.id} />`,
     d.alerts.length ? detH`<div class="box warn-b" id="detalert" ref=${detSt('margin-top:12px', true)} key="alerts">${d.alerts.map((x, i) => detH`<div key=${i}>${x}</div>`)}</div>` : '',
     detH`<div class="props" key="props"><div class="prop"><label>الأيقونة</label><input data-f="icon" defaultValue=${d.icon} placeholder=${d.typeIcon} maxLength="4" ref=${detOrd('data-f', 'value', 'placeholder', 'maxlength')} /></div>${d.fields.map(f => detH`<div class="prop" key=${f.k}><label>${f.label}</label><${DetField} f=${f} /></div>`)}</div>`,
