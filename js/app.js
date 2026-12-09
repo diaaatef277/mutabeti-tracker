@@ -941,7 +941,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       wipeWarn: wipeSignedIn() ? 'أنت مسجل دخول: المسح هيمسح نسختك على السحابة وعلى كل أجهزتك كمان. لو غلطت تقدر ترجّع نسخة قديمة من الإعدادات (آخر 40 نسخة).' : null,
       lock: {
         title: '🔒 ' + X('قفل التطبيق', 'App lock'), has,
-        desc: X('رقم سري بيتطلب عند فتح التطبيق وبعد ما تغيب عنه ٥ دقايق أو أكتر. ده قفل شاشة بس: البيانات نفسها مش متشفّرة، ومحدش يقدر يفتح التطبيق من غير الرقم، لكن اللي معاه جهازك ومعاه خبرة ممكن يوصلها من المتصفح. لو نسيت الرقم لازم تمسح البيانات.', 'A PIN is required when the app opens and after you have been away for 5 minutes or more. This is a screen lock only: the data is not encrypted. If you forget the PIN you must erase the data.'),
+        label: X('قفل شاشة، مش تشفير', 'Screen lock, not encryption'),
+        desc: X('رقم سري بيتطلب عند فتح التطبيق، وبعد ما تسيبه ٥ دقايق أو أكتر. القفل بيمنع حد يفتح التطبيق من غير الرقم، بس مش بيشفّر البيانات: البيانات محفوظة في المتصفح، وأي حد بيدخل على جهازك ويستخدم أدوات المتصفح يقدر يوصلها من غير الرقم. قفل شاشة الموبايل نفسه هو الحماية الأقوى. ولو نسيت الرقم، لازم تمسح البيانات.', "A PIN is asked for when the app opens, and again after you have been away for 5 minutes or more. The lock stops someone opening the app without the PIN, but it does not encrypt the data: the data is kept in the browser, and anyone who gets into your device and uses the browser's developer tools can read it without the PIN. Your phone's own screen lock is the stronger protection. If you forget the PIN, the data has to be erased."),
         l1: has ? X('رقم جديد (٤ إلى ١٢ رقم)', 'New PIN (4 to 12 digits)') : X('الرقم السري (٤ إلى ١٢ رقم)', 'PIN (4 to 12 digits)'),
         l2: X('أكّد الرقم', 'Confirm PIN'), l0: X('الرقم الحالي', 'Current PIN'),
         set: has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock'), off: has ? X('إلغاء القفل', 'Turn off lock') : null

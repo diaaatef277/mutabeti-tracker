@@ -1217,6 +1217,21 @@
     log(M.fm(1234.567) === '1,234.57', 'T48c display is two decimals with separators', M.fm(1234.567));
     log(M.loanLeft({ amt: 100, pays: [{ amt: 33.335 }] }) === 66.66, 'T48d what is left on a loan is rounded, ties as documented', M.loanLeft({ amt: 100, pays: [{ amt: 33.335 }] }));
     log(M.r2(0.1 + 0.2) === 0.3, 'T48e float noise does not survive r2', M.r2(0.1 + 0.2));
+  await T('T49 the PIN is described as a screen lock, not encryption', async () => {
+    const mk = lang => { const st = baseState([]); st.settings.lang = lang; return { mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }; };
+    const ar = await boot(mk('ar'), () => ({ status: 500 }));
+    await waitFor(() => ar.d.getElementById('topadd'));
+    ar.w.__app.go('#/settings'); await sleep(500);
+    const at = ar.d.body.textContent;
+    log(at.includes('قفل شاشة، مش تشفير'), 'T49a Arabic settings carry the plain label');
+    log(at.includes('مش بيشفّر البيانات') && at.includes('أدوات المتصفح'), 'T49b and say the data is readable without the PIN');
+    const en = await boot(mk('en'), () => ({ status: 500 }));
+    await waitFor(() => en.d.getElementById('topadd'));
+    en.w.__app.go('#/settings'); await sleep(500);
+    const et = en.d.body.textContent;
+    log(et.includes('Screen lock, not encryption'), 'T49c English settings carry the same label');
+    log(et.includes('does not encrypt the data') && et.includes('developer tools'), 'T49d and the same sentence about reading the data');
+    log(!!en.d.getElementById('pin1') && !!en.d.getElementById('pin2') && !!en.d.querySelector('[data-mx="pinset"]'), 'T49e the PIN controls themselves are unchanged');
   });
 
   const failed = results.filter(x => !x).length;
