@@ -2484,8 +2484,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     ensureButtonLabels(); return s;
   }
   function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); setTimeout(extCheck, 0); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); clearTimeout(backTimer); backTimer = setTimeout(() => { sheetBack = 0; flushGo(); }, 800); } } catch (e) { } } if (pomo) { pomo.run = false; } }
-  function addChooser() { sheet(`<h3>إضافة جديد</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-act="add" data-t="${k}">${v.icon}<br>${v.label}</button>`).join('')}<button data-act="tpls">📋<br>قوالب جاهزة</button></div>`); }
-  function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); clearTimeout(backTimer); backTimer = setTimeout(() => { sheetBack = 0; flushGo(); }, 800); } } catch (e) { } } if (pomo) { pomo.run = false; } }
   function addChooser() { sheet(`<h3>${X('إضافة جديد', 'Add new')}</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-act="add" data-t="${k}">${v.icon}<br>${v.label}</button>`).join('')}<button data-act="tpls">📋<br>${X('قوالب جاهزة', 'Ready-made templates')}</button></div>`); }
   function addForm(type, preset) {
     const t = T[type]; preset = preset || {};
@@ -2782,8 +2780,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     renderCmd(); $('#cmdq').addEventListener('input', renderCmd); setTimeout(() => $('#cmdq') && $('#cmdq').focus(), 40);
   }
   function setCats(g, l) { state.settings.cats = state.settings.cats || {}; if (l) state.settings.cats[g] = l; else delete state.settings.cats[g]; save(); render(); }
-  function catAdd(g) { const el = $('#newcat-' + g); const v = el && el.value.trim(); if (!v) return; const l = catList(g).slice(); if (l.includes(v)) { toast('التصنيف موجود'); return; } l.push(v); delete ckeep['newcat-' + g]; setCats(g, l); }
-  function catAdd(g) { const el = $('#newcat-' + g); const v = el && el.value.trim(); if (!v) return; const l = catList(g).slice(); if (l.includes(v)) { toast(X('التصنيف موجود','Category already exists')); return; } l.push(v); setCats(g, l); }
+  function catAdd(g) { const el = $('#newcat-' + g); const v = el && el.value.trim(); if (!v) return; const l = catList(g).slice(); if (l.includes(v)) { toast(X('التصنيف موجود','Category already exists')); return; } l.push(v); delete ckeep['newcat-' + g]; setCats(g, l); }
   document.addEventListener('change', e => {
     if (e.target && e.target.dataset && e.target.dataset.enDay) {
       const p = enPlanState(), k = e.target.dataset.enDay;
