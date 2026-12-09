@@ -1,9 +1,8 @@
 /* React: the collection screens (books, movies, plans, and learning) rendered with React 18 via js/reactpage.js (vendored UMD + htm, no build step). Markup, attributes and behavior match the previous collection() string template exactly; all data is computed in app.js (collectionData/itemVM) and actions still flow through the delegated data-act/data-fsel handlers. Inline event attributes (onerror) and <option selected> are set as real attributes because that is what the old markup serialized. */
-import { makePage, pageHead } from './reactpage.js';
+import { makePage, pageHead, imgOnerr } from './reactpage.js';
 
 const collPg = makePage(), collH = collPg.h, collSt = collPg.st;
 const collSelAttr = el => { if (el) el.setAttribute('selected', ''); };
-const collOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
 
 function CollBar(props) {
   const p = props.pct;
@@ -12,7 +11,7 @@ function CollBar(props) {
 
 function CollCover(props) {
   const it = props.it, cls = props.cls || '';
-  return collH`<div class=${'cov ' + cls} ref=${collSt('--g:' + it.coverGrad)}><div class="ph"><b>${it.icon}</b>${it.title}</div>${it.coverSrc ? collH`<img src=${it.coverSrc} alt="" loading="lazy" ref=${collOnerr} />` : ''}</div>`;
+  return collH`<div class=${'cov ' + cls} ref=${collSt('--g:' + it.coverGrad)}><div class="ph"><b>${it.icon}</b>${it.title}</div>${it.coverSrc ? collH`<img src=${it.coverSrc} alt="" loading="lazy" ref=${imgOnerr} />` : ''}</div>`;
 }
 
 function CollSub(props) {

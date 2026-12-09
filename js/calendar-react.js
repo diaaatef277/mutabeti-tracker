@@ -1,12 +1,11 @@
 /* React: the Calendar screen (📅) rendered with React 18 via js/reactpage.js (vendored UMD + htm, no build step). Markup, attributes and behavior match the old calendar() string template exactly; all data and text are computed in app.js (calendarData) and actions still flow through the delegated data-act handlers. */
-import { makePage } from './reactpage.js';
+import { makePage, imgOnerr } from './reactpage.js';
 
 const calPg = makePage(), calH = calPg.h, calSt = calPg.st;
-const calOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
 
 function CalCover(props) {
   const it = props.it;
-  return calH`<div class="cov " ref=${calSt('--g:' + it.coverGrad)}><div class="ph"><b>${it.icon}</b>${it.title}</div>${it.coverSrc ? calH`<img src=${it.coverSrc} alt="" loading="lazy" ref=${calOnerr} />` : ''}</div>`;
+  return calH`<div class="cov " ref=${calSt('--g:' + it.coverGrad)}><div class="ph"><b>${it.icon}</b>${it.title}</div>${it.coverSrc ? calH`<img src=${it.coverSrc} alt="" loading="lazy" ref=${imgOnerr} />` : ''}</div>`;
 }
 
 function CalSub(props) {
