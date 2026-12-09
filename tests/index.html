@@ -1694,7 +1694,9 @@
     log(p3.length === 3 && s3 === 100, 'T68c three equal categories still total 100', p3.join('+') + '=' + s3);
   });
 
-  await T('T69 date fields are dd/mm/yyyy and store ISO', async () => {
+  await T('T69 every date field reads dd/mm/yyyy and stores ISO', async () => {
+    const dmy = /^\d{2}\/\d{2}\/\d{4}$/;
+    const boxOf = el => el && el.closest && el.closest('.dtwrap') ? el.closest('.dtwrap').querySelector('.dttext') : null;
     const st = baseState([]);
     st.exp = { inc: [], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
     const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
@@ -1702,31 +1704,34 @@
     const buy = d.querySelector('[data-mx="buyadd"]');
     if (buy) buy.click();
     await sleep(500);
-    const f = d.getElementById('mxb2-d');
-    log(!!f && f.type === 'text' && /^\d{2}\/\d{2}\/\d{4}$/.test(f.value), 'T69a the purchase date field shows dd/mm/yyyy', f ? f.type + ' ' + f.value : 'missing');
+    const f = d.getElementById('mxb2-d'), b1 = boxOf(f);
+    log(!!f && f.type === 'date' && !!b1 && dmy.test(b1.textContent.trim()), 'T69a the purchase date box reads dd/mm/yyyy over a native picker', f ? f.type + ' / ' + (b1 ? b1.textContent.trim() : 'no box') : 'missing');
     if (f) {
       d.getElementById('mxb2-a').value = '120';
-      f.value = '05/03/2026';
+      f.value = '2026-03-05';
+      f.dispatchEvent(new w.Event('change', { bubbles: true }));
+      await sleep(400);
       const save = d.querySelector('[data-mx="bsave2"]'); if (save) save.click();
       await sleep(700);
       const tx = w.__app.state.exp.tx;
-      log(tx.length === 1 && tx[0].d === '2026-03-05', 'T69b a date typed as dd/mm/yyyy is stored as ISO', JSON.stringify(tx.map(t => t.d)));
+      log(tx.length === 1 && tx[0].d === '2026-03-05', 'T69b the day he picks is stored as ISO', JSON.stringify(tx.map(t => t.d)));
     }
     w.__app.go('#/day'); await sleep(900);
-    const dd = d.getElementById('day-date');
-    log(!!dd && dd.type === 'text' && /^\d{2}\/\d{2}\/\d{4}$/.test(dd.value), 'T69c the Today schedule date field shows dd/mm/yyyy', dd ? dd.type + ' ' + dd.value : 'missing');
+    const dd = d.getElementById('day-date'), b2 = boxOf(dd);
+    log(!!dd && dd.type === 'date' && !!b2 && dmy.test(b2.textContent.trim()), 'T69c the Today schedule date box reads dd/mm/yyyy over a native picker', dd ? dd.type + ' / ' + (b2 ? b2.textContent.trim() : 'no box') : 'missing');
     const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
-    const b2 = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
-    b2.w.__app.go('#/item/a'); await sleep(1000);
-    const df = b2.d.querySelector('[data-f="due"]');
-    log(!!df && df.type === 'text' && df.value === '20/12/2026', 'T69d the item date field shows dd/mm/yyyy', df ? df.type + ' ' + df.value : 'missing');
+    const b3 = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    b3.w.__app.go('#/item/a'); await sleep(1000);
+    const df = b3.d.querySelector('[data-f="due"]'), b4 = boxOf(df);
+    log(!!df && !!b4 && b4.textContent.trim() === '20/12/2026', 'T69d the item due date box reads 20/12/2026', b4 ? b4.textContent.trim() : 'no box');
     if (df) {
-      df.value = '05/03/2026';
-      df.dispatchEvent(new b2.d.defaultView.Event('change', { bubbles: true }));
-      await sleep(500);
-      log(b2.w.__app.state.items[0].due === '2026-03-05', 'T69e editing the item date stores ISO', String(b2.w.__app.state.items[0].due));
+      df.value = '2026-03-05';
+      df.dispatchEvent(new b3.d.defaultView.Event('change', { bubbles: true }));
+      await sleep(600);
+      log(b3.w.__app.state.items[0].due === '2026-03-05', 'T69e the day he picks is stored as ISO', String(b3.w.__app.state.items[0].due));
     }
   });
+
 
   await T('T70 the weekly table fits a phone width with every day visible', async () => {
     const st = baseState([]);
