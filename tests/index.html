@@ -1001,6 +1001,23 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('T60 a failed React mount leaves a record behind', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const orig = w.ReactDOM.flushSync;
+    w.ReactDOM.flushSync = () => { throw new Error('diag-boom'); };
+    w.location.hash = '#/tasks'; w.__app.render(); await sleep(600);
+    w.ReactDOM.flushSync = orig;
+    const recs = (w.__renderDiag || []).slice();
+    log(Array.isArray(recs) && recs.length > 0, 'T60a a failed React mount is recorded', String(recs.length) + ' record(s)');
+    const e = recs[0] || {};
+    log(e.route === '#/tasks' && e.renderer === 'react' && /diag-boom/.test(String(e.error || '')), 'T60b the record names the route, the renderer and the error', JSON.stringify(e).slice(0, 140));
+    log(recs.some(x => x.renderer === 'old' && x.fallback === 'ok'), 'T60c it records that the fallback rendered', recs.map(x => x.renderer + ':' + (x.fallback || '')).join(' '));
+    const v = d.querySelector('#view');
+    log(!!v && v.innerHTML.trim().length > 0, 'T60d the old template is on screen after the failure');
+    log(JSON.stringify(w.__app.renderDiag()).length > 2, 'T60e the record is reachable from the app object too');
+    w.location.hash = '#/'; w.__app.render(); await sleep(400);
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

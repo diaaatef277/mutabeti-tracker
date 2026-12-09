@@ -2278,6 +2278,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // forceOld makes the next pass use the old string templates instead.
   let forceOld = false;
   const reactOK = () => !forceOld && !!(window.React && window.ReactDOM && window.htm);
+  // A React mount that throws falls back to the old templates, and that fallback used to leave nothing behind but a
+  // console line: the screen looked fine, so nobody could tell a converted screen had stopped working. This keeps the
+  // last 20 failures in memory, with which route, which renderer ended up on screen and the error, and exposes them as
+  // window.__renderDiag for inspection. Nothing is shown to him and nothing is stored.
+  const renderDiag = [];
+  function diagPush(entry) { try { renderDiag.push(entry); if (renderDiag.length > 20) renderDiag.shift(); window.__renderDiag = renderDiag; } catch (e) { } }
+  const diagNow = () => { try { return new Date().toISOString(); } catch (e) { return ''; } };
   function renderInner() {
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { pinOpenFrom(); autoLog(); genRecurring(); }
@@ -2308,8 +2315,11 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       try { (reactFn || REACT_MOUNT[h])(); }
       catch (err) {
         console.error('React mount failed, falling back to the old templates', err);
+        diagPush({ at: diagNow(), route: h, renderer: 'react', error: String((err && err.message) || err) });
         forceOld = true;
-        try { renderInner(); } finally { forceOld = false; }
+        try { renderInner(); diagPush({ at: diagNow(), route: h, renderer: 'old', fallback: 'ok' }); }
+        catch (err2) { diagPush({ at: diagNow(), route: h, renderer: 'old', fallback: 'failed', error: String((err2 && err2.message) || err2) }); throw err2; }
+        finally { forceOld = false; }
         return;
       }
     } else { unmountReactPages(); $('#view').innerHTML = html; }
@@ -3069,7 +3079,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
-  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush };
+  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush, renderDiag: () => renderDiag.slice() };
   render();
   setTimeout(() => { photoFlush(); }, 1500);
   if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }
