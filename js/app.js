@@ -199,7 +199,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function dashboardData() {
     const d = now(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
     const hr = d.getHours();
-    const greet = hr < 12 ? 'صباح الخير' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
+    const greet = hr < 12 ? X('صباح الخير','Good morning') : hr < 18 ? X('نهارك سعيد','Good afternoon') : X('مساء الخير','Good evening');
     const today = ofType('task').filter(t => C.showsToday(t, d));
     const over = ofType('task').filter(t => t.freq === 'once' && t.due && t.due < C.ymd(d) && !(t.done && t.done.once)).sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
     const dhabs = ofType('habit');
@@ -219,20 +219,20 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     state.items.forEach(it => {
       if (!isCourse(it)) return;
       const bd = behindDays(it, d);
-      if (bd > 0) alerts.push({ id: it.id, icon: '⏰', title: it.title, muted: 'متأخر عن الخطة ' + bd + ' يوم' });
-      if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) alerts.push({ id: it.id, icon: '🔔', title: it.code || it.title, muted: dl < 0 ? 'الشهادة انتهت، جدّدها' : dl === 0 ? 'الشهادة بتنتهي النهارده' : 'الشهادة بتنتهي بعد ' + dl + ' يوم، جدّدها' }); }
+      if (bd > 0) alerts.push({ id: it.id, icon: '⏰', title: it.title, muted: X('متأخر عن الخطة ','Behind plan') + bd + X(' يوم','days') });
+      if (it.type === 'cert' && it.expiry) { const dl = C.daysLeft(it.expiry, d); if (dl != null && dl <= 90) alerts.push({ id: it.id, icon: '🔔', title: it.code || it.title, muted: dl < 0 ? X('الشهادة انتهت، جدّدها','Certificate expired, renew it') : dl === 0 ? X('الشهادة بتنتهي النهارده','Certificate expires today') : X('الشهادة بتنتهي بعد ','Certificate expires in') + dl + X(' يوم، جدّدها','days, renew it') }); }
     });
     let backup = null;
-    { const st2 = state.settings; const snoozed = st2.bkSnooze && st2.bkSnooze > Date.now(); const age = st2.lastBackup ? (Date.now() - st2.lastBackup) / 864e5 : null; if (state.items.length && !snoozed && !(age != null && age < 7)) backup = age == null ? 'لسه معملتش نسخة احتياطية، اعملها دلوقتي عشان بياناتك ما تضيعش' : 'عدّى أكتر من أسبوع على آخر نسخة احتياطية'; }
+    { const st2 = state.settings; const snoozed = st2.bkSnooze && st2.bkSnooze > Date.now(); const age = st2.lastBackup ? (Date.now() - st2.lastBackup) / 864e5 : null; if (state.items.length && !snoozed && !(age != null && age < 7)) backup = age == null ? X('لسه معملتش نسخة احتياطية، اعملها دلوقتي عشان بياناتك ما تضيعش','No backup yet. Make one now so your data is safe') : X('عدّى أكتر من أسبوع على آخر نسخة احتياطية','More than a week since the last backup'); }
     return {
       bannerTitle: greet + nm + ' 👋', bannerDate: dfmt(C.ymd(d), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
       isDay,
-      recovery: loadInfo.corrupt ? 'البيانات المحفوظة كانت تالفة واتحفظت نسخة منها' : (loadInfo.dropped ? 'اتشال ' + loadInfo.dropped + ' عنصر تالف عند التحميل، واتحفظت نسخة كاملة قبل التنضيف' : null),
+      recovery: loadInfo.corrupt ? X('البيانات المحفوظة كانت تالفة واتحفظت نسخة منها','The saved data was corrupt and a copy was kept') : (loadInfo.dropped ? X('اتشال ','removed') + loadInfo.dropped + X(' عنصر تالف عند التحميل، واتحفظت نسخة كاملة قبل التنضيف','A corrupt item was found on load, and a full copy was saved before cleanup') : null),
       backup,
       alerts,
       ring: { p, text: done + '/' + today.length },
       weekN: week, streakN: C.maxStreak(state, d),
-      examN: near ? C.daysLeft(near.date, d) : '—', examLabel: near ? 'يوم على ' + (near.code || near.title) : 'مفيش امتحان قريب',
+      examN: near ? C.daysLeft(near.date, d) : '—', examLabel: near ? X('يوم على ','days until ') + (near.code || near.title) : X('مفيش امتحان قريب','No exam coming up'),
       over: over.map(t => taskVM(t, d)),
       today: today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskVM(t, d)),
       habits: dhabs.map(h => habitVM(h, d)),
@@ -241,7 +241,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       favs: favs.map(itemVM),
       cont: cont.map(itemVM),
       playlists: ofType('playlist').filter(x => C.statusOf(x) !== 'done').slice(0, 4).map(itemVM),
-      certs: certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return { id: c.id, code: c.code || c.title, title: c.title, pct: pct(c), muted: 'باقي ' + C.daysLeft(c.date, d) + ' يوم · ' + pct(c) + '% ' + (tp ? '· ' + tp + ' موضوع/يوم' : '') }; }),
+      certs: certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return { id: c.id, code: c.code || c.title, title: c.title, pct: pct(c), muted: X(X('باقي ','remaining'),'remaining ') + C.daysLeft(c.date, d) + X(' يوم · ',' days · ') + pct(c) + '% ' + (tp ? '· ' + tp + ' ' + X('موضوع', 'topics') + '/' + X('يوم', 'days') : '') }; }),
       plans: plans.map(itemVM),
       heat: act.map(a => ({ cls: heatCls(a.n), title: a.d + ': ' + a.n })),
       showEmpty: state.items.length === 0,
@@ -250,7 +250,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function dashboard() {
     const d = now(); const hr = d.getHours(); const isDay = (state.settings.rng || 'day') === 'day' && !(state.settings.roff || 0);
-    const greet = hr < 12 ? 'صباح الخير' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
+    const greet = hr < 12 ? X('صباح الخير','Good morning') : hr < 18 ? X('نهارك سعيد','Good afternoon') : X('مساء الخير','Good evening');
     const today = ofType('task').filter(t => C.showsToday(t, d));
     const over = ofType('task').filter(t => t.freq === 'once' && t.due && t.due < C.ymd(d) && !(t.done && t.done.once)).sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
     const dhabs = ofType('habit');
@@ -266,29 +266,29 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const heatCls = n => n >= 5 ? 'l3' : n >= 3 ? 'l2' : n >= 1 ? 'l1' : '';
     const favs = state.items.filter(i => i.fav && i.type !== 'task');
     return `<div class="banner"><div class="pg-head"><div class="pg-title"><h1>${greet}${nm} 👋</h1><p class="pg-sub">${dfmt(C.ymd(d), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div></div>
-    <div class="acts2"><button class="btn pri" data-act="add" data-t="task">＋ مهمة</button><button class="btn" data-act="add" data-t="book">＋ كتاب</button><button class="btn" data-act="add" data-t="movie">＋ فيلم</button><button class="btn" data-act="add" data-t="plan">＋ خطة</button><button class="btn" data-act="add">＋ حاجة تانية</button></div>
-    <div class="gs"><input type="search" id="gq" placeholder="🔎 دوّر في كل حاجة (مهام، كتب، شهادات، مصاريف، طلبات...)"></div><div id="gres"></div><div class="qa" style="margin-top:10px"><input id="inbox-quick" maxlength="240" placeholder="📥 التقط فكرة أو حاجة بسرعة…"><button class="btn" data-act="inboxAddQuick">＋</button></div></div>
+    <div class="acts2"><button class="btn pri" data-act="add" data-t="task">＋ ${X('مهمة', 'Task')}</button><button class="btn" data-act="add" data-t="book">＋ ${X('كتاب', 'Book')}</button><button class="btn" data-act="add" data-t="movie">＋ ${X('فيلم', 'Movie')}</button><button class="btn" data-act="add" data-t="plan">＋ ${X('خطة', 'Plan')}</button><button class="btn" data-act="add">＋ ${X('حاجة تانية', 'Something else')}</button></div>
+    <div class="gs"><input type="search" id="gq" placeholder="${X('🔎 دوّر في كل حاجة (مهام، كتب، شهادات، مصاريف، طلبات...)', '🔎 Search everything (tasks, books, certificates, expenses, errands...)')}"></div><div id="gres"></div><div class="qa" style="margin-top:10px"><input id="inbox-quick" maxlength="240" placeholder="${X('📥 التقط فكرة أو حاجة بسرعة…', '📥 Capture a thought or task quickly…')}"><button class="btn" data-act="inboxAddQuick">＋</button></div></div>
     ${recoveryBanner()}${bkBanner()}
     ${alertsBox(d)}
     ${isDay ? `<div class="grid g4" style="margin-top:14px">
-     <div class="box stat"><div class="ring" style="--p:${p}"><i>${p}%</i></div><div><div class="n" id="st-today">${done}/${today.length}</div><div class="muted">مهام النهارده</div></div></div>
-     <div class="box stat"><div class="emo">⚡</div><div><div class="n" id="st-week">${week}</div><div class="muted">إنجازات آخر 7 أيام</div></div></div>
-     <div class="box stat"><div class="emo">🔥</div><div><div class="n" id="st-streak">${C.maxStreak(state, d)}</div><div class="muted">أطول سلسلة التزام</div></div></div>
-     <div class="box stat"><div class="emo">🎓</div><div><div class="n" id="st-exam">${near ? C.daysLeft(near.date, d) : '—'}</div><div class="muted">${near ? 'يوم على ' + esc(near.code || near.title) : 'مفيش امتحان قريب'}</div></div></div>
+     <div class="box stat"><div class="ring" style="--p:${p}"><i>${p}%</i></div><div><div class="n" id="st-today">${done}/${today.length}</div><div class="muted">${X('مهام النهارده', 'Today\'s tasks')}</div></div></div>
+     <div class="box stat"><div class="emo">⚡</div><div><div class="n" id="st-week">${week}</div><div class="muted">${X('إنجازات آخر 7 أيام', 'Completions in the last 7 days')}</div></div></div>
+     <div class="box stat"><div class="emo">🔥</div><div><div class="n" id="st-streak">${C.maxStreak(state, d)}</div><div class="muted">${X('أطول سلسلة التزام', 'Longest streak')}</div></div></div>
+     <div class="box stat"><div class="emo">🎓</div><div><div class="n" id="st-exam">${near ? C.daysLeft(near.date, d) : '—'}</div><div class="muted">${near ? X('يوم على ','days until ') + esc(near.code || near.title) : X('مفيش امتحان قريب','No exam coming up')}</div></div></div>
     </div>` : ''}
-    ${over.length ? `<h2>⚠️ مهام متأخرة</h2><div class="box warn-b list">${over.map(t => taskRow(t, d)).join('')}</div>` : ''}
-    ${isDay ? `<h2>✅ مهام النهارده <small><a href="#/tasks">الكل</a> · <a href="#/calendar">التقويم</a> · <a href="#/day">🕒 جدول اليوم</a></small></h2>
-    <div class="box list">${today.length ? today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskRow(t, d)).join('') : '<div class="empty"><b>🌿</b>مفيش مهام النهارده. أضف مهمة بزر +</div>'}</div>` : `<p class="muted"><a href="#/tasks" style="color:var(--ac)">✅ كل المهام</a></p>`}
-    ${dhabs.length ? `<h2>🔁 العادات <small><a href="#/habits">الكل</a></small></h2><div class="box list">${dhabs.map(h => habitRow(h, d)).join('')}</div>` : ''}
+    ${over.length ? `<h2>⚠️ ${X('مهام متأخرة', 'Overdue tasks')}</h2><div class="box warn-b list">${over.map(t => taskRow(t, d)).join('')}</div>` : ''}
+    ${isDay ? `<h2>✅ ${X('مهام النهارده', 'Today\'s tasks')} <small><a href="#/tasks">${X('الكل', 'All')}</a> · <a href="#/calendar">${X('التقويم', 'Calendar')}</a> · <a href="#/day">🕒 ${X('جدول اليوم', 'Day schedule')}</a></small></h2>
+    <div class="box list">${today.length ? today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskRow(t, d)).join('') : '<div class="empty"><b>🌿</b>' + X('مفيش مهام النهارده. أضف مهمة بزر +','No tasks today. Add one with the + button') + '</div>'}</div>` : `<p class="muted"><a href="#/tasks" style="color:var(--ac)">✅ ${X('كل المهام','All tasks')}</a></p>`}
+    ${dhabs.length ? `<h2>🔁 ${X('العادات', 'Habits')} <small><a href="#/habits">${X('الكل', 'All')}</a></small></h2><div class="box list">${dhabs.map(h => habitRow(h, d)).join('')}</div>` : ''}
     ${goalsBox()}
     ${periodBox(d)}
-    ${favs.length ? `<h2>⭐ المفضلة</h2><div class="shelf">${favs.map(it => miniCard(it)).join('')}</div>` : ''}
-    ${cont.length ? `<h2>📖 كمّل من حيث وقفت</h2><div class="shelf">${cont.map(it => miniCard(it)).join('')}</div>` : ''}
-    ${ofType('playlist').filter(x => C.statusOf(x) !== 'done').length ? `<h2>▶️ البلاي ليست <small><a href="#/learning">الكل</a></small></h2><div class="box list">${ofType('playlist').filter(x => C.statusOf(x) !== 'done').slice(0, 4).map(playRow).join('')}</div>` : ''}
-    ${certs.length ? `<h2>🎓 العد التنازلي للامتحانات</h2><div class="grid g2">${certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return `<a class="box" href="#/item/${c.id}"><b>${esc(c.code || c.title)}</b> <span class="muted">${esc(c.title)}</span><div style="margin:6px 0">${bar(c)}</div><span class="muted">باقي ${C.daysLeft(c.date, d)} يوم · ${pct(c)}% ${tp ? '· ' + tp + ' موضوع/يوم' : ''}</span></a>`; }).join('')}</div>` : ''}
-    ${plans.length ? `<h2>🗺️ قريب <small><a href="#/plans">الكل</a></small></h2><div class="box list">${plans.map(rowItem).join('')}</div>` : ''}
-    <h2>📈 نشاطك آخر 14 يوم <small><a href="#/week">📊 مراجعة الأسبوع</a></small></h2><div class="box"><div class="heat">${act.map(a => `<i class="${heatCls(a.n)}" title="${a.d}: ${a.n}"></i>`).join('')}</div></div>
-    ${state.items.length === 0 ? `<div class="box" style="margin-top:14px;text-align:center"><p>ابدأ فاضي أو جرّب بيانات تجريبية</p><button class="btn pri" data-act="demo">حمّل بيانات تجريبية</button></div>` : ''}`;
+    ${favs.length ? `<h2>⭐ ${X('المفضلة', 'Favorites')}</h2><div class="shelf">${favs.map(it => miniCard(it)).join('')}</div>` : ''}
+    ${cont.length ? `<h2>📖 ${X('كمّل من حيث وقفت', 'Continue where you left off')}</h2><div class="shelf">${cont.map(it => miniCard(it)).join('')}</div>` : ''}
+    ${ofType('playlist').filter(x => C.statusOf(x) !== 'done').length ? `<h2>▶️ ${X('البلاي ليست', 'Playlists')} <small><a href="#/learning">${X('الكل', 'All')}</a></small></h2><div class="box list">${ofType('playlist').filter(x => C.statusOf(x) !== 'done').slice(0, 4).map(playRow).join('')}</div>` : ''}
+    ${certs.length ? `<h2>🎓 ${X('العد التنازلي للامتحانات','Exam countdown')}</h2><div class="grid g2">${certs.slice(0, 4).map(c => { const tp = C.topicsPerDay(c, d); return `<a class="box" href="#/item/${c.id}"><b>${esc(c.code || c.title)}</b> <span class="muted">${esc(c.title)}</span><div style="margin:6px 0">${bar(c)}</div><span class="muted">${X('باقي','remaining')} ${C.daysLeft(c.date, d)} ${X('يوم','days')} · ${pct(c)}% ${tp ? '· ' + tp + ' ' + X('موضوع','topics') + '/' + X('يوم','days') : ''}</span></a>`; }).join('')}</div>` : ''}
+    ${plans.length ? `<h2>🗺️ ${X('قريب', 'Coming up')} <small><a href="#/plans">${X('الكل', 'All')}</a></small></h2><div class="box list">${plans.map(rowItem).join('')}</div>` : ''}
+    <h2>📈 ${X('نشاطك آخر 14 يوم', 'Your activity, last 14 days')} <small><a href="#/week">📊 ${X('مراجعة الأسبوع', 'Weekly review')}</a></small></h2><div class="box"><div class="heat">${act.map(a => `<i class="${heatCls(a.n)}" title="${a.d}: ${a.n}"></i>`).join('')}</div></div>
+    ${state.items.length === 0 ? `<div class="box" style="margin-top:14px;text-align:center"><p>${X('ابدأ فاضي أو جرّب بيانات تجريبية', 'Start empty or try sample data')}</p><button class="btn pri" data-act="demo">${X('حمّل بيانات تجريبية', 'Load sample data')}</button></div>` : ''}`;
   }
   function playRow(it) {
     return `<div class="row"><div style="width:52px;flex:none">${coverEl(it, 'wide')}</div><div class="t"><a href="#/item/${it.id}">${esc(it.title)}</a><span class="muted">${sub(it)}</span><div style="margin-top:4px">${bar(it)}</div></div><button class="btn sm" data-act="bump" data-id="${it.id}" data-d="1">+1</button><button class="btn sm" data-act="bump" data-id="${it.id}" data-d="5">+5</button></div>`;
