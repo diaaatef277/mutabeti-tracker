@@ -405,17 +405,11 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   const EN_PLAN_WEEKS = [
     ['الأساسيات: الحروف والنطق، تعريف نفسك، أرقام، أيام وشهور','to be (am/is/are) + this/that','تعرّف نفسك وتسأل أسئلة بسيطة'],
-    ['الأساسيات: الحروف والنطق، تعريف نفسك، أرقام، أيام وشهور','to be (am/is/are) + this/that','تعرّف نفسك وتسأل أسئلة بسيطة'],
-    ['الأسرة، البيت، الأكل، الروتين اليومي','Present simple + have/has + a/an/the','تحكي يومك في 5 جمل'],
     ['الأسرة، البيت، الأكل، الروتين اليومي','Present simple + have/has + a/an/the','تحكي يومك في 5 جمل'],
     ['الشغل، الفلوس، الشراء، الوقت','Questions (what, where, how much) + can/can’t + plurals','تسأل عن سعر وتطلب حاجة في محل'],
-    ['الشغل، الفلوس، الشراء، الوقت','Questions (what, where, how much) + can/can’t + plurals','تسأل عن سعر وتطلب حاجة في محل'],
     ['الأماكن والمواصلات، الطقس، الهوايات','there is/there are + prepositions (in, on, at) + like + verb-ing','تشرح مكان وتوصف طريق'],
-    ['الأماكن والمواصلات، الطقس، الهوايات','there is/there are + prepositions (in, on, at) + like + verb-ing','تشرح مكان وتوصف طريق'],
-    ['اللي حصل: إجازة، أخبار، قصص قصيرة','Past simple (regular + common irregular)','تحكي حاجة حصلت امبارح أو في الأجازة'],
     ['اللي حصل: إجازة، أخبار، قصص قصيرة','Past simple (regular + common irregular)','تحكي حاجة حصلت امبارح أو في الأجازة'],
     ['الخطط والمستقبل، رسائل ومكالمات بسيطة','going to + will + want to + would like','تكتب رسالة قصيرة وتعمل محادثة 3 دقايق'],
-    ['الخطط والمستقبل، رسائل ومكالمات بسيطة','going to + will + want to + would like','تكتب رسالة قصيرة وتعمل محادثة 3 دقايق']
   ];
   function enPlanCurrentWeek(p, todayKey) {
     if (!p.start) return 0;
@@ -1921,13 +1915,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-mx]'); if (b) { e.preventDefault(); mxClick(b); } });
   document.addEventListener('input', e => {
-    const el = e.target, k = el.dataset && el.dataset.mxi; if (!k) return; const p = k.split('|');
+    const el = e.target, k = el.dataset && el.dataset.mxi;
     if (k === 'rvg' || k === 'rvh' || k === 'rvn') { rv[k === 'rvg' ? 'good' : k === 'rvh' ? 'hard' : 'next'] = el.value; return; }
-    const el = e.target, k = el.dataset && el.dataset.mxi;
     if (el && el.id && QKEEP.indexOf(el.id) !== -1) { qkeep[el.id] = el.value; }
-    const el = e.target, k = el.dataset && el.dataset.mxi;
     { const fk = fkey(el); if (fk) fkeep[fk] = el.value; }
-    const el = e.target, k = el.dataset && el.dataset.mxi;
     if (el && el.id && el.id.indexOf('newcat-') === 0) ckeep[el.id] = el.value;
     if (!k) return; const p = k.split('|');
     if (k === 'pt') mx.pasteTxt = el.value; else if (k === 'jt') mx.jsonTxt = el.value;
@@ -2420,7 +2411,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     { pattern: /^#\/item\/(.+)$/, mount: m => mountDetail($('#view'), detailData(m[1])), unmount: unmountDetail, old: m => detail(m[1]) },
   ];
   const screenFor = h => SCREENS.find(s => (s.pattern ? s.pattern.test(h) : s.route === h));
-  const unmountReactPages = () => SCREENS.forEach(s => s.unmount());
   const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), { items: inboxItems(), dfmt }), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()), '#/settings': () => mountSettings($('#view'), settingsData()) };
   function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); unmountMoney(); unmountSettings(); }
   // A React mount that throws would leave the screen blank because the router renders nothing for this route.
@@ -2596,7 +2586,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function onImportFile(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => doImport(String(r.result)); r.readAsText(f); e.target.value = ''; }
 
   function quickAdd() {
-    const i = $('#qat'); const v = i.value.trim(); if (!v) { toast('اكتب المهمة الأول'); i.focus(); return; }
     qClear('qat');
     const i = $('#qat'); const v = i.value.trim(); if (!v) { toast(X('اكتب المهمة الأول','Type the task first')); i.focus(); return; }
     qaFreq = $('#qaf').value;
@@ -2605,7 +2594,6 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     state.items.push(it); state.fresh = false; save(); toast(X('تمت إضافة المهمة','Task added')); render(); const n = $('#qat'); if (n) n.focus();
   }
   function quickAddHabit() {
-    const i = $('#qah'); const v = i.value.trim(); if (!v) { toast('اكتب العادة الأول'); i.focus(); return; }
     qClear('qah');
     const i = $('#qah'); const v = i.value.trim(); if (!v) { toast(X('اكتب العادة الأول','Type the habit first')); i.focus(); return; }
     qhFreq = $('#qahf').value;
@@ -3312,12 +3300,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
-  window.__app = { get state() { return state; }, get saveFailed() { return saveFailed; }, Core: C, render, go, photoFlush };
-  window.__app = { get state() { return state; }, Core: C, render, go, sync: sbSync, photoFlush };
-  window.__app = { get state() { return state; }, get lastImportReport() { return lastImportReport; }, Core: C, render, go, importText: doImport, photoFlush };
-  window.__app = { get state() { return state; }, Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, render, go, photoFlush };
-  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush, screens: () => SCREENS.map(s => ({ route: s.route || String(s.pattern), mount: typeof s.mount, unmount: typeof s.unmount, old: typeof s.old })) };
-  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush, renderDiag: () => renderDiag.slice() };
+  window.__app = { get state() { return state; }, get saveFailed() { return saveFailed; }, get lastImportReport() { return lastImportReport; },
+    Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, render, go, photoFlush, sync: sbSync, importText: doImport,
+    screens: () => SCREENS.map(s => ({ route: s.route || String(s.pattern), mount: typeof s.mount, unmount: typeof s.unmount, old: typeof s.old })),
+    renderDiag: () => renderDiag.slice() };
   render();
   setTimeout(() => { photoFlush(); }, 1500);
   setTimeout(() => { phSweep(); }, 4000);

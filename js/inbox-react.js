@@ -1,6 +1,4 @@
 /* React trial: the Inbox screen rendered with React 18, loaded from vendored UMD builds (js/vendor/) as classic scripts - no build step, works on GitHub Pages and offline through the service worker. Markup, attributes and behavior match the previous string-template rendering exactly; events still flow through the app's delegated data-act handlers. */
-// Same guard as js/reactpage.js: a missing React or htm global must not throw while this module evaluates.
-const inboxHtm = (typeof htm === 'function' && typeof React === 'object' && React && typeof React.createElement === 'function') ? htm.bind(React.createElement) : null;
 import { makePage } from './reactpage.js';
 
 // Same page helper as every other React screen: it owns the root, the render pass and the cleanup, and it applies
