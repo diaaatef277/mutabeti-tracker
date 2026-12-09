@@ -1004,6 +1004,18 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const X = (a, e) => isEn() ? e : a;
   const MCATS = [['food', '🛒', 'أكل وبقالة', 'Groceries & food'], ['med', '💊', 'علاج ودوا', 'Medicine & health'], ['tel', '📱', 'باقات وإنترنت وتليفون', 'Phone & internet plans'], ['bills', '💡', 'فواتير (كهرباء ومياه وغاز)', 'Utility bills'], ['home', '🏠', 'احتياجات البيت', 'Household'], ['trans', '🚗', 'مواصلات', 'Transport'], ['kids', '🧒', 'أسرة وأولاد', 'Family & kids'], ['cloth', '👕', 'ملابس', 'Clothing'], ['edu', '🎓', 'تعليم وكورسات', 'Education'], ['fun', '🎉', 'ترفيه وخروج', 'Leisure'], ['other', '📦', 'تاني', 'Other']];
   const ex = () => { const e = state.exp = state.exp && typeof state.exp === 'object' ? state.exp : {}; ['inc', 'loans', 'tx', 'lists', 'fixed', 'cats'].forEach(k => { if (!Array.isArray(e[k])) e[k] = []; }); return e; };
+  // Category shares have to add up to 100. Rounding each share on its own prints 63% + 38% = 101%,
+  // so when no category carries a budget the leftover points go to the largest remainders.
+  function catShares(cats, bd, spent) {
+    const out = {};
+    if (!(spent > 0)) { cats.forEach(([ck]) => { out[ck] = 0; }); return out; }
+    if (cats.some(([ck]) => bd[ck])) { cats.forEach(([ck, v]) => { out[ck] = Math.round(v / (bd[ck] || spent) * 100); }); return out; }
+    const rows = cats.map(([ck, v]) => { const p = v / spent * 100, base = Math.floor(p); return { ck, base, rem: p - base }; });
+    let rest = 100 - rows.reduce((a, x) => a + x.base, 0);
+    rows.slice().sort((a, b) => b.rem - a.rem).forEach(r => { if (rest > 0) { r.base += 1; rest -= 1; } });
+    rows.forEach(r => { out[r.ck] = r.base; });
+    return out;
+  }
   const allCats = () => MCATS.map(c => c[0]).concat(ex().cats.map(c => 'c:' + c));
   const catName = k => { const c = MCATS.find(x => x[0] === k); return c ? X(c[2], c[3]) : String(k || '').replace(/^c:/, '') || X('تاني', 'Other'); };
   const catIcon = k => { const c = MCATS.find(x => x[0] === k); return c ? c[1] : '🏷'; };
@@ -1089,7 +1101,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function mxSum() {
     const e = ex(), k = curM(), c = mxCalc(k); const inc = c.sal + c.oth;
     const pct = inc > 0 ? Math.min(100, Math.round((c.spent + c.lout - c.lin) / inc * 100)) : 0;
-    const bd = e.budgets || {}; const cm = Object.assign({}, c.byCat); Object.keys(bd).forEach(q => { if (!(q in cm)) cm[q] = 0; }); const cats = Object.entries(cm).sort((a, b) => b[1] - a[1]); const mxv = Math.max(1, ...cats.map(x => Math.max(x[1], bd[x[0]] || 0)));
+    const bd = e.budgets || {}; const cm = Object.assign({}, c.byCat); Object.keys(bd).forEach(q => { if (!(q in cm)) cm[q] = 0; }); const cats = Object.entries(cm).sort((a, b) => b[1] - a[1]); const mxv = Math.max(1, ...cats.map(x => Math.max(x[1], bd[x[0]] || 0))); const catPct = catShares(cats, bd, c.spent);
     const incRows = e.inc.filter(i => String(i.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1);
     const recent = e.tx.filter(t => String(t.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 5);
     const empty = !e.inc.length && !e.tx.length && !e.loans.length && !e.lists.length;
@@ -1103,7 +1115,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       ${savingsGoalsHtml()}
       <div class="big-btns"><button class="btn" data-mx="csv">⬇ ${X('تصدير CSV', 'Export CSV')}</button><button class="btn pri" data-mx="incadd" data-a="salary">＋ ${X('مرتب', 'Salary')}</button><button class="btn" data-mx="incadd" data-a="other">＋ ${X('دخل تاني', 'Other income')}</button><button class="btn" data-mx="buyadd">＋ ${X('مشتريات', 'Purchase')}</button></div>
       ${incRows.length ? `<h2>${X('الدخل', 'Income')}</h2><div class="box">${incRows.map(i => `<div class="row"><div class="t"><b>${money(i.amt)}</b><span class="muted">${i.kind === 'salary' ? X('مرتب', 'Salary') : X('دخل تاني', 'Other')} · ${mdf(i.d)}${i.note ? ' · ' + esc(i.note) : ''}</span></div><span class="ra"><button class="ib2" data-mx="incedit" data-a="${i.id}" aria-label="${X('تعديل', 'Edit')}">✏️</button><button class="ib2" data-mx="incdel" data-a="${i.id}" aria-label="${X('حذف', 'Delete')}">🗑</button></span></div>`).join('')}</div>` : `<p class="muted">${X('لسه مسجلتش مرتب الشهر ده. اضغط "＋ مرتب".', 'No salary recorded this month. Tap "＋ Salary".')}</p>`}
-      <h2>${X('حسب التصنيف', 'By category')} <button class="btn sm" data-mx="budget" style="float:inline-end">🎯 ${X('ميزانيات', 'Budgets')}</button></h2>${cats.length ? `<div class="box">${cats.map(([ck, v]) => `<div class="mxcat"><span>${catIcon(ck)} ${esc(catName(ck))}</span><span><bdi>${fm(v)}</bdi>${bd[ck] ? ' / <bdi>' + fm(bd[ck]) + '</bdi>' : ''} <small class="muted">${bd[ck] ? Math.round(v / bd[ck] * 100) : (c.spent ? Math.round(v / c.spent * 100) : 0)}%</small></span><div class="bar"><i style="width:${Math.min(100, Math.round(v / (bd[ck] || mxv) * 100))}%;${bd[ck] && v >= bd[ck] ? 'background:var(--bad)' : bd[ck] && v >= bd[ck] * .8 ? 'background:var(--warn)' : ''}"></i></div></div>`).join('')}</div>` : `<p class="muted">${X('مفيش مشتريات في الشهر ده.', 'No purchases this month.')}</p>`}
+      <h2>${X('حسب التصنيف', 'By category')} <button class="btn sm" data-mx="budget" style="float:inline-end">🎯 ${X('ميزانيات', 'Budgets')}</button></h2>${cats.length ? `<div class="box">${cats.map(([ck, v]) => `<div class="mxcat"><span>${catIcon(ck)} ${esc(catName(ck))}</span><span><bdi>${fm(v)}</bdi>${bd[ck] ? ' / <bdi>' + fm(bd[ck]) + '</bdi>' : ''} <small class="muted">${catPct[ck]}%</small></span><div class="bar"><i style="width:${Math.min(100, Math.round(v / (bd[ck] || mxv) * 100))}%;${bd[ck] && v >= bd[ck] ? 'background:var(--bad)' : bd[ck] && v >= bd[ck] * .8 ? 'background:var(--warn)' : ''}"></i></div></div>`).join('')}</div>` : `<p class="muted">${X('مفيش مشتريات في الشهر ده.', 'No purchases this month.')}</p>`}
       ${recent.length ? `<h2>${X('آخر المشتريات', 'Latest purchases')}</h2><div class="box">${recent.map(txRow).join('')}</div>` : ''}
       ${empty ? `<div class="box"><p class="muted">${X('ابدأ بتسجيل المرتب، أو جرّب بيانات تجريبية تشوف الشكل.', 'Start by recording your salary, or load demo data to see how it looks.')}</p><button class="btn" data-mx="demo">${X('بيانات مصاريف تجريبية', 'Load demo expenses')}</button></div>` : ''}
       ${e.tx.length || e.inc.length ? `<p style="margin-top:14px"><button class="btn bad sm" data-mx="wipe">${X('مسح بيانات المصاريف فقط', 'Erase expenses data only')}</button></p>` : ''}`;
@@ -1112,8 +1124,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function mxSumData() {
     const e = ex(), k = curM(), c = mxCalc(k); const inc = c.sal + c.oth;
     const pct = inc > 0 ? Math.min(100, Math.round((c.spent + c.lout - c.lin) / inc * 100)) : 0;
-    const bd = e.budgets || {}; const cm = Object.assign({}, c.byCat); Object.keys(bd).forEach(q => { if (!(q in cm)) cm[q] = 0; }); const catPairs = Object.entries(cm).sort((a, b) => b[1] - a[1]); const mxv = Math.max(1, ...catPairs.map(x => Math.max(x[1], bd[x[0]] || 0)));
-    const cats = catPairs.map(([ck, v]) => ({ name: catIcon(ck) + ' ' + catName(ck), v: fm(v), bd: bd[ck] ? fm(bd[ck]) : null, pctSmall: bd[ck] ? Math.round(v / bd[ck] * 100) : (c.spent ? Math.round(v / c.spent * 100) : 0), barStyle: 'width:' + Math.min(100, Math.round(v / (bd[ck] || mxv) * 100)) + '%;' + (bd[ck] && v >= bd[ck] ? 'background:var(--bad)' : bd[ck] && v >= bd[ck] * .8 ? 'background:var(--warn)' : '') }));
+    const bd = e.budgets || {}; const cm = Object.assign({}, c.byCat); Object.keys(bd).forEach(q => { if (!(q in cm)) cm[q] = 0; }); const catPairs = Object.entries(cm).sort((a, b) => b[1] - a[1]); const mxv = Math.max(1, ...catPairs.map(x => Math.max(x[1], bd[x[0]] || 0))); const catPct = catShares(catPairs, bd, c.spent);
+    const cats = catPairs.map(([ck, v]) => ({ name: catIcon(ck) + ' ' + catName(ck), v: fm(v), bd: bd[ck] ? fm(bd[ck]) : null, pctSmall: catPct[ck], barStyle: 'width:' + Math.min(100, Math.round(v / (bd[ck] || mxv) * 100)) + '%;' + (bd[ck] && v >= bd[ck] ? 'background:var(--bad)' : bd[ck] && v >= bd[ck] * .8 ? 'background:var(--warn)' : '') }));
     const incRows = e.inc.filter(i => String(i.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1).map(i => ({ id: i.id, amt: fm(i.amt), muted: (i.kind === 'salary' ? X('مرتب', 'Salary') : X('دخل تاني', 'Other')) + ' · ' + mdf(i.d) + (i.note ? ' · ' + i.note : '') }));
     const recent = e.tx.filter(t => String(t.d).slice(0, 7) === k).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 5).map(txVM);
     const empty = !e.inc.length && !e.tx.length && !e.loans.length && !e.lists.length;
