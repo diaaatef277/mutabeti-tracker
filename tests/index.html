@@ -1410,6 +1410,27 @@
       w2.location.hash = '#/'; w2.__app.render(); await sleep(400);
     }
     f.remove();
+  await T('T58 the React screen and the old template offer the same actions', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const routes = ['#/','#/report','#/inbox','#/more','#/review','#/goals','#/books','#/movies','#/plans','#/learning','#/tasks','#/habits','#/week','#/calendar','#/day','#/yearplan','#/money','#/settings'];
+    const acts = () => [...d.querySelectorAll('#view [data-act]')].map(e => e.dataset.act).sort();
+    const counts = a => a.reduce((m, x) => (m[x] = (m[x] || 0) + 1, m), {});
+    const R = w.React, RD = w.ReactDOM, H = w.htm;
+    const diffs = [];
+    try {
+      for (const r of routes) {
+        w.location.hash = r; w.__app.render(); await sleep(250);
+        const A = counts(acts());
+        w.React = null; w.ReactDOM = null; w.htm = null; w.__app.render(); await sleep(150);
+        const B = counts(acts());
+        w.React = R; w.ReactDOM = RD; w.htm = H;
+        const keys = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter(k => A[k] !== B[k]);
+        if (keys.length) diffs.push(r + ':' + keys.map(k => k + ' ' + (A[k] || 0) + '/' + (B[k] || 0)).join(','));
+      }
+    } finally { w.React = R; w.ReactDOM = RD; w.htm = H; }
+    log(diffs.length === 1 && diffs[0] === '#/settings:snaprest 1/0', 'T58a every route offers the actions the old template offers, except the documented settings difference', diffs.join(' | ') || 'all identical');
+    log(diffs.every(x => x === '#/settings:snaprest 1/0'), 'T58b no route drifts from the old template in any other way', String(diffs.length) + ' route(s) differ');
+    w.location.hash = '#/'; w.__app.render(); await sleep(200);
   });
 
   const failed = results.filter(x => !x).length;
