@@ -2272,8 +2272,34 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b state-error" role="alert"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
-  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), inboxItems(), dfmt), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()), '#/settings': () => mountSettings($('#view'), settingsData()) };
-  function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); unmountMoney(); unmountSettings(); }
+  // One table owns the render lifecycle for every screen: the route it answers, how React mounts it, the old
+  // template that renders when React is unavailable, and the unmount that clears it. The router and the
+  // unmount sweep both read this table, so a screen is registered in one place instead of three.
+  const MONEY_TABS = ['sum', 'buy', 'loans', 'lists', 'scan', 'items'];
+  const SCREENS = [
+    { route: '#/', mount: () => mountDashboard($('#view'), dashboardData()), unmount: unmountDashboard, old: () => dashboard() + mxMini() },
+    { route: '#/report', mount: () => mountReport($('#view'), reportPageData()), unmount: unmountReport, old: () => reportPage() },
+    { route: '#/inbox', mount: () => mountInbox($('#view'), inboxItems(), dfmt), unmount: unmountInbox, old: () => inboxPage() },
+    { route: '#/more', mount: () => mountMore($('#view')), unmount: unmountMore, old: () => morePage() },
+    { route: '#/review', mount: () => mountReview($('#view'), reviewData()), unmount: unmountReview, old: () => reviewPage() },
+    { route: '#/goals', mount: () => mountGoals($('#view'), sortedGoals().map(goalRowData)), unmount: unmountGoals, old: () => goalsPage() },
+    { route: '#/books', mount: () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), unmount: unmountCollection, old: () => collection(['book'], 'الكتب', '📚') },
+    { route: '#/movies', mount: () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), unmount: unmountCollection, old: () => collection(['movie'], 'الأفلام والمسلسلات', '🎬') },
+    { route: '#/plans', mount: () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), unmount: unmountCollection, old: () => collection(['plan'], 'الخطط والإجازات', '🗺️') },
+    { route: '#/learning', mount: () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), unmount: unmountLearning, old: () => englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓') },
+    { route: '#/tasks', mount: () => mountTasks($('#view'), tasksData()), unmount: unmountTasks, old: () => tasks() },
+    { route: '#/habits', mount: () => mountHabits($('#view'), habitsData()), unmount: unmountHabits, old: () => habits() },
+    { route: '#/week', mount: () => mountWeek($('#view'), weekData()), unmount: unmountWeek, old: () => week() },
+    { route: '#/calendar', mount: () => mountCalendar($('#view'), calendarData()), unmount: unmountCalendar, old: () => calendar() },
+    { route: '#/day', mount: () => mountDay($('#view'), dayData()), unmount: unmountDay, old: () => dayView() },
+    { route: '#/yearplan', mount: () => mountYearPlan($('#view'), yearPlanData()), unmount: unmountYearPlan, old: () => yearPlan() },
+    // every money tab mounts on React; money_() is the old template that renders when React is unavailable
+    { route: '#/money', react: () => MONEY_TABS.indexOf(mx.tab) > -1, mount: () => mountMoney($('#view'), moneyData()), unmount: unmountMoney, old: () => money_() },
+    { route: '#/settings', mount: () => mountSettings($('#view'), settingsData()), unmount: unmountSettings, old: () => settings() },
+    { pattern: /^#\/item\/(.+)$/, mount: m => mountDetail($('#view'), detailData(m[1])), unmount: unmountDetail, old: m => detail(m[1]) },
+  ];
+  const screenFor = h => SCREENS.find(s => (s.pattern ? s.pattern.test(h) : s.route === h));
+  const unmountReactPages = () => SCREENS.forEach(s => s.unmount());
   // A React mount that throws would leave the screen blank because the router renders nothing for this route.
   // forceOld makes the next pass use the old string templates instead.
   let forceOld = false;
@@ -2282,30 +2308,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { pinOpenFrom(); autoLog(); genRecurring(); }
     const h = location.hash || '#/'; const m = h.match(/^#\/item\/(.+)$/);
-    let html, cur = h;
-    let reactFn = null;
-    if (m) { html = (reactOK()) ? null : detail(m[1]); if (html === null) reactFn = () => mountDetail($('#view'), detailData(m[1])); } // React: js/detail-react.js
-    else if (h === '#/tasks') html = (reactOK()) ? null : tasks(); // React: js/tasks-react.js
-    else if (h === '#/habits') html = (reactOK()) ? null : habits(); // React: js/habits-react.js
-    else if (h === '#/week') html = (reactOK()) ? null : week(); // React: js/week-react.js
-    else if (h === '#/more') html = (reactOK()) ? null : morePage(); // React: js/more-react.js
-    else if (h === '#/inbox') html = (reactOK()) ? null : inboxPage(); // React trial: js/inbox-react.js
-    else if (h === '#/review') html = (reactOK()) ? null : reviewPage(); // React: js/review-react.js
-    else if (h === '#/books') html = (reactOK()) ? null : collection(['book'], 'الكتب', '📚'); // React: js/collection-react.js
-    else if (h === '#/movies') html = (reactOK()) ? null : collection(['movie'], 'الأفلام والمسلسلات', '🎬'); // React: js/collection-react.js
-    else if (h === '#/learning') html = (reactOK()) ? null : englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓'); // React: js/learning-react.js
-    else if (h === '#/plans') html = (reactOK()) ? null : collection(['plan'], 'الخطط والإجازات', '🗺️'); // React: js/collection-react.js
-    else if (h === '#/calendar') html = (reactOK()) ? null : calendar(); // React: js/calendar-react.js
-    else if (h === '#/day') html = (reactOK()) ? null : dayView(); // React: js/day-react.js
-    else if (h === '#/goals') html = (reactOK()) ? null : goalsPage(); // React: js/goals-react.js
-    else if (h === '#/yearplan') html = (reactOK()) ? null : yearPlan(); // React: js/yearplan-react.js
-    else if (h === '#/money') html = (reactOK() && (mx.tab === 'sum' || mx.tab === 'buy' || mx.tab === 'loans' || mx.tab === 'lists' || mx.tab === 'scan' || mx.tab === 'items')) ? null : money_(); // React: js/money-react.js (every money tab; money_() kept as the fallback when React is unavailable)
-    else if (h === '#/report') html = (reactOK()) ? null : reportPage(); // React: js/report-react.js
-    else if (h === '#/settings') html = (reactOK()) ? null : settings(); // React: js/settings-react.js
-    else { html = (reactOK()) ? null : dashboard() + mxMini(); cur = '#/'; } // React: js/dashboard-react.js
+    const hit = screenFor(h), screen = hit || SCREENS[0];
+    const cur = hit ? h : '#/';
+    const useReact = reactOK() && (!screen.react || screen.react());
+    const html = useReact ? null : screen.old(m);
+    const reactFn = useReact ? () => screen.mount(m) : null;
     if (html === null) {
       unmountReactPages();
-      try { (reactFn || REACT_MOUNT[h])(); }
+      try { reactFn(); }
       catch (err) {
         console.error('React mount failed, falling back to the old templates', err);
         forceOld = true;
@@ -3069,7 +3079,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
-  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush };
+  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush, screens: () => SCREENS.map(s => ({ route: s.route || String(s.pattern), mount: typeof s.mount, unmount: typeof s.unmount, old: typeof s.old })) };
   render();
   setTimeout(() => { photoFlush(); }, 1500);
   if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }

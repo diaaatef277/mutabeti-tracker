@@ -1001,6 +1001,40 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('one table owns the render lifecycle', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const list = w.__app.screens();
+    const want = ['#/','#/report','#/inbox','#/more','#/review','#/goals','#/books','#/movies','#/plans','#/learning','#/tasks','#/habits','#/week','#/calendar','#/day','#/yearplan','#/money','#/settings'];
+    const got = list.map(x => x.route);
+    log(list.length === want.length + 1, 'T56a every screen is registered once', list.length + ' entries');
+    const missing = want.filter(r => got.indexOf(r) < 0);
+    log(!missing.length, 'T56b the table covers every route the router used to handle', missing.join(',') || 'all covered');
+    log(got.some(r => /item/.test(r)), 'T56c the item detail screen is in the table too', got.filter(r => /item/.test(r)).join(','));
+    const bad = list.filter(x => x.mount !== 'function' || x.unmount !== 'function' || x.old !== 'function');
+    log(!bad.length, 'T56d every entry can mount, render the old template and unmount', bad.map(b => b.route).join(',') || 'all complete');
+    const extra = got.filter(r => want.indexOf(r) < 0 && !/item/.test(r));
+    log(!extra.length, 'T56e nothing in the table is unreachable from the router', extra.join(',') || 'none');
+  });
+
+  await T('every route renders, and falls back to the old templates', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const routes = ['#/','#/report','#/inbox','#/more','#/review','#/goals','#/books','#/movies','#/plans','#/learning','#/tasks','#/habits','#/week','#/calendar','#/day','#/yearplan','#/money','#/settings'];
+    const empty = [];
+    for (const r of routes) { w.location.hash = r; w.__app.render(); await sleep(90); const v = d.querySelector('#view'); if (!v || !v.innerHTML.trim()) empty.push(r); }
+    log(!empty.length, 'T56f every route renders something on React', empty.join(',') || 'all 18 routes rendered');
+    const R = w.React, RD = w.ReactDOM, H = w.htm;
+    const emptyOld = [];
+    try {
+      w.React = null; w.ReactDOM = null; w.htm = null;
+      for (const r of routes) { w.location.hash = r; w.__app.render(); await sleep(90); const v = d.querySelector('#view'); if (!v || !v.innerHTML.trim()) emptyOld.push(r); }
+    } finally { w.React = R; w.ReactDOM = RD; w.htm = H; }
+    log(!emptyOld.length, 'T56g with React gone every route falls back to the old template', emptyOld.join(',') || 'all 18 fell back');
+    w.location.hash = '#/item/nope'; w.__app.render(); await sleep(300);
+    const vd = d.querySelector('#view');
+    log(!!vd && vd.innerHTML.trim().length > 0, 'T56h an item link to a missing record shows a screen, not a blank page');
+    w.location.hash = '#/'; w.__app.render(); await sleep(300);
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
