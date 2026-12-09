@@ -1026,7 +1026,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function reviewPage() {
     const r = reviewData();
-    const picker = r.weeks.length > 1 ? `<div class="chips">${r.weeks.map(x => `<button class="btn sm${x.w === r.week ? ' pri' : ''}" data-act="rvweek" data-w="${x.w}">${esc(x.label)}</button>`).join('')}</div>` : '';
+    const picker = r.weeks.length > 1 ? `<div class="chips">${r.weeks.map(x => `<button class="btn sm${x.w === r.week ? ' pri' : ''}" aria-pressed="${x.w === r.week ? 'true' : 'false'}" data-act="rvweek" data-w="${x.w}">${esc(x.label)}</button>`).join('')}</div>` : '';
     return `<div class="pg-head"><div class="pg-title"><h1>المراجعة الأسبوعية</h1></div></div>${picker}<p class="muted">${r.isCurrent ? 'الأسبوع الذي يبدأ ' + r.weekLabel : 'مراجعة قديمة · الأسبوع الذي يبدأ ' + r.weekLabel}</p><div class="box"><div class="fld"><label for="review-good">إيه اللي مشي كويس الأسبوع ده؟</label><textarea id="review-good" rows="3" data-mxi="rvg">${esc(r.good)}</textarea></div><div class="fld"><label for="review-hard">إيه اللي كان صعب أو محتاج تحسين؟</label><textarea id="review-hard" rows="3" data-mxi="rvh">${esc(r.hard)}</textarea></div><div class="fld"><label for="review-next">أهم حاجة هركز عليها الأسبوع الجاي؟</label><textarea id="review-next" rows="3" data-mxi="rvn">${esc(r.next)}</textarea></div><button class="btn pri" data-act="reviewSave">حفظ المراجعة</button></div>`;
   }
   function saveWeeklyReview() {
