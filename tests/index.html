@@ -1457,6 +1457,39 @@
     log(!!v && v.innerHTML.trim().length > 0, 'T60d the old template is on screen after the failure');
     log(JSON.stringify(w.__app.renderDiag()).length > 2, 'T60e the record is reachable from the app object too');
     w.location.hash = '#/'; w.__app.render(); await sleep(400);
+  await T('T61 every money tab matches its old template', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const tabs = ['sum', 'buy', 'loans', 'lists', 'scan', 'items'];
+    const norm = x => String(x || '').replace(/>\s+</g, '><').trim();
+    // The summary renders one action the old template never had: sharing the month to WhatsApp. It is live today, so the
+    // test allows exactly that button and nothing else, the same way the settings snapshot restore is allowed in T58.
+    const SHARE = /<button class="btn" data-mx="mshare">[^<]*<\/button>/;
+    const acts = () => [...d.querySelectorAll('#view [data-mx]')].map(e => e.dataset.mx + '|' + (e.dataset.a || '')).filter(x => x !== 'mshare|').sort().join(',');
+    const R = w.React, RD = w.ReactDOM, H = w.htm;
+    const diffs = [], actDiffs = [];
+    let shareSeen = 0;
+    try {
+      for (const tb of tabs) {
+        w.location.hash = '#/money'; w.__app.render(); await sleep(300);
+        const sel = d.querySelector('select[data-fsel=mxtab]');
+        if (sel) { sel.value = tb; sel.dispatchEvent(new w.Event('change', { bubbles: true })); }
+        await sleep(350);
+        const rawReact = d.querySelector('#view') ? d.querySelector('#view').innerHTML : '';
+        if (SHARE.test(rawReact)) shareSeen++;
+        const reactHtml = norm(rawReact.replace(SHARE, ''));
+        const reactActs = acts();
+        w.React = null; w.ReactDOM = null; w.htm = null; w.__app.render(); await sleep(300);
+        const oldHtml = norm(d.querySelector('#view') ? d.querySelector('#view').innerHTML : '');
+        const oldActs = acts();
+        w.React = R; w.ReactDOM = RD; w.htm = H;
+        if (reactHtml !== oldHtml) diffs.push(tb);
+        if (reactActs !== oldActs) actDiffs.push(tb);
+      }
+    } finally { w.React = R; w.ReactDOM = RD; w.htm = H; }
+    log(diffs.length === 0, 'T61a all six money tabs render the same markup as the old template', diffs.join(',') || 'sum, buy, loans, lists, scan, items all match');
+    log(actDiffs.length === 0, 'T61b all six tabs offer the same actions with the same payloads', actDiffs.join(',') || 'all six match');
+    log(shareSeen === 1, 'T61c the one documented difference is the WhatsApp share button on the summary, and only there', String(shareSeen) + ' tab(s)');
+    w.location.hash = '#/'; w.__app.render(); await sleep(200);
   });
 
   const failed = results.filter(x => !x).length;
