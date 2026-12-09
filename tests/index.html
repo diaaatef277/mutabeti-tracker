@@ -1391,6 +1391,25 @@
     const vd = d.querySelector('#view');
     log(!!vd && vd.innerHTML.trim().length > 0, 'T56h an item link to a missing record shows a screen, not a blank page');
     w.location.hash = '#/'; w.__app.render(); await sleep(300);
+  await T('the app still starts when the React files are missing', async () => {
+    const noReact = appHtml.replace(/<script>[\s\S]*?<\/script>/g, m => (/@license React|Hypertext Markup Language|htm\.umd/.test(m) ? '' : m));
+    const pre = `<script>(function(){localStorage.clear();localStorage.setItem('mutabeti_v2',${JSON.stringify(j(baseState([])))});localStorage.setItem('mutabeti_v2_noacct','1');})();<\/script>`;
+    const f = document.createElement('iframe'); f.style.cssText = 'width:390px;height:700px;border:1px solid #888';
+    f.srcdoc = noReact.replace('<head>', '<head>' + pre);
+    document.body.appendChild(f);
+    let ok = true;
+    try { await waitFor(() => f.contentWindow && f.contentWindow.__app, 8000); } catch (e) { ok = false; }
+    log(ok, 'T57a the app boots with no React on the page');
+    if (ok) {
+      const w2 = f.contentWindow, d2 = f.contentDocument;
+      try { await waitFor(() => w2.__app, 4000); } catch (e) { }
+      log(!w2.React && !w2.ReactDOM, 'T57b React really was absent', 'React=' + typeof w2.React + ' ReactDOM=' + typeof w2.ReactDOM);
+      w2.location.hash = '#/tasks'; w2.__app.render(); await sleep(400);
+      const v = d2.querySelector('#view');
+      log(!!v && v.innerHTML.trim().length > 0, 'T57c the old template renders instead of a blank screen', v ? String(v.innerHTML.trim().length) + ' chars' : 'no view');
+      w2.location.hash = '#/'; w2.__app.render(); await sleep(400);
+    }
+    f.remove();
   });
 
   const failed = results.filter(x => !x).length;
