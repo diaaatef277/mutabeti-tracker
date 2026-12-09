@@ -1987,6 +1987,22 @@
     log(/\d{4}/.test(head), 'T78d the heading names the year too', head.trim().slice(0, 60));
   });
 
+  await T('T80 the date field shows what he types while he is editing it', async () => {
+    const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/item/a'); await sleep(1000);
+    const el = d.querySelector('[data-f="due"]');
+    if (!el) { log(false, 'T80a the due date field exists', 'missing'); return; }
+    const box = el.closest('.dtwrap').querySelector('.dttext');
+    const cs = x => w.getComputedStyle(x);
+    log(cs(el).opacity === '0' && box.textContent.trim() === '20/12/2026', 'T80a at rest the box reads dd/mm/yyyy and the native input is hidden', cs(el).opacity + ' / ' + box.textContent.trim());
+    el.focus(); await sleep(250);
+    log(cs(el).opacity === '1', 'T80b while editing the native input is visible, so the caret and the digits show', cs(el).opacity);
+    log(cs(box).visibility === 'hidden', 'T80c the dd/mm/yyyy box steps out of the way while editing', cs(box).visibility);
+    el.blur(); await sleep(250);
+    log(cs(el).opacity === '0' && cs(box).visibility !== 'hidden' && box.textContent.trim() === '20/12/2026', 'T80d at rest it is back to the dd/mm/yyyy box', cs(el).opacity + ' / ' + box.textContent.trim());
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
