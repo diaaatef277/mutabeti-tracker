@@ -1564,6 +1564,35 @@
       log(d.querySelector('[data-en-test="1"]').value === '12', 'T64g the score is saved and survives a re-render', d.querySelector('[data-en-test="1"]').value);
     }
     w.location.hash = '#/'; w.__app.render(); await sleep(300);
+  await T('T65 settings fields keep what he typed across a re-render', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+    w.location.hash = '#/settings'; w.__app.render(); await sleep(650);
+    const nm = d.getElementById('sname');
+    log(!!nm, 'T65a the settings screen renders the name field');
+    if (nm) {
+      type(nm, 'ضياء');
+      w.__app.render(); await sleep(250);
+      log(d.getElementById('sname').value === 'ضياء', 'T65b the name field keeps its text', d.getElementById('sname').value);
+      log((w.__app.state.settings || {}).name === 'ضياء', 'T65c the name is saved as he types', String((w.__app.state.settings || {}).name));
+    }
+    const nc = d.querySelector('[id^="newcat-"]');
+    log(!!nc, 'T65d the settings screen renders a new-category field');
+    if (nc) {
+      const id = nc.id, g = id.slice(7);
+      type(nc, 'تصنيف جديد');
+      w.__app.render(); await sleep(250);
+      const nc2 = d.getElementById(id);
+      log(!!nc2 && nc2.value === 'تصنيف جديد', 'T65e the new-category field keeps its text', nc2 ? nc2.value : 'gone');
+      const btn = d.querySelector('[data-act="catadd"][data-g="' + g + '"]');
+      if (btn) {
+        btn.click(); await sleep(450);
+        const cats = ((w.__app.state.settings || {}).cats || {});
+        const list = Array.isArray(cats) ? cats : (cats[g] || []);
+        log(list.includes('تصنيف جديد') && d.getElementById(id).value === '', 'T65f adding the category works and clears the field', JSON.stringify(list).slice(0, 80));
+      }
+    }
+    w.location.hash = '#/'; w.__app.render(); await sleep(250);
   });
 
   const failed = results.filter(x => !x).length;
