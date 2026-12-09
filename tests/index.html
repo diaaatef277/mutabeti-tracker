@@ -1490,6 +1490,29 @@
     log(actDiffs.length === 0, 'T61b all six tabs offer the same actions with the same payloads', actDiffs.join(',') || 'all six match');
     log(shareSeen === 1, 'T61c the one documented difference is the WhatsApp share button on the summary, and only there', String(shareSeen) + ' tab(s)');
     w.location.hash = '#/'; w.__app.render(); await sleep(200);
+  await T('T62 a form keeps what he typed across a re-render, and loses what he did not save', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.location.hash = '#/review'; w.__app.render(); await sleep(700);
+    const ta = d.getElementById('review-good');
+    log(!!ta, 'T62a the weekly review renders its first field');
+    ta.value = 'أسبوع هادي'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.__app.render(); await sleep(300);
+    log(d.getElementById('review-good') && d.getElementById('review-good').value === 'أسبوع هادي', 'T62b a re-render keeps what he typed', d.getElementById('review-good') ? d.getElementById('review-good').value : 'gone');
+    d.querySelector('[data-act="reviewSave"]').click(); await sleep(600);
+    const ws = Object.keys(w.__app.state.settings.weeklyReviews || {})[0];
+    const saved = (w.__app.state.settings.weeklyReviews || {})[ws] || {};
+    log(saved.good === 'أسبوع هادي', 'T62c saving stores the typed value', saved.good || 'empty');
+    w.location.hash = '#/tasks'; w.__app.render(); await sleep(400);
+    w.location.hash = '#/review'; w.__app.render(); await sleep(500);
+    log(d.getElementById('review-good') && d.getElementById('review-good').value === 'أسبوع هادي', 'T62d coming back to the screen shows the saved value');
+    const ta2 = d.getElementById('review-good');
+    ta2.value = 'نص مش محفوظ'; ta2.dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.location.hash = '#/tasks'; w.__app.render(); await sleep(400);
+    w.location.hash = '#/review'; w.__app.render(); await sleep(500);
+    const after = d.getElementById('review-good') ? d.getElementById('review-good').value : '';
+    const kept = ((w.__app.state.settings.weeklyReviews || {})[ws] || {}).good;
+    log(after === 'نص مش محفوظ' && kept === 'أسبوع هادي', 'T62e an unsaved edit survives navigation and does not overwrite the saved one', after + ' / stored: ' + kept);
+    w.location.hash = '#/'; w.__app.render(); await sleep(300);
   });
 
   const failed = results.filter(x => !x).length;
