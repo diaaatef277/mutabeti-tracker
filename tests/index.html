@@ -13,8 +13,12 @@
   out.textContent = '';
   // ?only=T1,T78 runs just those blocks, so the suite can be run in pieces without slicing this file (a slice
   // that cuts a block in half leaves the whole script unparsable and the run dies silently).
-  const only = (new URLSearchParams(location.search).get('only') || '').split(',').filter(Boolean);
-  const results = []; const log = (ok, name, extra) => { results.push(ok); out.innerHTML += `<span class="${ok ? 'p' : 'f'}">${ok ? 'PASS' : 'FAIL'}</span> ${name}${extra ? ' :: ' + extra : ''}\n`; };
+  // Trimmed, so a space after a comma ("T78, T80") cannot silently skip a block.
+  const only = (new URLSearchParams(location.search).get('only') || '').split(',').map(x => x.trim()).filter(Boolean);
+  const ran = new Set();
+  const results = [];
+  // Built with textContent: nothing in a name or an extra reaches the page as HTML.
+  const log = (ok, name, extra) => { results.push(ok); const line = document.createElement('span'); line.className = ok ? 'p' : 'f'; line.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (extra ? ' :: ' + extra : '') + '\n'; out.appendChild(line); };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const waitFor = async (fn, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch (e) { } await sleep(50); } return null; };
   // index.html is now a small shell (styles.css + js/*.js). The tests run it inside an srcdoc iframe, which cannot load relative files, so the files are inlined here.
@@ -56,7 +60,7 @@
   const ls = (w, k) => w.localStorage.getItem(k);
   const addIncome = (w, amt) => { const b = w.document.createElement('button'); b.setAttribute('data-mx', 'incadd'); b.setAttribute('data-a', 'other'); w.document.body.appendChild(b); b.click(); w.document.getElementById('mxi-a').value = amt; w.document.querySelector('[data-mx="isave"]').click(); };
   const syncSeed = (items, rev, dirty) => ({ mutabeti_v2: j(baseState(items)), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(rev, dirty)) });
-  const T = async (name, fn) => { if (only.length && !only.some(o => name.startsWith(o))) return; try { await fn(); } catch (e) { log(false, name, 'exception: ' + (e && e.message)); } };
+  const T = async (name, fn) => { const hit = only.filter(o => name.startsWith(o)); if (only.length && !hit.length) return; hit.forEach(o => ran.add(o)); try { await fn(); } catch (e) { log(false, name, 'exception: ' + (e && e.message)); } };
 
   await T('T1 wrong password shows an error and stores no session', async () => {
     const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'محلي')])) }, c => c.url.includes('/auth/v1/token') ? { status: 400, body: { error: 'invalid_grant' } } : { status: 500 });
@@ -1944,8 +1948,9 @@
     log(/\d{4}/.test(head), 'T78d the heading names the year too', head.trim().slice(0, 60));
   });
 
-  // A filter that matches nothing must not look like a green run.
-  if (only.length && !results.length) log(false, 'no test block matched the filter', only.join(','));
+  // A filter that names a block that does not exist must not look like a green run.
+  const missed = only.filter(o => !ran.has(o));
+  if (missed.length) log(false, 'the only filter named blocks that do not exist', missed.join(','));
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
