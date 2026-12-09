@@ -33,9 +33,26 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function catList(g) { const c = state.settings.cats; return (c && Array.isArray(c[g])) ? c[g] : CAT_DEFAULTS[g]; }
   function syncCats() { state.items.forEach(i => { if (i.type === 'task' && i.prio !== 'h' && i.prio !== 'm' && i.prio !== 'l') i.prio = 'm'; }); for (const g of ['book', 'movie', 'course', 'platform']) { const a = catArr[g]; a.length = 0; if (g === 'course' || g === 'platform') a.push(['', '—']); catList(g).forEach(x => a.push([x, x])); } }
 
+  // Per-record edit times. A record gets its ut the first time it is edited on this device; records never edited
+  // since this build carry no ut, which the merge treats as older than any record that has one.
+  const utOf = x => Number(x && x.ut) || 0;
+  const utSeen = new Map();
+  function stampEdits() {
+    const t = Date.now(), mark = (rec, key) => {
+      if (!rec || !rec.id) return;
+      const sig = JSON.stringify(rec), prev = utSeen.get(key);
+      if (prev === undefined) { utSeen.set(key, sig); return; }
+      if (prev !== sig) { rec.ut = t; utSeen.set(key, JSON.stringify(rec)); }
+    };
+    state.items.forEach(it => mark(it, 'i:' + it.id));
+    ((state.settings && state.settings.goals) || []).forEach(g => mark(g, 'g:' + g.id));
+  }
   const loadInfo = { corrupt: false, dropped: 0 };
   let state = load();
   let saveFailed = false; // a save that failed leaves the change in memory only; the app says so until a save works again
+  // Prime the edit-time cache from what was loaded, so the first real edit is stamped rather than mistaken for the baseline.
+  try { state.items.forEach(it => utSeen.set('i:' + it.id, JSON.stringify(it))); ((state.settings && state.settings.goals) || []).forEach(g => utSeen.set('g:' + g.id, JSON.stringify(g))); } catch (e) { }
+  let memoryOnly = false;
   function backupRaw(raw, suf) { try { localStorage.setItem(KEY + suf, raw); } catch (e) { } }
   const hasKey = suf => { try { return !!localStorage.getItem(KEY + suf); } catch (e) { return false; } };
   const hasPrev = () => hasKey('_prev');
@@ -73,6 +90,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function save() {
     dataRevision++; summaryCache.clear();
     pruneTombstones();
+    stampEdits();
     const json = JSON.stringify(state);
     let saved = false;
     try { try { localStorage.setItem(KEY, json); try { snapTake(json); } catch (e3) { } saved = true; } finally { try { syncDirty(); } catch (e2) { } } }
@@ -2844,6 +2862,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       });
       settings.weeklyReviews = wr;
     }
+    if (Array.isArray(sa.goals) || Array.isArray(sb.goals)) {
+      // goals merge per record by newest edit instead of the whole array from this device winning
+      const gm = new Map();
+      (sb.goals || []).forEach(g => { if (g && g.id) gm.set(g.id, g); });
+      (sa.goals || []).forEach(g => { if (!g || !g.id) return; const prev = gm.get(g.id); if (!prev || utOf(g) >= utOf(prev)) gm.set(g.id, g); });
+      settings.goals = [...gm.values()];
+    }
+    if (sa.weeklyReviews || sb.weeklyReviews) settings.weeklyReviews = Object.assign({}, sb.weeklyReviews || {}, sa.weeklyReviews || {});
     const mergeEnPlan = (left, right) => {
       if (!left && !right) return undefined;
       const x = left && typeof left === 'object' ? left : {}, y = right && typeof right === 'object' ? right : {};
@@ -2877,7 +2903,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     b.items.forEach(i => {
       const old = itemMap.get(i.id);
       if (!old) { itemMap.set(i.id, i); return; }
-      const mergedItem = Object.assign({}, i, old);
+      // newest edit wins per record; with no edit time on either side this device keeps winning, as before
+      const newer = utOf(i) > utOf(old) ? i : old, older = newer === i ? old : i;
+      const mergedItem = Object.assign({}, older, newer);
       { const da = old.done, db = i.done, isM = x => x && typeof x === 'object' && !Array.isArray(x); if (isM(da) || isM(db)) mergedItem.done = Object.assign({}, isM(db) ? db : {}, isM(da) ? da : {}); } // ticks from both devices are kept
       for (const key of ['subtasks','linkedNotes']) {
         if (Array.isArray(old[key]) || Array.isArray(i[key])) {

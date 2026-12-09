@@ -1074,6 +1074,43 @@
     const wr = p && p.body.data.settings.weeklyReviews;
     log(!!wr && wr['2026-W49'] && wr['2026-W49'].good === 'من السحابة', 'T41a the week written last wins, not this device', wr ? j(wr['2026-W49']) : 'no PATCH');
     log(!!wr && !!wr['2026-W48'], 'T41b a week that only the other device has is kept', wr ? Object.keys(wr).join(',') : 'no PATCH');
+  await T('T42 per-record edit times: the newest edit wins and old records never beat it', async () => {
+    const mkState = items => ({ v: 2, items, log: [], settings: { name: '', views: {}, goalsInit: true, _tombstones: [] } });
+    const withUt = (id, title, ut, extra) => Object.assign(item(id, title), extra || {}, ut == null ? {} : { ut });
+    const syncBoot = async (localState, cloudState) => {
+      const seed = { mutabeti_v2: j(localState), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, true)) };
+      const r = await boot(seed, c => c.method === 'GET' ? { body: [{ data: cloudState, rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+      const p = await waitFor(() => r.calls.find(c => c.method === 'PATCH'), 8000);
+      return p ? p.body.data : null;
+    };
+    const d1 = await syncBoot(mkState([withUt('a', 'local', 2000, { notes: 'local edit' })]), mkState([withUt('a', 'remote', 3000, { notes: 'remote edit' })]));
+    const g1 = d1 && d1.items.find(x => x.id === 'a');
+    log(!!g1 && g1.notes === 'remote edit', 'T42a the record edited last wins', g1 && g1.notes);
+    const d2 = await syncBoot(mkState([withUt('a', 'local', 5000, { notes: 'stamped here' })]), mkState([withUt('a', 'remote', null, { notes: 'old build' })]));
+    const g2 = d2 && d2.items.find(x => x.id === 'a');
+    log(!!g2 && g2.notes === 'stamped here', 'T42b a copy with no edit time never beats a timestamped edit', g2 && g2.notes);
+    const d3 = await syncBoot(mkState([withUt('a', 'local', null)]), mkState([withUt('a', 'remote', null)]));
+    log(!!d3 && d3.items.filter(x => x.id === 'a').length === 1, 'T42c two copies with no edit time still merge to one record', d3 ? 'n=' + d3.items.filter(x => x.id === 'a').length : 'no PATCH');
+    const gLocal = Object.assign(mkState([]), { settings: { name: '', views: {}, goalsInit: true, _tombstones: [], goals: [{ id: 'g1', title: 'قديم', year: '2026', ut: 1000 }] } });
+    const gCloud = Object.assign(mkState([]), { settings: { name: '', views: {}, goalsInit: true, _tombstones: [], goals: [{ id: 'g1', title: 'أحدث', year: '2026', ut: 4000 }, { id: 'g2', title: 'هدف تاني', year: '2026', ut: 3000 }] } });
+    const d4 = await syncBoot(gLocal, gCloud);
+    const goals = d4 && d4.settings && d4.settings.goals || [];
+    log(goals.length === 2 && goals.find(x => x.id === 'g1').title === 'أحدث', 'T42d goals merge per record, newest edit wins', j(goals.map(x => x.id + ':' + x.title)));
+    log(goals.some(x => x.id === 'g2'), 'T42e a goal only the other device has is kept');
+    // the edit time is set by editing, not by loading
+    const plain = baseState([item('a', 'مهمة')]);
+    const r6 = await boot({ mutabeti_v2: j(plain), mutabeti_v2_noacct: '1' });
+    await waitFor(() => r6.d.getElementById('topadd'));
+    await sleep(300);
+    log(r6.w.__app.state.items[0].ut === undefined, 'T42f loading does not stamp a record', String(r6.w.__app.state.items[0].ut));
+    r6.w.__app.go('#/tasks'); await sleep(400);
+    const tick = r6.d.querySelector('[data-act="tick"]');
+    if (tick) tick.click();
+    await sleep(500);
+    const it0 = r6.w.__app.state.items[0];
+    const ut = it0.ut, done = Object.keys(it0.done || {}).length;
+    log(!!tick && done > 0, 'T42g the tick landed', 'tick=' + !!tick + ' doneKeys=' + done);
+    log(typeof ut === 'number' && Math.abs(Date.now() - ut) < 120000, 'T42h editing a record stamps it', String(ut));
   });
 
   const failed = results.filter(x => !x).length;
