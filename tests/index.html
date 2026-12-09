@@ -1001,6 +1001,26 @@
     log(!!mv && /tt0133093/.test(mv.link || ''), 'T37n the movie is saved with its link', mv ? j({ t: mv.title, l: mv.link }) : 'no movie');
   });
 
+  await T('T38 tombstones are trimmed instead of growing forever', async () => {
+    const now = Date.now(), DAY = 864e5;
+    const seed = baseState([item('a', 'a')]);
+    seed.settings._tombstones = [{ kind: 'item', id: 'old1', at: now - 120 * DAY }, { kind: 'item', id: 'fresh1', at: now - 5 * DAY }, { kind: 'item', id: 'noat' }];
+    const { w, d } = await boot({ mutabeti_v2: j(seed), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    addIncome(w, '5'); await sleep(250);
+    const t = (JSON.parse(ls(w, 'mutabeti_v2')).settings._tombstones || []).map(x => x.id);
+    log(!t.includes('old1'), 'T38a a tombstone past the retention window is dropped', t.join(','));
+    log(t.includes('fresh1') && t.includes('noat'), 'T38b recent and undated tombstones are kept', t.join(','));
+    const many = []; for (let i = 0; i < 420; i++) many.push({ kind: 'item', id: 'x' + i, at: now - i * 1000 });
+    const seed2 = baseState([item('a', 'a')]); seed2.settings._tombstones = many;
+    const b = await boot({ mutabeti_v2: j(seed2), mutabeti_v2_noacct: '1' });
+    await waitFor(() => b.d.getElementById('topadd'));
+    addIncome(b.w, '5'); await sleep(250);
+    const t2 = JSON.parse(ls(b.w, 'mutabeti_v2')).settings._tombstones || [];
+    log(t2.length === 400, 'T38c the list is capped at 400', 'n=' + t2.length);
+    log(t2.some(x => x.id === 'x0') && !t2.some(x => x.id === 'x419'), 'T38d the newest tombstones are the ones kept', 'kept x0=' + t2.some(x => x.id === 'x0'));
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

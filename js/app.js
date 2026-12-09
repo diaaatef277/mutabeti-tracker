@@ -72,6 +72,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const summaryCache = new Map();
   function save() {
     dataRevision++; summaryCache.clear();
+    pruneTombstones();
     const json = JSON.stringify(state);
     try { try { localStorage.setItem(KEY, json); try { snapTake(json); } catch (e3) { } } finally { try { syncDirty(); } catch (e2) { } } }
     catch (e) { if (!memoryOnly) { memoryOnly = true; toast('تعذّر الحفظ (المساحة ممتلئة أو التخزين مقفول)، اعمل نسخة احتياطية'); } }
@@ -2772,6 +2773,17 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return sbSess.at;
   }
   function tombstones() { state.settings = state.settings || {}; return Array.isArray(state.settings._tombstones) ? state.settings._tombstones : (state.settings._tombstones = []); }
+  // Tombstones stop a deleted row coming back from another device's copy, but they are carried in every full sync,
+  // so they are trimmed: entries older than the window go, and the list keeps only the newest TOMB_MAX.
+  // The trade-off is deliberate: a device that stays offline longer than TOMB_DAYS could bring back a delete.
+  const TOMB_DAYS = 90, TOMB_MAX = 400;
+  function pruneTombstones() {
+    const a = tombstones(); if (a.length < 2) return;
+    const cut = Date.now() - TOMB_DAYS * 864e5;
+    let keep = a.filter(x => x && x.kind && x.id && (!x.at || x.at >= cut));
+    if (keep.length > TOMB_MAX) keep = keep.slice().sort((p, q) => (q.at || 0) - (p.at || 0)).slice(0, TOMB_MAX);
+    if (keep.length !== a.length) state.settings._tombstones = keep;
+  }
   function addTombstone(kind, id) { if (!id) return; const a = tombstones(); if (!a.some(x => x && x.kind === kind && x.id === id)) a.push({ kind, id, at: Date.now() }); }
   function removeTombstone(kind, id) { state.settings._tombstones = tombstones().filter(x => !(x && x.kind === kind && x.id === id)); }
   function applyTombstones(data) {
