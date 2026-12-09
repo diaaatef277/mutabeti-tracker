@@ -139,7 +139,8 @@
     d.getElementById('pin1').value = '4821'; d.getElementById('pin2').value = '4821'; d.querySelector('[data-mx="pinset"]').click();
     const rec = await waitFor(() => { const r = ls(w, 'mutabeti_pin'); return r ? JSON.parse(r) : null; });
     log(!!rec && typeof rec.h === 'string' && rec.h.startsWith('p') && !!rec.salt, 'T6b PIN stored as salted hash', rec ? '' : 'page says: ' + ((d.querySelector('.toast') ? d.querySelector('.toast').textContent : 'no toast')) + ' crypto=' + typeof (w.crypto && w.crypto.subtle) + ' secure=' + w.isSecureContext);
-    log(!JSON.stringify(rec).includes('4821'), 'T6c PIN not stored in plain text');
+    // The salt and hash are random hex, so a 4-digit PIN can turn up inside them by chance; compare whole values.
+    log(!!rec && Object.keys(rec).sort().join(',') === 'h,salt' && !Object.values(rec).some(v => String(v) === '4821'), 'T6c PIN not stored in plain text', rec ? Object.keys(rec).join(',') : 'no record');
     const pinRecord = ls(w, 'mutabeti_pin');
     // reopen after being away > 5 minutes: must be locked
     ({ w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'أ')])), mutabeti_v2_noacct: '1', mutabeti_pin: pinRecord, mutabeti_pin_ts: String(Date.now() - 10 * 60 * 1000) }));
