@@ -945,7 +945,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         desc: X('رقم سري بيتطلب عند فتح التطبيق، وبعد ما تسيبه ٥ دقايق أو أكتر. القفل بيمنع حد يفتح التطبيق من غير الرقم، بس مش بيشفّر البيانات: البيانات محفوظة في المتصفح، وأي حد بيدخل على جهازك ويستخدم أدوات المتصفح يقدر يوصلها من غير الرقم. قفل شاشة الموبايل نفسه هو الحماية الأقوى. ولو نسيت الرقم، لازم تمسح البيانات.', "A PIN is asked for when the app opens, and again after you have been away for 5 minutes or more. The lock stops someone opening the app without the PIN, but it does not encrypt the data: the data is kept in the browser, and anyone who gets into your device and uses the browser's developer tools can read it without the PIN. Your phone's own screen lock is the stronger protection. If you forget the PIN, the data has to be erased."),
         l1: has ? X('رقم جديد (٤ إلى ١٢ رقم)', 'New PIN (4 to 12 digits)') : X('الرقم السري (٤ إلى ١٢ رقم)', 'PIN (4 to 12 digits)'),
         l2: X('أكّد الرقم', 'Confirm PIN'), l0: X('الرقم الحالي', 'Current PIN'),
-        set: has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock'), off: has ? X('إلغاء القفل', 'Turn off lock') : null
+        set: has ? X('تغيير الرقم', 'Change PIN') : X('تفعيل القفل', 'Turn on lock'), off: has ? X('إلغاء القفل', 'Turn off lock') : null,
+        hint: X('٦ أرقام أو أكتر أأمن من ٤. القفل بيبطّأ المحاولات على التطبيق، لكنه مش حماية من التخمين لو حد أخد نسخة من بيانات المتصفح.', "Six digits or more is safer than four. The lock slows attempts inside the app, but it is not protection against guessing if someone copies the browser's data.")
       },
       install: {
         title: '📲 ' + X('التثبيت والعمل بدون نت', 'Install and offline'),

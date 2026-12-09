@@ -371,3 +371,4 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .extbar{position:fixed;bottom:calc(74px + env(safe-area-inset-bottom));inset-inline:0;margin:auto;width:max-content;max-width:92%;display:flex;align-items:center;gap:10px;background:var(--tx);color:var(--bg);border-radius:14px;padding:8px 10px 8px 14px;z-index:70;font-size:13px;box-shadow:0 8px 28px rgba(0,0,0,.25)}
 .extbar button{border:0;border-radius:99px;padding:5px 12px;background:var(--ac);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .pinlab{margin:0 0 6px;font-size:15px}
+.pinhint{margin:0 0 10px;font-size:13px;line-height:1.5}

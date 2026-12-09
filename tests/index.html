@@ -1218,6 +1218,7 @@
     log(M.loanLeft({ amt: 100, pays: [{ amt: 33.335 }] }) === 66.66, 'T48d what is left on a loan is rounded, ties as documented', M.loanLeft({ amt: 100, pays: [{ amt: 33.335 }] }));
     log(M.r2(0.1 + 0.2) === 0.3, 'T48e float noise does not survive r2', M.r2(0.1 + 0.2));
   await T('T49 the PIN is described as a screen lock, not encryption', async () => {
+  await T('T50 the PIN lock discourages short PINs and its attempt block survives a reload', async () => {
     const mk = lang => { const st = baseState([]); st.settings.lang = lang; return { mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }; };
     const ar = await boot(mk('ar'), () => ({ status: 500 }));
     await waitFor(() => ar.d.getElementById('topadd'));
@@ -1232,6 +1233,23 @@
     log(et.includes('Screen lock, not encryption'), 'T49c English settings carry the same label');
     log(et.includes('does not encrypt the data') && et.includes('developer tools'), 'T49d and the same sentence about reading the data');
     log(!!en.d.getElementById('pin1') && !!en.d.getElementById('pin2') && !!en.d.querySelector('[data-mx="pinset"]'), 'T49e the PIN controls themselves are unchanged');
+    log(ar.d.body.textContent.includes('٦ أرقام أو أكتر أأمن من ٤'), 'T50a the settings screen says six digits beat four');
+    log(ar.d.body.textContent.includes('مش حماية من التخمين'), 'T50b and does not pretend the lock stops guessing');
+    ar.d.getElementById('pin1').value = '1234'; ar.d.getElementById('pin2').value = '1234';
+    ar.d.querySelector('[data-mx="pinset"]').click();
+    const nudged = await waitFor(() => ar.d.body.textContent.includes('٤ أرقام سهلة التخمين') ? true : null, 4000);
+    log(!!nudged, 'T50c setting four digits still works and nudges for more');
+    const en = await boot(mk('en'), () => ({ status: 500 }));
+    await waitFor(() => en.d.getElementById('topadd'));
+    en.w.__app.go('#/settings'); await sleep(500);
+    log(en.d.body.textContent.includes('Six digits or more is safer than four') && en.d.body.textContent.includes('not protection against guessing'), 'T50d the same two sentences in English');
+    const rec = { salt: 'ab'.repeat(16), h: 'cd'.repeat(32) };
+    const r3 = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1', mutabeti_pin: j(rec), mutabeti_pin_bu: String(Date.now() + 20000) }, () => ({ status: 500 }));
+    const lk = await waitFor(() => r3.d.getElementById('lock'), 5000);
+    log(!!lk, 'T50e a stored block brings the lock screen up on a fresh load');
+    r3.d.getElementById('lockin').value = '1234'; r3.d.getElementById('lockgo').click(); await sleep(600);
+    const msg = (r3.d.getElementById('lockmsg') || {}).textContent || '';
+    log(/استنى شوية|محاولات كتير/.test(msg), 'T50f and the block is still in force, so attempts are refused', msg);
   });
 
   const failed = results.filter(x => !x).length;
