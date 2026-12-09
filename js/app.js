@@ -167,6 +167,27 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
 
   // ---------- helpers for text ----------
   const dfmt = (s, o) => s ? C.parse(s).toLocaleDateString(state.settings.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', o || { day: 'numeric', month: 'short' }) : '';
+
+  // Dates are typed and shown as dd/mm/yyyy everywhere. Storage stays ISO (yyyy-mm-dd),
+  // so nothing that reads state or syncs changes shape.
+  const dmyOf = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso)); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+  const isoOfDmy = txt => {
+    const s = String(txt == null ? '' : txt).trim(); if (!s) return '';
+    let y, mo, d, m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+    if (m) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else {
+      m = /^(\d{1,2})[\/\-.]{1}(\d{1,2})[\/\-.]{1}(\d{2}|\d{4})$/.exec(s);
+      if (!m) return null;
+      d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000;
+    }
+    if (!(y >= 1900 && y <= 2200) || !(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) return null;
+    const dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+    return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+  };
+  const dmyField = (attr, iso) => `<input ${attr} type="text" inputmode="numeric" autocomplete="off" placeholder="dd/mm/yyyy" maxlength="10" value="${esc(dmyOf(iso))}">`;
+  const dateVal = sel => { const el = typeof sel === 'string' ? $(sel) : sel; return isoOfDmy(el ? el.value : ''); };
+  const badDate = () => toast(X('التاريخ لازم يكون يوم/شهر/سنة', 'Date must be dd/mm/yyyy'));
   const stars = n => n ? `<span class="stars">${'★'.repeat(n)}</span>` : '';
   const pct = it => Math.round(C.progress(it) * 100);
   const bar = it => `<div class="bar ${pct(it) >= 100 ? 'ok' : ''}"><i style="width:${pct(it)}%"></i></div>`;
@@ -793,7 +814,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const timed = all.filter(t => t.startTime).sort((a,b) => a.startTime.localeCompare(b.startTime));
     const untimed = all.filter(t => !t.startTime).sort((a,b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
     const row = t => `<div class="row"><span class="chip" style="min-width:76px;text-align:center">${t.startTime ? esc(t.startTime) : 'بدون وقت'}</span><div class="t"><a href="#/item/${t.id}"><b>${esc(t.title)}</b></a><span class="muted">${t.durationMin ? esc(String(t.durationMin)) + ' دقيقة' : 'مدة غير محددة'}${t.cat ? ' · ' + esc(t.cat) : ''}</span></div><button class="ck ${C.isDone(t,d) ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${C.isDone(t,d) ? '✓' : ''}</button></div>`;
-    return `<div class="pg-head"><div class="pg-title"><h1>جدول اليوم</h1></div><button class="btn pri" data-act="dayAddTask">＋ مهمة بوقت</button></div><div class="box"><div class="fld"><label for="day-date">اليوم</label><input id="day-date" type="date" value="${dstr}"></div><button class="btn sm" data-act="dayToday">العودة للنهارده</button></div><h2>⏰ المهام المجدولة (${timed.length})</h2><div class="box list">${timed.length ? timed.map(row).join('') : '<div class="empty">مفيش مهام محددة بوقت في اليوم ده</div>'}</div><h2>📋 مهام بدون وقت (${untimed.length})</h2><div class="box list">${untimed.length ? untimed.map(row).join('') : '<div class="empty">كل المهام محددة بوقت أو لا توجد مهام</div>'}</div>`;
+    return `<div class="pg-head"><div class="pg-title"><h1>جدول اليوم</h1></div><button class="btn pri" data-act="dayAddTask">＋ مهمة بوقت</button></div><div class="box"><div class="fld"><label for="day-date">اليوم</label>${dmyField('id="day-date"', dstr)}</div><button class="btn sm" data-act="dayToday">العودة للنهارده</button></div><h2>⏰ المهام المجدولة (${timed.length})</h2><div class="box list">${timed.length ? timed.map(row).join('') : '<div class="empty">مفيش مهام محددة بوقت في اليوم ده</div>'}</div><h2>📋 مهام بدون وقت (${untimed.length})</h2><div class="box list">${untimed.length ? untimed.map(row).join('') : '<div class="empty">كل المهام محددة بوقت أو لا توجد مهام</div>'}</div>`;
   }
 
   function fieldInput(f, val, attr) {
@@ -801,7 +822,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (t === 'select') { let os = opts; if (v !== '' && v != null && !opts.some(o => String(o[0]) === String(v))) os = opts.concat([[v, v]]); return `<select ${attr} data-f="${k}">${os.map(([ov, ol]) => `<option value="${esc(ov)}" ${String(ov) === String(v) ? 'selected' : ''}>${esc(ol)}</option>`).join('')}</select>`; }
     if (t === 'cat') return `<input ${attr} data-f="${k}" list="cats" value="${esc(v)}" placeholder="اختر أو اكتب"><datalist id="cats">${CATS.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
     if (t === 'num') return `<input ${attr} data-f="${k}" type="number" inputmode="numeric" min="0" value="${esc(v)}">`;
-    if (t === 'date') return `<input ${attr} data-f="${k}" type="date" value="${esc(v)}">`;
+    if (t === 'date') return dmyField(`${attr} data-f="${k}"`, v);
     if (t === 'time') return `<input ${attr} data-f="${k}" type="time" value="${esc(v)}">`;
     if (t === 'url') return `<input ${attr} data-f="${k}" type="url" dir="ltr" value="${esc(v)}" placeholder="https://">`;
     return `<input ${attr} data-f="${k}" type="text" value="${esc(v)}">`;
@@ -1504,9 +1525,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     <div class="fld"><label>${X('النوع', 'Type')}</label><select id="mxl-dir"><option value="taken" ${l && l.dir === 'given' ? '' : 'selected'}>${X('استلفت (عليّا)', 'I borrowed (I owe)')}</option><option value="given" ${l && l.dir === 'given' ? 'selected' : ''}>${X('سلّفت حد (ليّا)', 'I lent (owed to me)')}</option></select></div>
     <div class="fld"><label>${X('مع مين / الجهة', 'Person / party')}</label><input id="mxl-who" maxlength="80" value="${esc(l ? l.who : '')}"></div>
     <div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxl-a" inputmode="decimal" value="${l ? l.amt : ''}"></div>
-    <div class="fld"><label>${X('التاريخ', 'Date')}</label><input id="mxl-d" type="date" value="${l ? l.d : today()}"></div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxl-d"', l ? l.d : today())}</div>
     <div class="fld"><label>${X('قيمة القسط الشهري (اختياري)', 'Monthly installment (optional)')}</label><input id="mxl-i" inputmode="decimal" value="${l && l.inst ? l.inst : ''}"></div>
-    <div class="fld"><label>${X('تاريخ أول قسط', 'First installment date')}</label><input id="mxl-f" type="date" value="${l && l.due ? l.due : ''}"></div>
+    <div class="fld"><label>${X('تاريخ أول قسط', 'First installment date')}</label>${dmyField('id="mxl-f"', l && l.due ? l.due : '')}</div>
     <div class="fld"><label>${X('ملاحظة', 'Note')}</label><input id="mxl-n" maxlength="120" value="${esc(l ? l.note || '' : '')}"></div>
     <p class="muted">${X('لو استلفت: المبلغ بيتحسب فلوس داخلة في شهر الاستلاف، وكل سداد بتدفعه بيتحسب خارج. لو سلّفت حد: المبلغ بيتحسب خارج في شهره، ولما تستلمه بيرجع داخل. الباقي يفضل دين.', 'If you borrowed: the amount counts as cash in for the month you took it, and every repayment you make counts as cash out. If you lent: the amount counts as cash out in its month, and comes back in when it is repaid. The rest stays a debt.')}</p>
     <div class="big-btns"><button class="btn pri" data-mx="lsave" data-a="${id || ''}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
@@ -1521,8 +1542,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   }
   function loanSave(id) {
     const a = mn($('#mxl-a').value), w = $('#mxl-who').value.trim(); if (!w || !(a > 0)) { toast(X('اكتب الاسم والمبلغ', 'Enter a name and amount')); return; }
-    const inst = mn($('#mxl-i').value), due = $('#mxl-f').value || ''; if (inst > 0 && !due) { toast(X('حدد تاريخ أول قسط', 'Set the first installment date')); return; }
-    const e = ex(); const prevL = id ? e.loans.find(x => x.id === id) : null; const o = { dir: $('#mxl-dir').value, who: w, amt: a, d: $('#mxl-d').value || today(), inst: inst > 0 ? inst : 0, due: inst > 0 ? due : '', note: $('#mxl-n').value.trim(), inc: prevL ? !!prevL.inc : false };
+    const inst = mn($('#mxl-i').value), dueIso = dateVal('#mxl-f'); if (dueIso === null) { badDate(); return; } const due = dueIso; if (inst > 0 && !due) { toast(X('حدد تاريخ أول قسط', 'Set the first installment date')); return; }
+    const e = ex(); const prevL = id ? e.loans.find(x => x.id === id) : null; const dIso = dateVal('#mxl-d'); if (dIso === null) { badDate(); return; } const o = { dir: $('#mxl-dir').value, who: w, amt: a, d: dIso || today(), inst: inst > 0 ? inst : 0, due: inst > 0 ? due : '', note: $('#mxl-n').value.trim(), inc: prevL ? !!prevL.inc : false };
     if (id) Object.assign(e.loans.find(x => x.id === id), o); else e.loans.push(Object.assign({ id: uid(), pays: [] }, o));
     save(); closeSheet(); render();
   }
@@ -1530,7 +1551,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const l = ex().loans.find(x => x.id === id); if (!l) return; const left = loanLeft(l); const sug = l.inst > 0 ? Math.min(l.inst, left) : left;
     sheet(`<h3>${l.dir === 'taken' ? X('تسجيل سداد', 'Record repayment') : X('تسجيل استلام', 'Record money received')} · ${esc(l.who)}</h3><p class="muted">${X('المتبقي', 'Remaining')}: ${money(left)}</p>
     <div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxp-a" inputmode="decimal" value="${sug > 0 ? sug : ''}"></div>
-    <div class="fld"><label>${X('التاريخ', 'Date')}</label><input id="mxp-d" type="date" value="${today()}"></div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxp-d"', today())}</div>
     <div class="big-btns"><button class="btn pri" data-mx="psave" data-a="${id}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
   }
   function loanSched(l) {
@@ -1580,7 +1601,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function mxDraft() {
     const d = mx.draft; if (!d) return '';
     return `<div class="box" id="mxdraft" style="margin-top:12px;border-color:var(--ac)"><h3 style="margin-top:0">📝 ${X('راجع قبل الحفظ', 'Review before saving')}</h3><p class="muted">${d.src === 'ocr' ? X('القراءة الآلية ممكن تغلط، راجع كل اسم ورقم بعينك.', 'Automatic reading can be wrong. Check every name and number yourself.') : X('راجع الأصناف والأسعار وعدّلها لو لازم.', 'Check the items and prices and fix them if needed.')}</p>
-    <div class="mxg2"><div class="fld"><label>${X('التاريخ', 'Date')}</label><input type="date" data-mxi="dd" value="${esc(d.d)}"></div><div class="fld"><label>${X('المحل', 'Store')}</label><input data-mxi="ds" maxlength="80" value="${esc(d.store)}"></div></div>
+    <div class="mxg2"><div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('data-mxi="dd"', d.d)}</div><div class="fld"><label>${X('المحل', 'Store')}</label><input data-mxi="ds" maxlength="80" value="${esc(d.store)}"></div></div>
     <div class="fld"><label>${X('التصنيف', 'Category')}</label><select data-mxi="dc">${catOpts(d.cat)}</select></div>
     <div class="mxh muted"><span>${X('الصنف', 'Item')}</span><span>${X('كمية', 'Qty')}</span><span>${X('سعر الوحدة', 'Unit')}</span><span>${X('المجموع', 'Line')}</span><span></span></div>
     ${d.items.map((i, x) => `<div class="mxdr"><input data-mxi="dn|${x}" value="${esc(i.n)}" aria-label="${X('اسم الصنف', 'Item name')}"><input inputmode="decimal" data-mxi="dq|${x}" value="${i.q}" aria-label="${X('الكمية', 'Qty')}"><input inputmode="decimal" data-mxi="dp|${x}" value="${i.p}" aria-label="${X('سعر الوحدة', 'Unit price')}"><span id="mx-dl-${x}"><bdi>${fm(lineTot(i))}</bdi></span><button class="ib2" data-mx="drow" data-a="${x}" aria-label="${X('حذف', 'Delete')}">✕</button></div>`).join('')}
@@ -1784,7 +1805,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const x = erq().find(z => z.id === id); if (!x) return;
     sheet(`<h3>✅ ${X('اتشترى', 'Bought')}: ${esc(x.n)}</h3><div class="fld"><label>${X('الكمية', 'Quantity')}</label><input id="mxep-q" inputmode="decimal" value="${x.q || 1}"></div>
     <div class="fld"><label>${X('السعر (للوحدة)', 'Price (per unit)')}</label><input id="mxep-p" inputmode="decimal" value="${x.p || (lastBuy(x.n) ? lastBuy(x.n).last.p : '')}">${lastBuy(x.n) ? `<div class="muted">${X('آخر مرة اشتريته بـ', 'Last time you paid')} <bdi>${fm(lastBuy(x.n).last.p)}</bdi> (${mdf(lastBuy(x.n).last.d)})</div>` : ''}</div>
-    <div class="fld"><label>${X('التاريخ', 'Date')}</label><input id="mxep-d" type="date" value="${today()}"></div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxep-d"', today())}</div>
     <p class="muted">${X('هيتسجّل كمشتريات ويتخصم من مرتب الشهر.', 'It is recorded as a purchase and deducted from the month\'s salary.')}</p>
     <div class="big-btns"><button class="btn pri" data-mx="epsave" data-a="${id}">${X('تأكيد', 'Confirm')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
     setTimeout(() => { const e = $('#mxep-p'); if (e) e.focus(); }, 50);
@@ -1801,14 +1822,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function incSheet(kind, id) {
     const e = ex(); const i = id ? e.inc.find(x => x.id === id) : null; kind = i ? i.kind : kind; const last = e.inc.filter(x => x.kind === 'salary').sort((a, b) => a.d < b.d ? 1 : -1)[0];
     sheet(`<h3>${kind === 'salary' ? '💵 ' + X('المرتب', 'Salary') : '➕ ' + X('دخل تاني', 'Other income')}</h3><div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxi-a" inputmode="decimal" value="${i ? i.amt : kind === 'salary' && last ? last.amt : ''}"></div>
-    <div class="fld"><label>${X('التاريخ', 'Date')}</label><input id="mxi-d" type="date" value="${i ? i.d : dayIn(curM())}"></div><div class="fld"><label>${X('ملاحظة', 'Note')}</label><input id="mxi-n" maxlength="80" value="${esc(i ? i.note || '' : '')}"></div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxi-d"', i ? i.d : dayIn(curM()))}</div><div class="fld"><label>${X('ملاحظة', 'Note')}</label><input id="mxi-n" maxlength="80" value="${esc(i ? i.note || '' : '')}"></div>
     <div class="big-btns"><button class="btn pri" data-mx="isave" data-a="${id || ''}|${kind}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
   }
   function buySheet(id) {
     const t = id ? ex().tx.find(x => x.id === id) : null;
     sheet(`<h3>🧾 ${t ? X('تعديل مشتريات', 'Edit purchase') : X('مشتريات جديدة', 'New purchase')}</h3><div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxb2-a" inputmode="decimal" value="${t ? t.amt : ''}"></div>
     <div class="fld"><label>${X('التصنيف', 'Category')}</label><select id="mxb2-c">${catOpts(t ? t.cat : 'food')}</select></div><div class="fld"><label>${X('بيان / المحل', 'Description / store')}</label><input id="mxb2-n" maxlength="100" value="${esc(t ? t.note || '' : '')}"></div>
-    <div class="fld"><label>${X('التاريخ', 'Date')}</label><input id="mxb2-d" type="date" value="${t ? t.d : dayIn(curM())}"></div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxb2-d"', t ? t.d : dayIn(curM()))}</div>
     ${(!t || !t.items || t.items.length <= 1) ? `<div class="box" style="margin:8px 0"><div class="muted">${X('اختياري: اسم الصنف والكمية عشان تعرف بتشتري إيه أكتر وبيكفّي كام يوم', 'Optional: item name and quantity, to see what you buy most and how long it lasts')}</div>
     <div class="fld"><label>${X('اسم الصنف', 'Item name')}</label><input id="mxb2-i" list="mxitems" maxlength="60" value="${esc(t && t.items && t.items[0] ? t.items[0].n : '')}"><datalist id="mxitems">${[...new Set(ex().tx.flatMap(x => (x.items || []).map(i => i.n)))].slice(0, 80).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
     <div class="mxg2"><div class="fld"><label>${X('الكمية', 'Quantity')}</label><input id="mxb2-q" inputmode="decimal" value="${t && t.items && t.items[0] ? t.items[0].q : ''}"></div><div class="fld"><label>${X('الوحدة', 'Unit')}</label><input id="mxb2-u" list="mxunits" maxlength="20" value="${esc(t && t.items && t.items[0] ? t.items[0].u || '' : '')}"><datalist id="mxunits">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist></div></div></div>` : ''}
@@ -1878,11 +1899,11 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'incadd': incSheet(v); break;
       case 'incedit': incSheet('', v); break;
       case 'incdel': ask(X('تحذف؟', 'Delete?'), () => { e.inc = e.inc.filter(x => x.id !== v); addTombstone('inc', v); save(); render(); }); break;
-      case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, d: $('#mxi-d').value || today(), note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
+      case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dIso = dateVal('#mxi-d'); if (dIso === null) { badDate(); return; } const o = { amt, d: dIso || today(), note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'buyadd': buySheet(); break;
       case 'txedit': { const t = e.tx.find(x => x.id === v); if (!t) break; if (t.items && t.items.length) newDraft({ items: t.items.map(i => Object.assign({}, i)), date: t.d, store: t.note, cat: t.cat }, t.src || 'manual', { editId: t.id, photo: t.ph ? Object.assign({}, t.ph) : null }); else buySheet(v); break; }
       case 'txdel': { const t = e.tx.find(x => x.id === v); if (t) ask(X('تحذف المشتريات دي؟', 'Delete this purchase?'), () => { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); if (t.ph && t.ph.id) phDrop(t.ph.id); save(); render(); }); break; }
-      case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: $('#mxb2-d').value || today() }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
+      case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dIso = dateVal('#mxb2-d'); if (dIso === null) { badDate(); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: dIso || today() }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'bsave': budgetSave(); break;
       case 'budget': budgetSheet(); break;
       case 'fadd': fixedSheet(); break;
@@ -1894,7 +1915,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'ldel': ask(X('تحذف السلفة وكل دفعاتها؟', 'Delete this loan and its payments?'), () => { e.loans = e.loans.filter(x => x.id !== v); addTombstone('loans', v); save(); render(); }); break;
       case 'lsave': loanSave(v); break;
       case 'pay': paySheet(v); break;
-      case 'psave': { const l = e.loans.find(x => x.id === v), amt = mn($('#mxp-a').value); if (!l || !(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dt = $('#mxp-d').value || today(); const add = () => { l.pays = l.pays || []; l.pays.push({ id: uid(), d: dt, amt }); save(); closeSheet(); render(); }; if (amt > loanLeft(l) + 0.005) { confirmOver({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('المبلغ أكبر من المتبقي. تكمل؟', 'More than the remaining amount. Continue?'), ok: X('تأكيد', 'Confirm'), cancel: X('إلغاء', 'Cancel'), danger: true }, add); return; } add(); break; }
+      case 'psave': { const l = e.loans.find(x => x.id === v), amt = mn($('#mxp-a').value); if (!l || !(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dtIso = dateVal('#mxp-d'); if (dtIso === null) { badDate(); return; } const dt = dtIso || today(); const add = () => { l.pays = l.pays || []; l.pays.push({ id: uid(), d: dt, amt }); save(); closeSheet(); render(); }; if (amt > loanLeft(l) + 0.005) { confirmOver({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('المبلغ أكبر من المتبقي. تكمل؟', 'More than the remaining amount. Continue?'), ok: X('تأكيد', 'Confirm'), cancel: X('إلغاء', 'Cancel'), danger: true }, add); return; } add(); break; }
       case 'pdel': { const [li, pi] = v.split('|'); const l = e.loans.find(x => x.id === li); if (l) ask(X('تحذف الدفعة؟', 'Delete this payment?'), () => { l.pays = l.pays.filter(x => x.id !== pi); addTombstone('pays', pi); save(); render(); }); break; }
       case 'lnew': { const t = $('#mxl-title').value.trim(); if (!t) { toast(X('اكتب اسم القائمة', 'Enter a list name')); return; } e.lists.push({ id: uid(), title: t, cat: $('#mxl-cat').value, items: [] }); save(); render(); break; }
       case 'lpre': { const names = (isEn() ? PRE_EN : PRESET)[v]; e.lists.push({ id: uid(), title: X(v === 'food' ? 'بقالة' : v === 'med' ? 'علاج' : 'باقات وتجديدات', v === 'food' ? 'Groceries' : v === 'med' ? 'Medicine' : 'Plan renewals'), cat: v, items: names.map(n => ({ id: uid(), n, q: 1, p: 0, ck: false })) }); save(); render(); break; }
@@ -1908,7 +1929,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'hhb': { (async () => { const cur0 = mn(e.hhBudget) || ''; const r = await askText({ title: X('ميزانية مشتريات البيت', 'Household shopping budget'), label: X('ميزانية مشتريات البيت الشهرية (اكتب 0 للإلغاء)', 'Monthly household shopping budget (0 to remove)'), value: cur0, type: 'number' }); if (r !== null) { e.hhBudget = Math.max(0, mn(r)); save(); render(); } })(); break; }
       case 'ef': { const [k, val] = v.split('|'); mx.ef = Object.assign({}, mx.ef || {}, { [k]: val }); render(); break; }
       case 'eck': { const x = erq().find(z => z.id === v); if (!x) break; if (x.done) { ask(X('تلغي علامة "اتشترى" وتشيل المشتريات المرتبطة؟', 'Un-mark as bought and remove its purchase?'), () => { errandUndo(x); save(); render(); }); } else errandPaySheet(v); break; }
-      case 'epsave': { const x = erq().find(z => z.id === v); const p = mn($('#mxep-p').value), q = mn($('#mxep-q').value) > 0 ? mn($('#mxep-q').value) : 1; if (!x || !(p > 0)) { toast(X('اكتب السعر', 'Enter the price')); return; } const d = $('#mxep-d').value || today(); x.q = q; x.p = p; x.done = true; x.bd = d; e.tx.filter(t => t.er === x.id).forEach(t => addTombstone('tx', t.id)); e.tx = e.tx.filter(t => t.er !== x.id); e.tx.push({ id: uid(), d, amt: lineTot(x), cat: x.cat, note: stName(x.store) + (x.who ? ' · ' + x.who : ''), items: [{ n: x.n, q, p }], src: 'errand', er: x.id }); mx.m = d.slice(0, 7); save(); closeSheet(); toast(X('اتسجل وخُصم من المرتب', 'Recorded and deducted')); render(); break; }
+      case 'epsave': { const x = erq().find(z => z.id === v); const p = mn($('#mxep-p').value), q = mn($('#mxep-q').value) > 0 ? mn($('#mxep-q').value) : 1; if (!x || !(p > 0)) { toast(X('اكتب السعر', 'Enter the price')); return; } const dIso = dateVal('#mxep-d'); if (dIso === null) { badDate(); return; } const d = dIso || today(); x.q = q; x.p = p; x.done = true; x.bd = d; e.tx.filter(t => t.er === x.id).forEach(t => addTombstone('tx', t.id)); e.tx = e.tx.filter(t => t.er !== x.id); e.tx.push({ id: uid(), d, amt: lineTot(x), cat: x.cat, note: stName(x.store) + (x.who ? ' · ' + x.who : ''), items: [{ n: x.n, q, p }], src: 'errand', er: x.id }); mx.m = d.slice(0, 7); save(); closeSheet(); toast(X('اتسجل وخُصم من المرتب', 'Recorded and deducted')); render(); break; }
       case 'eedit': errandSheet(v); break;
       case 'edel': { const x = erq().find(z => z.id === v); if (x) ask(X('تحذف الطلب؟ (لو اتشترى، مشترياته هتتشال كمان)', 'Delete the request? (if bought, its purchase is removed too)'), () => { if (x.done) errandUndo(x); e.errands = e.errands.filter(z => z.id !== v); addTombstone('errands', v); save(); render(); }); break; }
       case 'eesave': { const x = erq().find(z => z.id === v); const n = $('#mxee-n').value.trim(); if (!x || !n) return; Object.assign(x, { n, q: mn($('#mxee-q').value) > 0 ? mn($('#mxee-q').value) : 1, cat: $('#mxee-c').value, store: $('#mxee-s').value, who: $('#mxee-w').value.trim(), prio: $('#mxee-p').value }); const pe = $('#mxee-p'); if (pe && x.done && mn(pe.value) > 0) x.p = mn(pe.value); if (x.done) { const t = e.tx.find(z => z.er === x.id); if (t) { t.amt = lineTot(x); t.cat = x.cat; t.note = stName(x.store) + (x.who ? ' · ' + x.who : ''); t.items = [{ n: x.n, q: x.q, p: x.p }]; } } save(); closeSheet(); render(); break; }
@@ -1936,7 +1957,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (k === 'pt') mx.pasteTxt = el.value; else if (k === 'jt') mx.jsonTxt = el.value;
     else if (k === 'cq') { mx.cq = el.value; debounceSearch('mx-price', () => updateOnly('#mx-price-results', mxCompare())); }
     else if (k === 'buyq') { mx.buyq = el.value; debounceSearch('mx-buy', () => updateOnly('#buy-results', `<div id="buy-results">${mxBuyResults()}</div>`)); }
-    else if (mx.draft) { const d = mx.draft; if (k === 'dd') d.d = el.value; else if (k === 'ds') d.store = el.value; else if (k === 'dc') d.cat = el.value; else if (p[0] === 'dn') d.items[+p[1]].n = el.value; else if (p[0] === 'dq') d.items[+p[1]].q = el.value; else if (p[0] === 'dp') d.items[+p[1]].p = el.value; updDraft(); }
+    else if (mx.draft) { const d = mx.draft; if (k === 'dd') { const iso = isoOfDmy(el.value); if (iso) d.d = iso; } else if (k === 'ds') d.store = el.value; else if (k === 'dc') d.cat = el.value; else if (p[0] === 'dn') d.items[+p[1]].n = el.value; else if (p[0] === 'dq') d.items[+p[1]].q = el.value; else if (p[0] === 'dp') d.items[+p[1]].p = el.value; updDraft(); }
   });
   document.addEventListener('change', e => {
     const el = e.target; if (el.id === 'cfile') { onCoverFile(e); return; } // the cover picker lives on a React-rendered screen, so the handler is delegated here instead of being attached to the node
@@ -2119,7 +2140,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     sheet(`<h3>✏️ تعديل</h3><div class="fld"><label>العنوان</label><input id="e-title" value="${esc(it.title)}" maxlength="200"></div>
     <div class="fld"><label>التكرار</label><select id="e-freq">${fq.map(([f, l]) => `<option value="${f}" ${it.freq === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     <div class="fld"><label>التصنيف</label><input id="e-cat" value="${esc(it.cat || '')}" maxlength="60"></div>
-    ${it.type === 'task' ? `<div class="fld"><label>الأهمية</label><select id="e-prio">${PRIO.map(([f, l]) => `<option value="${f}" ${prioOf(it) === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div class="fld"><label>الموعد</label><input type="date" id="e-due" value="${esc(it.due || '')}"></div><div class="fld"><label>وقت البداية</label><input type="time" id="e-start" value="${esc(it.startTime || '')}"></div><div class="fld"><label>المدة بالدقائق</label><input type="number" min="1" max="1440" id="e-duration" value="${esc(it.durationMin || '')}"></div>` : ''}
+    ${it.type === 'task' ? `<div class="fld"><label>الأهمية</label><select id="e-prio">${PRIO.map(([f, l]) => `<option value="${f}" ${prioOf(it) === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div class="fld"><label>الموعد</label>${dmyField('id="e-due"', it.due || '')}</div><div class="fld"><label>وقت البداية</label><input type="time" id="e-start" value="${esc(it.startTime || '')}"></div><div class="fld"><label>المدة بالدقائق</label><input type="number" min="1" max="1440" id="e-duration" value="${esc(it.durationMin || '')}"></div>` : ''}
     ${['book','playlist','cert'].includes(it.type) ? `<div class="fld"><label>${X('وقت متوقع أسبوعيًا بالدقائق (اختياري)','Weekly estimated time in minutes (optional)')}</label><input type="number" min="1" max="1000000" id="e-weekestimate" value="${esc(it.weeklyEstimateMin || '')}"></div>` : ''}
     <div class="big-btns"><button class="btn pri" data-act="rsave" data-id="${id}">حفظ</button><button class="btn" data-act="closesheet">إلغاء</button><a class="btn" href="#/item/${id}" data-act="closesheet">تفاصيل</a></div>`);
     setTimeout(() => { const e = $('#e-title'); if (e) e.focus(); }, 50);
@@ -2128,7 +2149,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const it = find(id); if (!it) return; const t = $('#e-title').value.trim();
     if (!t) { toast('العنوان مينفعش يبقى فاضي'); return; }
     it.title = t; it.freq = $('#e-freq').value; it.cat = $('#e-cat').value.trim();
-    if (it.type === 'task') { it.prio = $('#e-prio').value; const dv = $('#e-due').value; if (it.freq === 'once') { if (dv) it.due = dv; else delete it.due; } else delete it.due; const st = $('#e-start').value, du = C.num($('#e-duration').value); if (st && /^([01]\d|2[0-3]):[0-5]\d$/.test(st)) { it.startTime = st; removeTombstone('taskField_startTime', id); } else { delete it.startTime; addTombstone('taskField_startTime', id); } if (du >= 1 && du <= 1440) { it.durationMin = du; removeTombstone('taskField_durationMin', id); } else { delete it.durationMin; addTombstone('taskField_durationMin', id); } }
+    if (it.type === 'task') { it.prio = $('#e-prio').value; const dv = dateVal('#e-due'); if (dv === null) { badDate(); return; } if (it.freq === 'once') { if (dv) it.due = dv; else delete it.due; } else delete it.due; const st = $('#e-start').value, du = C.num($('#e-duration').value); if (st && /^([01]\d|2[0-3]):[0-5]\d$/.test(st)) { it.startTime = st; removeTombstone('taskField_startTime', id); } else { delete it.startTime; addTombstone('taskField_startTime', id); } if (du >= 1 && du <= 1440) { it.durationMin = du; removeTombstone('taskField_durationMin', id); } else { delete it.durationMin; addTombstone('taskField_durationMin', id); } }
     if (['book','playlist','cert'].includes(it.type)) { const we = C.num($('#e-weekestimate').value), had = it.weeklyEstimateMin != null; if (we >= 1 && we <= 1000000) { it.weeklyEstimateMin = we; removeTombstone('itemField_weeklyEstimateMin', id); } else { delete it.weeklyEstimateMin; if (had) addTombstone('itemField_weeklyEstimateMin', id); } }
     save(); closeSheet(); toast('تم التعديل'); render();
   }
@@ -2501,7 +2522,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const title = $('#f-title').value.trim();
     if (!title) { toast('اكتب العنوان الأول'); $('#f-title').focus(); return; }
     const it = Object.assign({ id: uid(), type, title, created: C.ymd(now()), todos: [], notes: '' }, DEFAULTS[type]);
-    document.querySelectorAll('#sheet [data-new]').forEach(el => { const k = el.dataset.f; const f = T[type].fields.find(x => x[0] === k); let v = el.value; if (f[2] === 'num' || k === 'rating') v = C.num(v); if ((k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) return; if (k === 'weeklyEstimateMin' && (el.value === '' || !(v >= 1) || v > 1000000)) return; it[k] = v; });
+    document.querySelectorAll('#sheet [data-new]').forEach(el => { const k = el.dataset.f; const f = T[type].fields.find(x => x[0] === k); let v = el.value; if (f[2] === 'date') { const iso = isoOfDmy(v); if (iso === null) return; v = iso; } if (f[2] === 'num' || k === 'rating') v = C.num(v); if ((k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) return; if (k === 'weeklyEstimateMin' && (el.value === '' || !(v >= 1) || v > 1000000)) return; it[k] = v; });
     if (it.type === 'task' || it.type === 'habit') it.done = {};
     if (it.type === 'task' && it.freq !== 'once') delete it.due;
     if (it.type === 'task' && it.freq !== 'weekly') delete it.wd;
@@ -2797,7 +2818,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       delete fkeep['en|' + w];
       p.tests[w] = { score, _u: Date.now() }; save(); toast(X('تم حفظ الدرجة','Score saved')); return;
     }
-    if (e.target.id === 'day-date') { dayViewDate = e.target.value || C.ymd(now()); render(); return; }
+    if (e.target.id === 'day-date') { const iso = isoOfDmy(e.target.value); if (iso === null) return; if (iso) { dayViewDate = iso; render(); } return; }
     if (e.target.dataset && e.target.dataset.subtaskEdit) { const it0 = find(e.target.dataset.id), st = it0 && (it0.subtasks || []).find(x => x.id === e.target.dataset.subtaskEdit), v = e.target.value.trim(); if (st && v) { st.t = v.slice(0,500); st.updated = Date.now(); save(); } else if (st) { e.target.value = st.t; toast('اكتب اسم المهمة الفرعية'); } return; }
     if (e.target.dataset && e.target.dataset.fsel) { const d = e.target.dataset, v = e.target.value, q0 = qs[d.k] || {}; if (d.fsel === 'ctype') qs[d.k] = Object.assign(q0, { t: v, st: 'all' }); else if (d.fsel === 'cst') qs[d.k] = Object.assign(q0, { st: v }); else if (d.fsel === 'cgn') qs[d.k] = Object.assign(q0, { g: v }); else if (d.fsel === 'cpl') qs[d.k] = Object.assign(q0, { pl: v }); else if (d.fsel === 'tsort') tf.sort = v; else if (d.fsel === 'tfreq') tf.freq = v; else if (d.fsel === 'tcat') tf.cat = v; else if (d.fsel === 'mxtab') mx.tab = v; else if (d.fsel === 'iper') mx.ip = +v; else if (d.fsel === 'isort') mx.is = v; render(); return; }
     if (e.target.dataset && e.target.dataset.te != null && e.target.dataset.id) {
@@ -2813,7 +2834,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const id = location.hash.split('/')[2]; const it = find(id); if (!it) return;
     delete fkeep['f|' + id + '|' + k];
     const f = T[it.type].fields.find(x => x[0] === k);
-    let v = el.value; if (f && (f[2] === 'num')) v = C.num(v); if (k === 'rating') v = C.num(v);
+    let v = el.value; if (f && f[2] === 'date') { const iso = isoOfDmy(v); if (iso === null) { toast('التاريخ لازم يكون يوم/شهر/سنة'); return; } v = iso; } if (f && (f[2] === 'num')) v = C.num(v); if (k === 'rating') v = C.num(v);
     if (it.type === 'task' && (k === 'startTime' || k === 'durationMin') && (el.value === '' || (k === 'durationMin' && (!(v > 0) || v > 1440)))) { delete it[k]; addTombstone(k === 'startTime' ? 'taskField_startTime' : 'taskField_durationMin', it.id); save(); render(); return; }
     if (it.type === 'task' && k === 'startTime' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v))) { delete it[k]; save(); render(); return; }
     if (k === 'title') { v = v.replace(/\s+/g, ' ').trim(); if (!v) { el.value = it.title; toast('العنوان مينفعش يبقى فاضي'); return; } }

@@ -1,5 +1,5 @@
 /* React: the Money screen (💰) rendered with React 18 via js/reactpage.js (vendored UMD + htm, no build step), one tab group at a time. This file covers the summary tab; the other tabs still render from the old string templates in app.js and are converted in later commits. Markup, attributes and behavior match the old money_()/mxSum() string templates exactly; all data and text are computed in app.js (moneyData) with txRow view-models from app.js (txVM), and actions still flow through the delegated data-mx handlers. */
-import { makePage } from './reactpage.js';
+import { makePage, dmyOf } from './reactpage.js';
 import { RpTxRow } from './report-react.js';
 
 const mxPg = makePage(), mxH = mxPg.h, mxSt = mxPg.st, mxOrd = mxPg.ord;
@@ -113,7 +113,7 @@ const mxRS = (s, ...order) => el => { if (!el) return; if (s != null) mxSt(s)(el
 function MxDraft(props) {
   const d = props.d;
   return mxH`<div class="box" id="mxdraft" ref=${mxSt('margin-top:12px;border-color:var(--ac)')}><h3 ref=${mxSt('margin-top:0')}>📝 ${d.title}</h3><p class="muted">${d.desc}</p>
-    <div class="mxg2"><div class="fld"><label>${d.dateLabel}</label><input type="date" data-mxi="dd" defaultValue=${d.dstr} ref=${mxOrd('type', 'data-mxi', 'value')} /></div><div class="fld"><label>${d.storeLabel}</label><input data-mxi="ds" maxLength="80" defaultValue=${d.store} ref=${mxOrd('data-mxi', 'maxlength', 'value')} /></div></div>
+    <div class="mxg2"><div class="fld"><label>${d.dateLabel}</label><input type="text" data-mxi="dd" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" defaultValue=${dmyOf(d.dstr)} ref=${mxOrd('type', 'data-mxi', 'value')} /></div><div class="fld"><label>${d.storeLabel}</label><input data-mxi="ds" maxLength="80" defaultValue=${d.store} ref=${mxOrd('data-mxi', 'maxlength', 'value')} /></div></div>
     <div class="fld"><label>${d.catLabel}</label><select data-mxi="dc">${d.cats.map(c => mxH`<option key=${c.v} value=${c.v} ref=${c.on ? mxSelAttr : null}>${c.label}</option>`)}</select></div>
     <div class="mxh muted">${d.head.map((t, ix) => mxH`<span key=${ix}>${t}</span>`)}</div>
     ${d.rows.map(r => mxH`<div class="mxdr" key=${r.x}><input data-mxi=${'dn|' + r.x} defaultValue=${r.n} aria-label=${r.nameAria} ref=${mxOrd('data-mxi', 'value', 'aria-label')} /><input inputMode="decimal" data-mxi=${'dq|' + r.x} defaultValue=${r.q} aria-label=${r.qtyAria} ref=${mxOrd('inputmode', 'data-mxi', 'value', 'aria-label')} /><input inputMode="decimal" data-mxi=${'dp|' + r.x} defaultValue=${r.p} aria-label=${r.unitAria} ref=${mxOrd('inputmode', 'data-mxi', 'value', 'aria-label')} /><span id=${'mx-dl-' + r.x}><bdi>${r.line}</bdi></span><button class="ib2" data-mx="drow" data-a=${r.x} aria-label=${r.delAria}>✕</button></div>`)}
