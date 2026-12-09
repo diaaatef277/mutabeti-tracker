@@ -2832,7 +2832,18 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const dead = new Set([...tm.values()].map(x => x.kind + '|' + x.id));
     const settings = Object.assign({}, sb, sa, { _tombstones: [...tm.values()] });
     if (Array.isArray(sa.inbox) || Array.isArray(sb.inbox)) { const im = new Map(); (sa.inbox || []).forEach(x => im.set(x.id, x)); (sb.inbox || []).forEach(x => { if (!im.has(x.id)) im.set(x.id, x); }); settings.inbox = [...im.values()].filter(x => !dead.has('inbox|' + x.id)); }
-    if (sa.weeklyReviews || sb.weeklyReviews) settings.weeklyReviews = Object.assign({}, sb.weeklyReviews || {}, sa.weeklyReviews || {});
+    if (sa.weeklyReviews || sb.weeklyReviews) {
+      // Per week, the copy written last wins. A plain Object.assign let this device's week always beat the other's,
+      // even when the other device wrote that week later.
+      const wr = {}, A = sa.weeklyReviews || {}, B = sb.weeklyReviews || {};
+      new Set([...Object.keys(A), ...Object.keys(B)]).forEach(k => {
+        const x = A[k], y = B[k];
+        if (!x) { wr[k] = y; return; }
+        if (!y) { wr[k] = x; return; }
+        wr[k] = (Number(x.updated) || 0) >= (Number(y.updated) || 0) ? x : y;
+      });
+      settings.weeklyReviews = wr;
+    }
     const mergeEnPlan = (left, right) => {
       if (!left && !right) return undefined;
       const x = left && typeof left === 'object' ? left : {}, y = right && typeof right === 'object' ? right : {};

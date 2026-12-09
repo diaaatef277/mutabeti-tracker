@@ -1064,6 +1064,16 @@
     await sleep(900);
     const patches = calls.filter(c => c.method === 'PATCH').length;
     log(patches === 1, 'T40b answering once produces one write, not two', 'patches=' + patches);
+  await T('T41 the weekly review keeps the copy written last when two devices merge', async () => {
+    const local = baseState([item('a', 'local')]);
+    local.settings.weeklyReviews = { '2026-W49': { good: 'من الجهاز', updated: 1000 } };
+    const cloud = baseState([item('b', 'cloud')]);
+    cloud.settings.weeklyReviews = { '2026-W49': { good: 'من السحابة', updated: 2000 }, '2026-W48': { good: 'أسبوع قديم', updated: 500 } };
+    const { w, calls } = await boot(syncSeed([item('a', 'local')], 3, true), c => c.method === 'GET' ? { body: [{ data: cloud, rev: 4 }] } : c.method === 'PATCH' ? { body: [{ rev: 5 }] } : { status: 500 });
+    const p = await waitFor(() => calls.find(c => c.method === 'PATCH'), 8000);
+    const wr = p && p.body.data.settings.weeklyReviews;
+    log(!!wr && wr['2026-W49'] && wr['2026-W49'].good === 'من السحابة', 'T41a the week written last wins, not this device', wr ? j(wr['2026-W49']) : 'no PATCH');
+    log(!!wr && !!wr['2026-W48'], 'T41b a week that only the other device has is kept', wr ? Object.keys(wr).join(',') : 'no PATCH');
   });
 
   const failed = results.filter(x => !x).length;
