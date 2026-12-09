@@ -2586,6 +2586,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function onImportFile(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => doImport(String(r.result)); r.readAsText(f); e.target.value = ''; }
 
   function quickAdd() {
+    const i = $('#qat'); const v = i.value.trim(); if (!v) { toast('اكتب المهمة الأول'); i.focus(); return; }
     qClear('qat');
     qaFreq = $('#qaf').value;
     const it = Object.assign({ id: uid(), type: 'task', title: v, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: qaFreq });
@@ -2593,6 +2594,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     state.items.push(it); state.fresh = false; save(); toast('تمت إضافة المهمة'); render(); const n = $('#qat'); if (n) n.focus();
   }
   function quickAddHabit() {
+    const i = $('#qah'); const v = i.value.trim(); if (!v) { toast('اكتب العادة الأول'); i.focus(); return; }
     qClear('qah');
     qhFreq = $('#qahf').value;
     state.items.push(Object.assign({ id: uid(), type: 'habit', title: v, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.habit, { freq: qhFreq }));
