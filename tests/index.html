@@ -1789,6 +1789,47 @@
     log(field().value === 'مسودة الأسبوع القديم', 'T72f the older week keeps its own unsaved draft too', field().value);
   });
 
+  await T('T72g a draft survives a background sync and can still be saved', async () => {
+    let n = 0;
+    const { w, d } = await boot(syncSeed([item('a', 'local')], 3, false), c => c.method === 'GET' ? { body: [{ data: baseState([item('r' + (++n), 'cloud')]), rev: 10 + n }] } : { status: 500 });
+    await waitFor(() => d.getElementById('topadd'));
+    await sleep(1500);
+    w.__app.go('#/review'); await sleep(900);
+    const field = () => d.getElementById('review-good');
+    const ids = () => w.__app.state.items.map(x => x.id).join(',');
+    const before = ids();
+    field().value = 'مسودة قبل المزامنة'; field().dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.__app.sync();
+    await waitFor(() => ids() !== before, 8000);
+    await sleep(700);
+    log(ids() !== before, 'T72g1 the sync replaced the state object with the other copy', ids());
+    const f2 = d.getElementById('review-good');
+    log(!!f2 && f2.value === 'مسودة قبل المزامنة', 'T72g2 the unsaved draft survived the sync', f2 ? f2.value : 'no field');
+    const saveBtn = d.querySelector('[data-act="reviewSave"]');
+    if (saveBtn) saveBtn.click();
+    await sleep(800);
+    const curKey = w.__app.Core.ymd(w.__app.Core.weekStart(new Date()));
+    const saved = (w.__app.state.settings.weeklyReviews || {})[curKey] || {};
+    log(saved.good === 'مسودة قبل المزامنة', 'T72g3 saving after the sync keeps the typed text', String(saved.good || ''));
+  });
+
+  await T('T72h an import drops the draft instead of carrying it into the imported data', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'local')])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/review'); await sleep(900);
+    const field = () => d.getElementById('review-good');
+    field().value = 'مسودة هتتشال'; field().dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.__app.importText(j(baseState([item('b', 'imported')])));
+    await sleep(500);
+    const go = d.querySelector('[data-act="importConfirm"]');
+    log(!!go, 'T72h1 the import preview opens', !!go);
+    if (go) go.click();
+    await sleep(800);
+    w.__app.go('#/review'); await sleep(900);
+    const f2 = d.getElementById('review-good');
+    log(!!f2 && f2.value === '', 'T72h2 the draft typed before the import is gone', f2 ? JSON.stringify(f2.value) : 'no field');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;

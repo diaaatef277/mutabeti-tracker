@@ -994,14 +994,15 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return keys.sort().reverse().map(w => ({ w, label: dfmt(w), current: w === cur }));
   }
   // Unsaved text is kept per week, so clicking a week chip, switching weeks and coming back, or a sync re-render
-  // never throws away what he has typed. The drafts belong to the state object they were typed against: a
-  // whole-state replacement (a cloud account swap or a restore) hands over a new state and the drafts go with the
-  // old one, so one account's unsaved text can never be shown as, or saved into, another account's review.
-  let rvDrafts = {}, rvState = null;
+  // never throws away what he has typed. Drafts are dropped only when the whole state is deliberately swapped for
+  // another one: a backup restore, an import, or a cloud account handover. A background sync that replaces the state
+  // object with the same account's data keeps them, so a sync landing mid-sentence never loses the sentence, and
+  // nothing typed in one account can be shown as, or saved into, another account's review.
+  let rvDrafts = {};
+  function rvForget() { rvDrafts = {}; rv = { ws: null, sel: null, good: '', hard: '', next: '' }; }
   function reviewData() {
     const cur = C.ymd(C.weekStart(now()));
     state.settings.weeklyReviews = state.settings.weeklyReviews && typeof state.settings.weeklyReviews === 'object' ? state.settings.weeklyReviews : {};
-    if (rvState !== state) { rvState = state; rvDrafts = {}; rv = { ws: null, sel: null, good: '', hard: '', next: '' }; }
     const weeks = reviewWeeks();
     const ws = rv.sel && weeks.some(x => x.w === rv.sel) ? rv.sel : cur;
     const r = state.settings.weeklyReviews[ws] || {};
@@ -2645,7 +2646,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     try { localStorage.setItem(KEY + '_prev', JSON.stringify(state)); } catch (e) { }
     const before = importSnapshot(state);
     v.items.forEach(it => { if (['book', 'movie', 'cert', 'playlist'].includes(it.type) && isFin(it) && !it.doneDate) it.doneDate = '0000-00-00'; });
-    state = v; save();
+    rvForget(); state = v; save();
     showImportReport(before, importSnapshot(state)); // replaces the preview sheet in place; the home screen comes when he closes it
   }
   function onImportFile(e) { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => doImport(String(r.result)); r.readAsText(f); e.target.value = ''; }
@@ -3203,7 +3204,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         if (row && row.data && Number(row.data.v) > 2) { sbStat('newer'); return; }
         const same = sbMeta.uid === sbSess.uid;
         if (!row) {
-          if (!same && switchChoice === 'cloud' && !sbEmpty()) { const goEmpty = await confirmOverAsk({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('الحساب السحابي الجديد لا يحتوي على بيانات. هل تريد بدءه فارغًا ومسح بيانات هذا الجهاز؟', 'The new cloud account is empty. Start it empty and replace this device data?'), ok: X('ابدأ فارغًا', 'Start empty'), cancel: X('إلغاء', 'Cancel'), danger: true }); if (!goEmpty) { sbStat(''); return; } state = { v: 2, items: [], log: [], settings: { name: '', views: {}, _tombstones: [] } }; sbApplyLocal(state); }
+          if (!same && switchChoice === 'cloud' && !sbEmpty()) { const goEmpty = await confirmOverAsk({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('الحساب السحابي الجديد لا يحتوي على بيانات. هل تريد بدءه فارغًا ومسح بيانات هذا الجهاز؟', 'The new cloud account is empty. Start it empty and replace this device data?'), ok: X('ابدأ فارغًا', 'Start empty'), cancel: X('إلغاء', 'Cancel'), danger: true }); if (!goEmpty) { sbStat(''); return; } rvForget(); state = { v: 2, items: [], log: [], settings: { name: '', views: {}, _tombstones: [] } }; sbApplyLocal(state); }
           if (sbEmpty() && !same) { sbMeta = { rev: 0, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSaveMeta(); sbSent = sbJson(); break; }
           try { localStorage.setItem(KEY + '_presync', JSON.stringify(state)); } catch (e) { }
           const ver = sbVer;
@@ -3215,8 +3216,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         }
         const remote = C.validate(row.data); if (!remote) throw new Error('srv');
         if (!same) {
-          if (switchChoice === 'cloud') { sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break; }
-          if (sbEmpty()) { sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break; }
+          if (switchChoice === 'cloud') { rvForget(); sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break; }
+          if (sbEmpty()) { rvForget(); sbApplyLocal(remote); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: false, last: Date.now() }; sbSent = sbJson(); sbSaveMeta(); break; }
           try { localStorage.setItem(KEY + '_presync', JSON.stringify(state)); } catch (e) { }
           const m = sbMerge(remote, state); if (!m) throw new Error('srv');
           sbApplyLocal(m); sbMeta = { rev: row.rev, uid: sbSess.uid, dirty: sbJson() !== JSON.stringify(row.data) && true, last: Date.now() }; sbSaveMeta();
@@ -3354,7 +3355,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         $('#hist-go').disabled = true;
         try { localStorage.setItem(KEY + '_prerestore', JSON.stringify(state)); } catch (e) { toast(X('مقدرتش أحفظ نسخة أمان، الاسترجاع اتلغى', 'Could not save a safety copy, restore cancelled')); closeSheet(); return; }
         await sbSync(); // push anything pending first so the cloud history holds your latest state
-        sbApplyLocal(v); sbMeta.dirty = true; sbSaveMeta();
+        rvForget(); sbApplyLocal(v); sbMeta.dirty = true; sbSaveMeta();
         closeSheet(); toast(X('اتسترجعت النسخة، بيتزامن...', 'Version restored, syncing...'));
         sbSync();
       };
