@@ -3069,7 +3069,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
-  window.__app = { get state() { return state; }, Core: C, render, go, photoFlush };
+  window.__app = { get state() { return state; }, Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, render, go, photoFlush };
   render();
   setTimeout(() => { photoFlush(); }, 1500);
   if (pinRec() && pinAway()) showLock(); else { pinTouch(); pinScheduleLock(); }
