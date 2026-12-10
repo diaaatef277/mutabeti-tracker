@@ -2187,6 +2187,24 @@ await T('T80 the date field is his own dd/mm/yyyy box and nothing native can sho
       const tx = w.__app.state.exp.tx || [];
       log(tx.length === 1 && tx[0].d === '2026-12-15', 'T80n a typed date reaches the purchase draft and is what gets saved', JSON.stringify(tx.map(t => t.d)));
     }
+    // Arabic-Indic digits are the digits he types on an Arabic keyboard, and text that is not a date must never read
+    // as him clearing the field.
+    w.__app.go('#/item/a'); await sleep(900);
+    g = grab();
+    if (g.b) {
+      const before = w.__app.state.items[0].due;
+      g.b.focus(); await sleep(120);
+      g.b.value = '\u0661\u0665\u0661\u0662\u0662\u0660\u0662\u0666'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      const shownAr = g.b.value;
+      g.b.blur(); await sleep(700);
+      log(shownAr === '15/12/2026' && w.__app.state.items[0].due === '2026-12-15', 'T80o Arabic-Indic digits type the same date', shownAr + ' -> ' + String(w.__app.state.items[0].due));
+      g = grab();
+      g.b.focus(); await sleep(120);
+      g.b.value = 'نص مش تاريخ'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      const shownBad = g.b.value;
+      g.b.blur(); await sleep(700);
+      log(shownBad === '15/12/2026' && w.__app.state.items[0].due === '2026-12-15', 'T80p text that is not a date leaves the saved date and the box alone', shownBad + ' / ' + String(w.__app.state.items[0].due));
+    }
   });
 
   

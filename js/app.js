@@ -200,9 +200,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return;
     const v = dmyOf(el.value); t.value = v; t.classList.toggle('ph', !v);
   };
-  // Digits in, slashes out: 15122026 and 15/12/2026 both come out as 15/12/2026.
+  // Digits in, slashes out: 15122026 and 15/12/2026 both come out as 15/12/2026. Arabic-Indic and Persian digits are
+  // the same digits, so an Arabic keyboard or a pasted date types the same way instead of losing its digits.
+  const dmyDigits = s => String(s == null ? '' : s)
+    .replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, c => String(c.charCodeAt(0) - 0x06F0));
   const dmyMask = s => {
-    const n = String(s == null ? '' : s).replace(/\D/g, '').slice(0, 8);
+    const n = dmyDigits(s).replace(/\D/g, '').slice(0, 8);
     return n.length <= 2 ? n : n.length <= 4 ? n.slice(0, 2) + '/' + n.slice(2) : n.slice(0, 2) + '/' + n.slice(2, 4) + '/' + n.slice(4);
   };
   // A native date input holds '' or yyyy-mm-dd, and goes empty with validity.badInput set when one segment is
@@ -2148,7 +2152,16 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('input', e => {
     const t = e.target;
     if (!t || !t.matches || !t.matches('.dtwrap .dttext')) return;
-    const m = dmyMask(t.value); if (t.value !== m) t.value = m;
+    const m = dmyMask(t.value);
+    // Text with no digits at all is not a date he is typing, so it never becomes an empty field: an empty field means
+    // he cleared the date, and only deleting the digits can say that. A paste of something that is not a date puts
+    // back the date the field holds.
+    if (!m && String(t.value).trim() !== '') {
+      const n = t.closest('.dtwrap') ? t.closest('.dtwrap').querySelector('input[type=date]') : null;
+      t.value = n ? dmyOf(n.value) : '';
+      t.classList.toggle('ph', !t.value); return;
+    }
+    if (t.value !== m) t.value = m;
     t.classList.toggle('ph', !m);
   }, true);
   document.addEventListener('focusout', e => {
