@@ -2303,6 +2303,40 @@ await T('T90 restoring a snapshot identical to the saved state still drops the d
     w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
     const kept = field();
     log(!!kept && kept.value === 'مسودة بعد النسخة', 'T90d a draft typed after the replacement survives the next ordinary save', kept ? JSON.stringify(kept.value) : 'no field');
+
+    // The marker must also reach the form that is already on screen. Restoring the bytes this device already holds
+    // writes no KEY event, so a field left showing the dropped draft would be typed over and thrown away at Save
+    // while the value it was showing was written back.
+    w.__app.go('#/review'); await sleep(800);
+    const live = field();
+    live.value = 'مسودة قبل النسخة التانية'; live.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(200);
+    const nowBytes = w.localStorage.getItem('mutabeti_v2');
+    w.localStorage.setItem('mutabeti_v2_snaps', j([{ t: Date.now() - 30000, j: nowBytes }]));
+    const rb2 = d2.createElement('button'); rb2.setAttribute('data-act', 'snaprest'); rb2.setAttribute('data-i', '0');
+    d2.body.appendChild(rb2); rb2.click(); await sleep(1000);
+    const still = field();
+    log(!!still && still.value !== 'مسودة قبل النسخة التانية', 'T90e the form on screen stops showing the draft that was dropped', still ? JSON.stringify(still.value) : 'no field');
+    still.value = 'مسودة بعد النسخة التانية'; still.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(200);
+    const sv = d.querySelector('[data-act="reviewSave"]'); if (sv) sv.click();
+    await sleep(800);
+    const wr = (JSON.parse(w.localStorage.getItem('mutabeti_v2')).settings.weeklyReviews) || {};
+    const hit = Object.keys(wr).some(k => wr[k] && wr[k].good === 'مسودة بعد النسخة التانية');
+    log(hit, 'T90f saving keeps the text typed into the form after the replacement', JSON.stringify(Object.keys(wr).map(k => wr[k] && wr[k].good)));
+    // And when the restored bytes do differ, the KEY event that follows must still redraw the focused form instead of
+    // leaving it holding the state the replacement just replaced.
+    w.__app.go('#/review'); await sleep(800);
+    const f3 = field();
+    f3.value = 'مسودة هتتبدل'; f3.dispatchEvent(new w.Event('input', { bubbles: true })); f3.focus();
+    await sleep(200);
+    const other = JSON.parse(w.localStorage.getItem('mutabeti_v2'));
+    other.settings.weeklyReviews = Object.assign({}, other.settings.weeklyReviews, { '2026-11-28': { good: 'من النسخة الجديدة', hard: '', next: '', updated: 9 } });
+    w.localStorage.setItem('mutabeti_v2_snaps', j([{ t: Date.now() - 20000, j: j(other) }]));
+    const rb3 = d2.createElement('button'); rb3.setAttribute('data-act', 'snaprest'); rb3.setAttribute('data-i', '0');
+    d2.body.appendChild(rb3); rb3.click(); await sleep(1000);
+    const after = field();
+    log(!!after && after.value !== 'مسودة هتتبدل', 'T90g a replacement with different bytes still redraws the focused form', after ? JSON.stringify(after.value) : 'no field');
   });
 
     // A filter that names a block that does not exist must not look like a green run.
