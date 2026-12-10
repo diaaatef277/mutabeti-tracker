@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Chrome is available
+        run: google-chrome --version || chromium --version || chromium-browser --version
+      - name: Blocks 1-13
+        env: { RUNLOG_COUNT_FILE: /tmp/blocks-01 }
+        run: node tests/runlog.mjs --slice 1:13
+      - name: Blocks 14-26
+        env: { RUNLOG_COUNT_FILE: /tmp/blocks-02 }
+        run: node tests/runlog.mjs --slice 14:26
+      - name: Blocks 27-39
+        env: { RUNLOG_COUNT_FILE: /tmp/blocks-03 }
+        run: node tests/runlog.mjs --slice 27:39
+      - name: Blocks 40-52
+        env: { RUNLOG_COUNT_FILE: /tmp/blocks-04 }
+        run: node tests/runlog.mjs --slice 40:52
+      - name: Blocks 53-65
+        env: { RUNLOG_COUNT_FILE: /tmp/blocks-05 }
+        run: node tests/runlog.mjs --slice 53:65
+      - name: Blocks 66-78
+        env: { RUNLOG_COUNT_FILE: /tmp/blocks-06 }
+        run: node tests/runlog.mjs --slice 66:78
+      - name: Blocks 79-91
+        env: { RUNLOG_COUNT_FILE: /tmp/blocks-07 }
+        run: node tests/runlog.mjs --slice 79:91
+      - name: Every block in the file ran
+        run: |
+          set -e
+          total=0
+          for f in /tmp/blocks-*; do n=$(cat "$f"); echo "$f: $n block(s)"; total=$((total+n)); done
+          expected=$(grep -c "await T('" tests/index.html)
+          echo "blocks run: $total of $expected in tests/index.html"
+          test "$total" -eq "$expected"
+
+  live:
+    name: Pages serves this commit
+    needs: tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare the served files with the commit
+        run: |
+          set -e
+          base=https://diaaatef277.github.io/mutabeti-tracker
+          check() {
+            want=$(sha256sum "$1" | cut -d' ' -f1)
+            got=$(curl -fsS -H 'Cache-Control: no-cache' "$2" | sha256sum | cut -d' ' -f1)
+            if [ "$want" = "$got" ]; then echo "ok   $1"; else echo "diff $1 want=$want got=$got"; return 1; fi
+          }
+          for i in $(seq 1 40); do
+            if check js/app.js "$base/js/app.js?cb=$RANDOM" && check styles.css "$base/styles.css?cb=$RANDOM" && check index.html "$base/?cb=$RANDOM"; then
+              echo "Pages served $GITHUB_SHA after about $((i*15))s"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "Pages was still not serving $GITHUB_SHA after 10 minutes"
+          exit 1
