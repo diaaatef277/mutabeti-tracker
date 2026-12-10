@@ -2409,7 +2409,7 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     if (ck) ck.click();
     await sleep(800);
     const d1b = w.__app.state.items.find(x => x.id === 'd1');
-    log(!!d1b && !!d1b.done && !d1b.done[tmKey] && !d1b.done[todayKey], 'T91n a tick under tomorrow is recorded against today, never against tomorrow', JSON.stringify(d1b && d1b.done));
+    log(!!d1b && !!d1b.done && !!d1b.done[todayKey] && !d1b.done[tmKey], 'T91n a tick under tomorrow keeps today\'s completion and never touches tomorrow', JSON.stringify(d1b && d1b.done));
     // The same rule for a task that only happens once: the completion date is today, not the day the chip shows.
     // It sits on the second page of tomorrow's list, so page to it first.
     const tnx = d.querySelector('[data-act="tpage"][data-v="next"]');

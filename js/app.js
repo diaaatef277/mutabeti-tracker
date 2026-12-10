@@ -2881,7 +2881,15 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     switch (a) {
       case 'tday': { tf.day = b.dataset.v || 'all'; tf.page = 1; render(); break; }
       case 'tpage': { const v = b.dataset.v; if (v === 'prev') tf.page--; else if (v === 'next') tf.page++; else tf.page = +v || 1; render(); break; }
-      case 'tick': C.toggleTask(state, it, location.hash === '#/day' ? C.parse(dayViewDate || C.ymd(now())) : d); save(); if ((location.hash || '#/') === '#/tasks') updateTaskResults(); else render(); break;
+      case 'tick': {
+        // A tick is recorded with today's real date, but a row shown under another day can only add today's completion:
+        // it must never take away one that is already recorded today, because the row it belongs to is showing that
+        // other day's state, not today's.
+        const occ = (location.hash || '#/') === '#/tasks' ? tOccDate() : null;
+        if (occ && C.ymd(occ) !== C.ymd(d)) { if (!C.isDone(it, d)) C.toggleTask(state, it, d); }
+        else C.toggleTask(state, it, location.hash === '#/day' ? C.parse(dayViewDate || C.ymd(now())) : d);
+        save(); if ((location.hash || '#/') === '#/tasks') updateTaskResults(); else render(); break;
+      }
       case 'bump': {
         const dl = +b.dataset.d;
         if (it.type === 'playlist') C.bump(it, 'watched', 'total', dl); else C.bump(it, 'read', 'pages', dl);
