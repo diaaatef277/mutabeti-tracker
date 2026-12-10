@@ -2394,8 +2394,9 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     w.__app.render(); await sleep(700);
     const pgText = pager();
     log(rows().length === 10 && /21-22/.test(pgText) === false && /11-20/.test(pgText), 'T91l a page that lost its rows falls back to a page that has some', String(rows().length) + ' ' + pgText);
-    // Completion belongs to the day the chip is showing: a daily task already done today is not done tomorrow, and
-    // ticking it there records tomorrow instead of clearing today.
+    // A row shows the day the chip is showing, so a task done today does not read as done under Tomorrow. A tick is
+    // still recorded with today's real date, and a row under another day can only add today's completion, never take
+    // away one that is already recorded today.
     const todayKey = iso(day), tmKey = shift(1);
     const d1 = w.__app.state.items.find(x => x.id === 'd1');
     d1.done = {}; d1.done[todayKey] = true;
@@ -2410,6 +2411,16 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     await sleep(800);
     const d1b = w.__app.state.items.find(x => x.id === 'd1');
     log(!!d1b && !!d1b.done && !!d1b.done[todayKey] && !d1b.done[tmKey], 'T91n a tick under tomorrow keeps today\'s completion and never touches tomorrow', JSON.stringify(d1b && d1b.done));
+    // A recurring task that is not done yet: the tick under Tomorrow has to store today's key, not tomorrow's.
+    const d2i = w.__app.state.items.find(x => x.id === 'd2');
+    if (d2i) d2i.done = {};
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="tomorrow"]').click(); await sleep(700);
+    const d2Row = rowOf('d2'), d2Ck = d2Row && d2Row.querySelector('[data-act="tick"]');
+    if (d2Ck) d2Ck.click();
+    await sleep(800);
+    const d2b = w.__app.state.items.find(x => x.id === 'd2');
+    log(!!d2b && !!d2b.done && !!d2b.done[todayKey] && !d2b.done[tmKey], 'T91s a recurring task ticked under tomorrow stores today\'s completion', JSON.stringify(d2b && d2b.done));
     // The same rule for a task that only happens once: the completion date is today, not the day the chip shows.
     // It sits on the second page of tomorrow's list, so page to it first.
     const tnx = d.querySelector('[data-act="tpage"][data-v="next"]');
