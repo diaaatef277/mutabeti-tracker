@@ -1,0 +1,43 @@
+# CodeRabbit for Sabili (mutabeti-tracker).
+# What matters here is data loss, state replacement, sync conflicts and completion dates. Style is not worth a round.
+language: en-US
+tone_instructions: >
+  Direct and short. This is a single-user offline-first app with real data in it. Say plainly what breaks and when,
+  and skip naming, formatting and test naming.
+early_access: false
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    # Review each push on the same pull request instead of waiting to be asked.
+    auto_incremental_review: true
+    # 0 turns off the pause after N reviewed commits, which kept stopping reviews mid-pull-request.
+    auto_pause_after_reviewed_commits: 0
+    drafts: false
+  path_instructions:
+    - path: "js/**"
+      instructions: |
+        Sabili keeps everything in localStorage under mutabeti_v2 (the state), mutabeti_v2_sbmeta and mutabeti_v2_sb
+        (the Supabase sync bookkeeping). Treat these as Major, with the scenario that triggers them:
+        - anything that can drop, truncate or silently replace saved state, including a restore, import, migration or
+          validate pass that overwrites a newer record with an older one;
+        - any change to the stored shape of those keys, or to the sync protocol, that an existing device cannot read;
+        - a sync write that can overwrite another device's newer edit, lose a deletion tombstone, or bring a deleted
+          item back;
+        - a completion recorded on a day other than the day it happened. A task marked done carries today's real date,
+          the due date stays as scheduled, and only the user editing the date by hand changes it;
+        - a control that changes state for a period it is not showing.
+        Not worth a comment: naming, formatting, comment style, file layout, or how a test is worded.
+    - path: "tests/**"
+      instructions: |
+        Each behaviour change needs a test that fails on the commit before it and passes after, asserting what the
+        user sees rather than an internal variable. A test that passes on the old code is not coverage; say so.
+    - path: ".github/**"
+      instructions: |
+        The workflow runs the browser suite in hardcoded block slices. A new test block that no slice covers fails the
+        "Every block in the file ran" step, which is intended. Do not suggest changing the slices unless one is wrong.
