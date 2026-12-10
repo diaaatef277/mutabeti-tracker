@@ -2393,6 +2393,34 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     w.__app.render(); await sleep(700);
     const pgText = pager();
     log(rows().length === 10 && /21-22/.test(pgText) === false && /11-20/.test(pgText), 'T91l a page that lost its rows falls back to a page that has some', String(rows().length) + ' ' + pgText);
+    // Completion belongs to the day the chip is showing: a daily task already done today is not done tomorrow, and
+    // ticking it there records tomorrow instead of clearing today.
+    const todayKey = iso(day), tmKey = shift(1);
+    const d1 = w.__app.state.items.find(x => x.id === 'd1');
+    d1.done = {}; d1.done[todayKey] = true;
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="tomorrow"]').click(); await sleep(700);
+    const rowOf = id => rows().find(r => (((r.querySelector('[data-act="tick"]') || {}).dataset) || {}).id === id);
+    const r1 = rowOf('d1');
+    log(!!r1 && !r1.classList.contains('done'), 'T91m a task done today is not shown done under tomorrow', r1 ? r1.className : 'no row');
+    const ck = r1 && r1.querySelector('[data-act="tick"]');
+    if (ck) ck.click();
+    await sleep(800);
+    const d1b = w.__app.state.items.find(x => x.id === 'd1');
+    log(!!d1b && !!d1b.done && !!d1b.done[tmKey] && !!d1b.done[todayKey], 'T91n ticking under tomorrow records tomorrow and keeps today', JSON.stringify(d1b && d1b.done));
+    // The picked date has to survive into the delegated handler, or the list never filters on it.
+    w.__app.state.items.push(mk('fx', 'بعيد', { freq: 'once', due: shift(30) }));
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="custom"]').click(); await sleep(600);
+    const di = d.getElementById('tdaydate');
+    log(!!di, 'T91o the custom chip offers a date field', di ? 'yes' : 'missing');
+    // The date is set the way the picker sets it, through the native setter, so React's own value tracker sees the
+    // edit and a controlled field would be put back to its rendered value before the delegated handler reads it.
+    if (di) { const setv = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set; setv.call(di, shift(30)); di.dispatchEvent(new w.Event('input', { bubbles: true })); di.dispatchEvent(new w.Event('change', { bubbles: true })); }
+    await sleep(800);
+    let seenFar = /بعيد/.test(titles());
+    for (let i = 0; i < 3 && !seenFar; i++) { const nb = d.querySelector('[data-act="tpage"][data-v="next"]'); if (!nb || nb.disabled) break; nb.click(); await sleep(500); seenFar = /بعيد/.test(titles()); }
+    log(seenFar, 'T91p the chosen date filters the list to that day', String(rows().length) + ' ' + titles());
   });
 
     // A filter that names a block that does not exist must not look like a green run.
