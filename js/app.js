@@ -195,7 +195,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // The placeholder is marked with its own class. It used to be "empty", which is the class the app's empty states use,
   // and their padding made an empty date field twice as tall as the inputs beside it until a date was picked.
   const CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>';
-  const dmyField = (attr, iso) => `<span class="dtwrap"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" value="${esc(dmyOf(iso))}"><button type="button" class="dtcal" tabindex="-1" aria-label="dd/mm/yyyy">${CAL_ICON}</button><input ${attr} type="date" value="${esc(iso || '')}" tabindex="-1" aria-hidden="true"></span>`;
+  const dmyField = (attr, iso) => `<span class="dtwrap"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" value="${esc(dmyOf(iso))}"><button type="button" class="dtcal" aria-label="dd/mm/yyyy">${CAL_ICON}</button><input ${attr} type="date" value="${esc(iso || '')}" tabindex="-1" aria-hidden="true"></span>`;
   const dtSync = el => {
     const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return;
     const v = dmyOf(el.value); t.value = v; t.classList.toggle('ph', !v);
@@ -2155,9 +2155,20 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const t = e.target;
     if (!t || !t.matches || !t.matches('.dtwrap .dttext')) return;
     const w = t.closest('.dtwrap'), n = w ? w.querySelector('input[type=date]') : null; if (!n) return;
-    const raw = String(t.value || '').trim(), iso = raw ? isoOfDmy(raw) : '';
+    const raw = String(t.value || '').trim();
+    // Only a complete dd/mm/yyyy is a date he finished typing. A two-digit year is what he has if he stopped halfway
+    // (15/12/20), and reading that as 2020 would quietly replace a saved date, so it is treated like any other
+    // half-typed value: nothing is committed and the box goes back to the date that is saved.
+    if (raw && !/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) { dtSync(n); return; }
+    const iso = raw ? isoOfDmy(raw) : '';
     if (iso === null) { badDate(); dtSync(n); return; }
-    if (String(n.value || '') !== iso) { n.value = iso; n.dispatchEvent(new Event('change', { bubbles: true })); }
+    if (String(n.value || '') !== iso) {
+      n.value = iso;
+      // input first: the money draft (mx.draft.d) and the other draft keepers only listen for input, and a change on
+      // its own left them holding the old date while the box showed the new one.
+      n.dispatchEvent(new Event('input', { bubbles: true }));
+      n.dispatchEvent(new Event('change', { bubbles: true }));
+    }
     dtSync(n);
   }, true);
   // The calendar button opens the device's own picker on the date input underneath; whatever it returns comes back

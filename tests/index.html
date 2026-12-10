@@ -2151,6 +2151,42 @@ await T('T80 the date field is his own dd/mm/yyyy box and nothing native can sho
       log(g2.b && g2.b.value === '09/01/2027', 'T80j a date chosen in the picker lands in the box as dd/mm/yyyy', g2.b ? '"' + g2.b.value + '"' : 'missing');
       log(w.__app.state.items[0].due === '2027-01-09', 'T80k the picked date is stored as ISO', String(w.__app.state.items[0].due));
     }
+    // A date he stopped typing halfway is not a date: 151220 must not be read as 2020 and replace what is saved.
+    g = grab();
+    if (g.b) {
+      const before = w.__app.state.items[0].due;
+      g.b.focus(); await sleep(120);
+      g.b.value = '151220'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(120);
+      g.b.blur(); await sleep(700);
+      const g2 = grab();
+      log(w.__app.state.items[0].due === before && g2.b && g2.b.value === '09/01/2027', 'T80l a date he stopped halfway is not saved and the box goes back', String(w.__app.state.items[0].due) + ' / ' + (g2.b ? g2.b.value : '-'));
+    }
+    // The calendar button is reachable by keyboard, and it is what asks the date input for the device picker.
+    g = grab();
+    if (g.c && g.n) {
+      const calls = [], orig = w.HTMLInputElement.prototype.showPicker;
+      w.HTMLInputElement.prototype.showPicker = function () { calls.push(this.type); };
+      g.c.focus();
+      const reachable = d.activeElement === g.c;
+      g.c.click(); await sleep(200);
+      if (orig) w.HTMLInputElement.prototype.showPicker = orig; else delete w.HTMLInputElement.prototype.showPicker;
+      log(reachable && calls.length === 1 && calls[0] === 'date', 'T80m the calendar button is reachable by keyboard and opens the device picker', (reachable ? 'focusable' : 'not focusable') + ' calls=' + calls.join(','));
+    }
+    // A typed date has to reach the purchase draft, not only the box: the draft is what Save writes.
+    w.__app.go('#/money'); await sleep(900);
+    const buy2 = d.querySelector('[data-mx="buyadd"]'); if (buy2) buy2.click();
+    await sleep(500);
+    const md = d.getElementById('mxb2-d'), mb = md && md.closest('.dtwrap') ? md.closest('.dtwrap').querySelector('.dttext') : null;
+    if (mb) {
+      const amt = d.getElementById('mxb2-a'); if (amt) amt.value = '77';
+      mb.focus(); await sleep(100);
+      mb.value = '15122026'; mb.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      mb.blur(); await sleep(600);
+      const sv = d.querySelector('[data-mx="bsave2"]'); if (sv) sv.click();
+      await sleep(800);
+      const tx = w.__app.state.exp.tx || [];
+      log(tx.length === 1 && tx[0].d === '2026-12-15', 'T80n a typed date reaches the purchase draft and is what gets saved', JSON.stringify(tx.map(t => t.d)));
+    }
   });
 
   
