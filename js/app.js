@@ -245,10 +245,12 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const rowActs = id => `<span class="ra"><button class="ib2" data-act="redit" data-id="${id}" aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id="${id}" aria-label="حذف">🗑</button></span>`;
   // The tick answers for today whatever day the screen is showing, because today is the only day a completion is
   // recorded on. Under another day's chip it says so, so the control names the day it writes.
-  const tickDay = (d, occ) => (occ && C.ymd(occ) !== C.ymd(d) ? `<span class="ckday" title="${X('العلامة بتحسب النهارده', 'This tick counts today')}">${X('النهارده', 'today')}</span>` : '');
-  const taskRow = (t, d, occ) => {
+  // The tooltip is the same word as the label, so it is translated wherever the label is and no Arabic reaches the
+  // English screen through an attribute.
+  const tickDay = lab => (lab ? `<span class="ckday" title="${lab}">${lab}</span>` : '');
+  const taskRow = (t, d, lab) => {
     const done = C.isDone(t, d), st = C.streak(t, d);
-    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button>${tickDay(d, occ)}<div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
+    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button>${tickDay(lab)}<div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
   };
 
   // ---------- views ----------
@@ -440,14 +442,16 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const from = (tf.page - 1) * TPAGE;
     return { total, pages, page: tf.page, from, to: Math.min(total, from + TPAGE), rows: list.slice(from, from + TPAGE) };
   }
-  function taskVM(t, d, occ) {
+  function taskVM(t, d, lab) {
     const done = C.isDone(t, d), st = C.streak(t, d);
     const l = t.todos || []; const sp = l.length ? Math.round(l.filter(x => x.d).length / l.length * 100) : null;
     const sa = Array.isArray(t.subtasks) ? t.subtasks : []; const sn = sa.filter(x => x.done).length;
-    return { id: t.id, title: t.title, done, today: occ && C.ymd(occ) !== C.ymd(d) ? X('النهارده', 'today') : null, prio: prioOf(t), muted: (FREQ.find(f => f[0] === t.freq) || FREQ[0])[1] + (t.cat ? ' · ' + t.cat : '') + (t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''), streak: st ? '🔥 ' + st : '', sub: sp == null ? null : { text: l.filter(x => x.d).length + '/' + l.length + ' · ' + sp + '%', p: sp }, subt: sa.length ? { text: '🧩 ' + sn + '/' + sa.length, p: Math.round(sn / sa.length * 100) } : null };
+    return { id: t.id, title: t.title, done, today: lab || null, prio: prioOf(t), muted: (FREQ.find(f => f[0] === t.freq) || FREQ[0])[1] + (t.cat ? ' · ' + t.cat : '') + (t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''), streak: st ? '🔥 ' + st : '', sub: sp == null ? null : { text: l.filter(x => x.d).length + '/' + l.length + ' · ' + sp + '%', p: sp }, subt: sa.length ? { text: '🧩 ' + sn + '/' + sa.length, p: Math.round(sn / sa.length * 100) } : null };
   }
   function tasksData() {
-    const d = now(), occ = tOccDate(); const all = ofType('task');
+    // The label follows the chip, not a date comparison: This week, Overdue and a picked day all resolve their
+    // occurrence to today, so a date comparison would say nothing where the list is still filtered to another period.
+    const d = now(), occ = tOccDate(), lab = tf.day === 'today' ? '' : X('النهارده', 'today'); const all = ofType('task');
     const cats = [...new Set(all.map(t => t.cat).filter(Boolean))];
     let list = all.filter(t => (tf.freq === 'all' || (tf.freq === 'today' ? C.showsToday(t, d) : tf.freq === 'overdue' ? (t.freq === 'once' && t.due && t.due < C.ymd(d) && !C.isDone(t, d)) : t.freq === tf.freq)) && (tf.cat === 'all' || t.cat === tf.cat) && (!tf.q || t.title.toLowerCase().includes(tf.q.toLowerCase())) && tDayMatch(t, d));
     // The order the page is cut from: group order by frequency, sorted inside each group, so a page keeps the sort.
@@ -463,7 +467,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     FREQ.forEach(([f, l]) => {
       const g = pg.rows.filter(t => t.freq === f); if (!g.length) return;
       const c = tally[f];
-      groups.push({ f, title: l + ' ', counts: c.dn + '/' + c.len + ' (' + Math.round(c.dn / c.len * 100) + '%)', tasks: g.map(t => taskVM(t, d, occ)) });
+      groups.push({ f, title: l + ' ', counts: c.dn + '/' + c.len + ' (' + Math.round(c.dn / c.len * 100) + '%)', tasks: g.map(t => taskVM(t, d, lab)) });
     });
     return { head: tasksHead(), qaFreq, q: tf.q, sort: tf.sort || 'def', freq: tf.freq, cat: tf.cat, cats, day: tf.day, dayDate: tf.dayDate, groups, freqOpts: FREQ.map(([f, l]) => [f, l]),
       dayOpts: TDAY.map(([v, ar, en]) => [v, X(ar, en)]), pager: pg.total ? { total: pg.total, pages: pg.pages, page: pg.page, prev: X('السابق', 'Prev'), next: X('التالي', 'Next'), text: tPagerText(pg) } : null };
@@ -478,7 +482,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return `<div class="chips" style="align-items:center;justify-content:space-between"><button class="btn sm" data-act="tpage" data-v="prev"${p.page <= 1 ? ' disabled' : ''}>${X('السابق', 'Prev')}</button><span class="muted">${tPagerText(p)}</span><button class="btn sm" data-act="tpage" data-v="next"${p.page >= p.pages ? ' disabled' : ''}>${X('التالي', 'Next')}</button></div>${p.pages > 1 ? `<div class="chips">${Array.from({ length: p.pages }, (_, i) => i + 1).map(n => `<button class="${n === p.page ? 'on' : ''}" data-act="tpage" data-v="${n}">${n}</button>`).join('')}</div>` : ''}`;
   }
   function tasks() {
-    const d = now(), occ = tOccDate(); const all = ofType('task');
+    const d = now(), occ = tOccDate(), lab = tf.day === 'today' ? '' : X('النهارده', 'today'); const all = ofType('task');
     const cats = [...new Set(all.map(t => t.cat).filter(Boolean))];
     let list = all.filter(t => (tf.freq === 'all' || (tf.freq === 'today' ? C.showsToday(t, d) : tf.freq === 'overdue' ? (t.freq === 'once' && t.due && t.due < C.ymd(d) && !C.isDone(t, d)) : t.freq === tf.freq)) && (tf.cat === 'all' || t.cat === tf.cat) && (!tf.q || t.title.toLowerCase().includes(tf.q.toLowerCase())) && tDayMatch(t, d));
     const ordered = [], tally = {};
@@ -493,7 +497,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const groups = FREQ.map(([f, l]) => {
       const g = pg.rows.filter(t => t.freq === f); if (!g.length) return '';
       const dn = tally[f].dn, len = tally[f].len;
-      return `<h2>${l} <small class="muted">${dn}/${len} (${Math.round(dn / len * 100)}%)</small></h2><div class="box list">${g.map(t => taskRow(t, d, occ)).join('')}</div>`;
+      return `<h2>${l} <small class="muted">${dn}/${len} (${Math.round(dn / len * 100)}%)</small></h2><div class="box list">${g.map(t => taskRow(t, d, lab)).join('')}</div>`;
     }).join('') + tPagerHtml(pg);
     return `${phHtml(tasksHead())}
     <div class="qa"><input id="qat" placeholder="＋ اكتب مهمة جديدة واضغط Enter" maxlength="200"><select id="qaf" aria-label="التكرار">${FREQ.map(([f, l]) => `<option value="${f}" ${f === qaFreq ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="qadd">إضافة</button></div>

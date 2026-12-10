@@ -2422,6 +2422,17 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     d.querySelector('[data-act="tday"][data-v="today"]').click(); await sleep(700);
     const rT = rowOf('d1');
     log(!!rT && rT.classList.contains('done') && !rT.querySelector('.ckday'), 'T91v the tick under today needs no label', rT ? rT.className : 'no row');
+    // Every other chip says which day the tick counts, including the ones whose occurrence resolves to today: This week
+    // and Overdue filter the list by a period, so a date comparison would have said nothing there.
+    d.querySelector('[data-act="tday"][data-v="week"]').click(); await sleep(700);
+    const wkRows = rows();
+    const wkBare = wkRows.filter(r => !r.querySelector('.ckday')).length;
+    log(wkRows.length > 0 && wkBare === 0, 'T91x every tick under this week says which day it counts', String(wkRows.length) + ' rows, ' + wkBare + ' without the label');
+    d.querySelector('[data-act="tday"][data-v="overdue"]').click(); await sleep(700);
+    const odRows = rows();
+    const odHead = (d.querySelector('#task-results h2 small') || {}).textContent || '';
+    const odBare = odRows.filter(r => !r.querySelector('.ckday')).length;
+    log(odRows.length === 2 && odBare === 0 && /^0\/2/.test(odHead), 'T91y every tick under overdue says which day it counts, and the header agrees with its rows', odRows.length + ' rows, ' + odBare + ' without, header ' + odHead);
     // A recurring task that is not done yet: the tick under Tomorrow has to store today's key, not tomorrow's.
     const d2i = w.__app.state.items.find(x => x.id === 'd2');
     if (d2i) d2i.done = {};
