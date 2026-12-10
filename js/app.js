@@ -187,15 +187,23 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
     return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
   };
-  // A date field is a visible dd/mm/yyyy box with the device's own date input laid over it, invisible. Tapping
-  // anywhere on the box opens the phone's calendar picker, which is what he uses; the box always reads dd/mm/yyyy
-  // and the input holds ISO, so nothing that is not a real date can be typed or displayed.
+  // A date field is his own dd/mm/yyyy text box with a small calendar button beside it. He types digits and the
+  // slashes come in as he types; the button opens the device's own date picker, and a date chosen there lands in the
+  // same box as dd/mm/yyyy. The date input under the box is never drawn, so no device or locale can put 12/24/2026
+  // on the screen, and it still holds the ISO value everything else reads and saves. The date is committed when he
+  // leaves the field, never while he is typing.
   // The placeholder is marked with its own class. It used to be "empty", which is the class the app's empty states use,
   // and their padding made an empty date field twice as tall as the inputs beside it until a date was picked.
-  const dmyField = (attr, iso) => `<span class="dtwrap"><span class="dttext${iso ? '' : ' ph'}" aria-hidden="true">${esc(dmyOf(iso) || 'dd/mm/yyyy')}</span><input ${attr} type="date" value="${esc(iso || '')}"></span>`;
+  const CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>';
+  const dmyField = (attr, iso) => `<span class="dtwrap"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" value="${esc(dmyOf(iso))}"><button type="button" class="dtcal" tabindex="-1" aria-label="dd/mm/yyyy">${CAL_ICON}</button><input ${attr} type="date" value="${esc(iso || '')}" tabindex="-1" aria-hidden="true"></span>`;
   const dtSync = el => {
     const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return;
-    const v = dmyOf(el.value); t.textContent = v || 'dd/mm/yyyy'; t.classList.toggle('ph', !v);
+    const v = dmyOf(el.value); t.value = v; t.classList.toggle('ph', !v);
+  };
+  // Digits in, slashes out: 15122026 and 15/12/2026 both come out as 15/12/2026.
+  const dmyMask = s => {
+    const n = String(s == null ? '' : s).replace(/\D/g, '').slice(0, 8);
+    return n.length <= 2 ? n : n.length <= 4 ? n.slice(0, 2) + '/' + n.slice(2) : n.slice(0, 2) + '/' + n.slice(2, 4) + '/' + n.slice(4);
   };
   // A native date input holds '' or yyyy-mm-dd, and goes empty with validity.badInput set when one segment is
   // half-typed or deleted. That is not the user clearing the date, so it returns null (a bad date the caller
@@ -2134,6 +2142,33 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     dtSync(el);
     if (el.__dtHeld) { el.__dtHeld = false; el.dispatchEvent(new Event('change', { bubbles: true })); }
   }, true);
+  // His dd/mm/yyyy box itself. Digits only, the slashes go in as he types, and the ISO value reaches the date input
+  // when he leaves the field: a half-typed date is never committed, and a date that is not a real date is refused and
+  // the field goes back to the last one that was.
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (!t || !t.matches || !t.matches('.dtwrap .dttext')) return;
+    const m = dmyMask(t.value); if (t.value !== m) t.value = m;
+    t.classList.toggle('ph', !m);
+  }, true);
+  document.addEventListener('focusout', e => {
+    const t = e.target;
+    if (!t || !t.matches || !t.matches('.dtwrap .dttext')) return;
+    const w = t.closest('.dtwrap'), n = w ? w.querySelector('input[type=date]') : null; if (!n) return;
+    const raw = String(t.value || '').trim(), iso = raw ? isoOfDmy(raw) : '';
+    if (iso === null) { badDate(); dtSync(n); return; }
+    if (String(n.value || '') !== iso) { n.value = iso; n.dispatchEvent(new Event('change', { bubbles: true })); }
+    dtSync(n);
+  }, true);
+  // The calendar button opens the device's own picker on the date input underneath; whatever it returns comes back
+  // through the input's change event and dtSync puts it in the box as dd/mm/yyyy.
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest ? e.target.closest('.dtcal') : null; if (!b) return;
+    e.preventDefault();
+    const w = b.closest('.dtwrap'), n = w ? w.querySelector('input[type=date]') : null; if (!n) return;
+    try { if (typeof n.showPicker === 'function') { n.showPicker(); return; } } catch (_) {}
+    n.focus(); n.click();
+  });
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset && el.dataset.mxi;
     if (k === 'rvg' || k === 'rvh' || k === 'rvn') { rv[k === 'rvg' ? 'good' : k === 'rvh' ? 'hard' : 'next'] = el.value; return; }

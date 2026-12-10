@@ -1705,7 +1705,7 @@
     if (buy) buy.click();
     await sleep(500);
     const f = d.getElementById('mxb2-d'), b1 = boxOf(f);
-    log(!!f && f.type === 'date' && !!b1 && dmy.test(b1.textContent.trim()), 'T69a the purchase date box reads dd/mm/yyyy over a native picker', f ? f.type + ' / ' + (b1 ? b1.textContent.trim() : 'no box') : 'missing');
+    log(!!f && f.type === 'date' && !!b1 && dmy.test(String(b1.value || '').trim()), 'T69a the purchase date box reads dd/mm/yyyy over a native picker', f ? f.type + ' / ' + (b1 ? b1.value : 'no box') : 'missing');
     // An empty date field used to be twice as tall as the inputs beside it, because the placeholder carried the app's
     // generic empty-state class and its padding. The field is one height empty and filled, and it is the height of its
     // neighbours.
@@ -1738,12 +1738,12 @@
     log(mvWrapH > 0 && mvTitleH > 0 && Math.abs(mvWrapH - mvTitleH) <= 6, 'T69k an empty watch date in New movie is the height of the title field', 'date ' + mvH + ' (wrap ' + mvWrapH + ') vs title ' + mvTitleH);
     w.__app.go('#/day'); await sleep(900);
     const dd = d.getElementById('day-date'), b2 = boxOf(dd);
-    log(!!dd && dd.type === 'date' && !!b2 && dmy.test(b2.textContent.trim()), 'T69c the Today schedule date box reads dd/mm/yyyy over a native picker', dd ? dd.type + ' / ' + (b2 ? b2.textContent.trim() : 'no box') : 'missing');
+    log(!!dd && dd.type === 'date' && !!b2 && (dmy.test(String(b2.value || '').trim()) || (b2.value === '' && b2.placeholder === 'dd/mm/yyyy')), 'T69c the Today schedule date box reads dd/mm/yyyy over a native picker', dd ? dd.type + ' / ' + (b2 ? (b2.value || b2.placeholder) : 'no box') : 'missing');
     const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
     const b3 = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     b3.w.__app.go('#/item/a'); await sleep(1000);
     const df = b3.d.querySelector('[data-f="due"]'), b4 = boxOf(df);
-    log(!!df && !!b4 && b4.textContent.trim() === '20/12/2026', 'T69d the item due date box reads 20/12/2026', b4 ? b4.textContent.trim() : 'no box');
+    log(!!df && !!b4 && b4.value === '20/12/2026', 'T69d the item due date box reads 20/12/2026', b4 ? b4.value : 'no box');
     if (df) {
       df.value = '2026-03-05';
       df.dispatchEvent(new b3.d.defaultView.Event('change', { bubbles: true }));
@@ -2108,20 +2108,49 @@ await T('T77 a half-typed date never wipes a saved date', async () => {
   });
 
   
-await T('T80 the date field shows what he types while he is editing it', async () => {
+await T('T80 the date field is his own dd/mm/yyyy box and nothing native can show through it', async () => {
     const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
     const { w, d } = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     w.__app.go('#/item/a'); await sleep(1000);
-    const el = d.querySelector('[data-f="due"]');
-    if (!el) { log(false, 'T80a the due date field exists', 'missing'); return; }
-    const box = el.closest('.dtwrap').querySelector('.dttext');
-    const cs = x => w.getComputedStyle(x);
-    log(cs(el).opacity === '0' && box.textContent.trim() === '20/12/2026', 'T80a at rest the box reads dd/mm/yyyy and the native input is hidden', cs(el).opacity + ' / ' + box.textContent.trim());
-    el.focus(); await sleep(250);
-    log(cs(el).opacity === '1', 'T80b while editing the native input is visible, so the caret and the digits show', cs(el).opacity);
-    log(cs(box).visibility === 'hidden', 'T80c the dd/mm/yyyy box steps out of the way while editing', cs(box).visibility);
-    el.blur(); await sleep(250);
-    log(cs(el).opacity === '0' && cs(box).visibility !== 'hidden' && box.textContent.trim() === '20/12/2026', 'T80d at rest it is back to the dd/mm/yyyy box', cs(el).opacity + ' / ' + box.textContent.trim());
+    const cs = x => w.getComputedStyle(x), rect = x => x.getBoundingClientRect();
+    const grab = () => { const n = d.querySelector('[data-f="due"]'); return { n, w: n && n.closest('.dtwrap'), b: n && n.closest('.dtwrap').querySelector('.dttext'), c: n && n.closest('.dtwrap').querySelector('.dtcal') }; };
+    let g = grab();
+    if (!g.n) { log(false, 'T80a the due date field exists', 'missing'); return; }
+    log(g.b && g.b.tagName === 'INPUT' && g.b.type === 'text' && g.b.value === '20/12/2026', 'T80a the field he sees is his own dd/mm/yyyy text box', g.b ? g.b.tagName + '/' + g.b.type + ' "' + g.b.value + '"' : 'missing');
+    // The device's own date input is still there, holding ISO and opening the picker, but it is one pixel and never
+    // drawn. That is what stops the en-US leak: 12/24/2026 is a format the native field draws, and the native field is
+    // never on screen, in any locale.
+    const nr = rect(g.n);
+    log(g.n.type === 'date' && cs(g.n).opacity === '0' && nr.width <= 2 && nr.height <= 2 && cs(g.n).pointerEvents === 'none', 'T80b the native date input is never drawn, so no device date format can show', g.n.type + ' ' + Math.round(nr.width) + 'x' + Math.round(nr.height) + ' opacity ' + cs(g.n).opacity);
+    log(!!g.c, 'T80c there is a calendar button beside the box', g.c ? 'yes' : 'missing');
+    g.b.focus(); await sleep(150);
+    log(d.activeElement === g.b, 'T80d his box takes the caret itself', d.activeElement === g.b ? 'focused' : String(d.activeElement && d.activeElement.tagName));
+    g.b.value = ''; g.b.dispatchEvent(new w.Event('input', { bubbles: true }));
+    for (const ch of '15122026') { g.b.value += ch; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); }
+    await sleep(120);
+    log(g.b.value === '15/12/2026', 'T80e the slashes go in as he types and the digits stay visible', '"' + g.b.value + '"');
+    log(cs(g.n).opacity === '0' && cs(g.b).visibility !== 'hidden', 'T80f nothing native appears while he is typing', cs(g.n).opacity + ' / ' + cs(g.b).visibility);
+    g.b.blur(); await sleep(700);
+    log(w.__app.state.items[0].due === '2026-12-15', 'T80g leaving the field stores the ISO date', String(w.__app.state.items[0].due));
+    // Both ways of typing the same date land on the same stored ISO date, and a half-typed one is not saved at all.
+    g = grab();
+    if (g.b) {
+      g.b.focus(); await sleep(120);
+      g.b.value = '03/12'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(400);
+      log(w.__app.state.items[0].due === '2026-12-15', 'T80h a half-typed date is not saved while he is still in the field', String(w.__app.state.items[0].due));
+      g.b.value = '03122026'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(120);
+      const shown = g.b.value;
+      g.b.blur(); await sleep(700);
+      log(shown === '03/12/2026' && w.__app.state.items[0].due === '2026-12-03', 'T80i digits with no slashes resolve to the same date as dd/mm/yyyy', shown + ' -> ' + String(w.__app.state.items[0].due));
+    }
+    // The picker path: the date the native picker returns lands in the same box as dd/mm/yyyy.
+    g = grab();
+    if (g.n) {
+      g.n.value = '2027-01-09'; g.n.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(700);
+      const g2 = grab();
+      log(g2.b && g2.b.value === '09/01/2027', 'T80j a date chosen in the picker lands in the box as dd/mm/yyyy', g2.b ? '"' + g2.b.value + '"' : 'missing');
+      log(w.__app.state.items[0].due === '2027-01-09', 'T80k the picked date is stored as ISO', String(w.__app.state.items[0].due));
+    }
   });
 
   
