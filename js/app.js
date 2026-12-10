@@ -1024,10 +1024,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // A deliberate replacement (an import, a restore, a cloud account handover, a wipe) is announced to the other tabs
   // through this marker, so a tab holding unsaved review text drops it instead of saving it over the new data.
   // An ordinary same-account sync writes the data without the marker, and drafts are kept there.
-  const rvMarkReplace = () => { try { localStorage.setItem(KEY + '_replaced', String(Date.now())); } catch (e) { } };
-  // A replacement is handled once per tab. The marker is remembered after it is taken, so an ordinary state event
-  // that arrives a moment later (another tab editing a task) cannot throw away a draft started after the replacement.
-  let rvSeenReplace = 0;
+  // A replacement is handled once per tab. The marker this tab has already accounted for starts at whatever an
+  // earlier session left behind, so a tab opened after a replacement does not read that stale marker as a new one
+  // and throw away the first draft typed in it.
+  let rvSeenReplace = (() => { try { return Number(localStorage.getItem(KEY + '_replaced')) || 0; } catch (e) { return 0; } })();
+  // Publishing a replacement here also accounts for it, so this tab's own import is not replayed at it afterwards.
+  const rvMarkReplace = () => { const m = Date.now(); try { localStorage.setItem(KEY + '_replaced', String(m)); } catch (e) { } rvSeenReplace = m; };
+  // Only a marker this tab has not accounted for is another tab's new replacement.
   const rvTakeReplace = () => { let m = 0; try { m = Number(localStorage.getItem(KEY + '_replaced')) || 0; } catch (e) { } if (!m || m === rvSeenReplace) return false; rvSeenReplace = m; return true; };
   const rvSavedOf = w => { const r = state.settings.weeklyReviews[w] || {}; return { good: r.good || '', hard: r.hard || '', next: r.next || '' }; };
   const rvDiffers = (a, b) => !!a && (a.good !== b.good || a.hard !== b.hard || a.next !== b.next);

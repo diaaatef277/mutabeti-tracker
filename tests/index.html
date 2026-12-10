@@ -2128,6 +2128,34 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
 
 
   // A filter that names a block that does not exist must not look like a green run.
+
+await T('T88 a tab that never handled a replacement keeps its draft', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة', hard: '', next: '', updated: 1 } };
+    // A marker left behind by an earlier session: this tab starts after it was written and never handled it.
+    const seed = { mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_replaced: String(Date.now() - 3600000) };
+    const { w, d } = await boot(seed, () => ({ status: 500 }));
+    w.__app.go('#/review'); await sleep(800);
+    const f = () => d.getElementById('review-good');
+    f().value = 'مسودة في تاب جديد'; f().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    // an ordinary edit from another tab, with no new marker
+    const next = JSON.parse(j(w.__app.state)); next.items.push(item('zz', 'من التاب التاني'));
+    w.dispatchEvent(new w.StorageEvent('storage', { key: 'mutabeti_v2', newValue: JSON.stringify(next) }));
+    await sleep(800);
+    w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+    const got = d.getElementById('review-good');
+    log(!!got && got.value === 'مسودة في تاب جديد', 'T88a a draft in a tab that never handled the old marker survives an ordinary sync', got ? JSON.stringify(got.value) : 'no field');
+    // a genuinely new replacement from another tab must still clear it
+    w.localStorage.setItem('mutabeti_v2_replaced', String(Date.now() + 1000));
+    w.dispatchEvent(new w.StorageEvent('storage', { key: 'mutabeti_v2', newValue: j(baseState([])) }));
+    await sleep(800);
+    w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+    const gone = d.getElementById('review-good');
+    log(!!gone && gone.value !== 'مسودة في تاب جديد', 'T88b a genuinely new replacement still clears the draft', gone ? JSON.stringify(gone.value) : 'no field');
+  });
+
+    // A filter that names a block that does not exist must not look like a green run.
   const missed = only.filter(o => !ran.has(o));
   if (missed.length) log(false, 'the only filter named blocks that do not exist', missed.join(','));
   const failed = results.filter(x => !x).length;
