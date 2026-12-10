@@ -2227,6 +2227,33 @@ await T('T80 the date field is his own dd/mm/yyyy box and nothing native can sho
       g.b.blur(); await sleep(700);
       log(shownSpace === '15/12/2026' && w.__app.state.items[0].due === '2026-12-15', 'T80q a single space is not him clearing the date', JSON.stringify(shownSpace) + ' / ' + String(w.__app.state.items[0].due));
     }
+    // The tap that matters: a changed, valid date is still sitting in the box, and the calendar button is the first
+    // thing he presses. The picker has to open on that first tap, and the date he typed has to be committed once.
+    w.__app.go('#/item/a'); await sleep(900);
+    g = grab();
+    if (!g.c || !g.b || !g.n) {
+      log(false, 'T80r the first tap on the calendar button opens the picker', 'no calendar button');
+      log(false, 'T80s and the date he typed is committed once', 'no calendar button');
+    } else try {
+      const calls = [], origP = w.HTMLInputElement.prototype.showPicker;
+      w.HTMLInputElement.prototype.showPicker = function () { calls.push(this.value); };
+      g.b.focus(); await sleep(120);
+      g.b.value = '03122026'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(120);
+      const typed = g.b.value;
+      // A tap: pointerdown reaches the button before focus moves, which is the whole point of the fix. MouseEvent with
+      // the pointerdown type fires the same listener without depending on PointerEvent being exposed in this frame.
+      g.c.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      await sleep(600);
+      const c2 = d.querySelector('.dtwrap .dtcal');
+      if (c2) c2.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      await sleep(300);
+      if (origP) w.HTMLInputElement.prototype.showPicker = origP; else delete w.HTMLInputElement.prototype.showPicker;
+      log(calls.length === 1, 'T80r the first tap on the calendar button opens the picker', 'showPicker calls=' + calls.length);
+      log(typed === '03/12/2026' && w.__app.state.items[0].due === '2026-12-03', 'T80s and the date he typed is committed once', typed + ' -> ' + String(w.__app.state.items[0].due));
+    } catch (err) {
+      log(false, 'T80r the first tap on the calendar button opens the picker', 'threw: ' + err);
+      log(false, 'T80s and the date he typed is committed once', 'threw: ' + err);
+    }
   });
 
   

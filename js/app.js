@@ -2164,14 +2164,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (t.value !== m) t.value = m;
     t.classList.toggle('ph', !m);
   }, true);
-  document.addEventListener('focusout', e => {
-    const t = e.target;
-    if (!t || !t.matches || !t.matches('.dtwrap .dttext')) return;
-    const w = t.closest('.dtwrap'), n = w ? w.querySelector('input[type=date]') : null; if (!n) return;
+  // What leaving the field does, and what the calendar button does first: hand a finished dd/mm/yyyy to the date input
+  // as ISO. Only a complete dd/mm/yyyy counts. A two-digit year is what he has if he stopped halfway (15/12/20), and
+  // reading that as 2020 would quietly replace a saved date, so a half-typed value commits nothing and the box goes
+  // back to the date that is saved.
+  const dtCommit = t => {
+    const w = t && t.closest ? t.closest('.dtwrap') : null, n = w ? w.querySelector('input[type=date]') : null; if (!n) return;
     const raw = String(t.value || '').trim();
-    // Only a complete dd/mm/yyyy is a date he finished typing. A two-digit year is what he has if he stopped halfway
-    // (15/12/20), and reading that as 2020 would quietly replace a saved date, so it is treated like any other
-    // half-typed value: nothing is committed and the box goes back to the date that is saved.
     if (raw && !/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) { dtSync(n); return; }
     const iso = raw ? isoOfDmy(raw) : '';
     if (iso === null) { badDate(); dtSync(n); return; }
@@ -2183,15 +2182,40 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       n.dispatchEvent(new Event('change', { bubbles: true }));
     }
     dtSync(n);
+  };
+  document.addEventListener('focusout', e => {
+    const t = e.target;
+    if (!t || !t.matches || !t.matches('.dtwrap .dttext')) return;
+    dtCommit(t);
   }, true);
   // The calendar button opens the device's own picker on the date input underneath; whatever it returns comes back
   // through the input's change event and dtSync puts it in the box as dd/mm/yyyy.
+  // The picker opens on pointerdown, before anything else can move focus. A tap that blurred the box first would
+  // commit the typed date, redraw the page and take the button away before the click reached it, so the first tap did
+  // nothing. The typed date is committed here, then the picker opens on the field's date input as it stands after the
+  // redraw.
+  const dtOpenPicker = b => {
+    const w = b && b.closest ? b.closest('.dtwrap') : null; if (!w) return;
+    const n0 = w.querySelector('input[type=date]'); if (!n0) return;
+    // The redraw replaces the input, so remember how to find it again.
+    const key = n0.dataset && n0.dataset.f ? '[data-f="' + n0.dataset.f + '"]' : (n0.id ? '#' + n0.id : null);
+    const t = w.querySelector('.dttext'); if (t) dtCommit(t);
+    let n = key ? document.querySelector(key) : n0;
+    if (!n || n.type !== 'date') n = n0;
+    try { if (typeof n.showPicker === 'function') { n.showPicker(); return; } } catch (_) {}
+    n.focus(); n.click();
+  };
+  document.addEventListener('pointerdown', e => {
+    const b = e.target && e.target.closest ? e.target.closest('.dtcal') : null; if (!b) return;
+    e.preventDefault();  // the button never takes focus, so no blur fires behind the commit
+    dtOpenPicker(b);
+  });
   document.addEventListener('click', e => {
     const b = e.target && e.target.closest ? e.target.closest('.dtcal') : null; if (!b) return;
     e.preventDefault();
-    const w = b.closest('.dtwrap'), n = w ? w.querySelector('input[type=date]') : null; if (!n) return;
-    try { if (typeof n.showPicker === 'function') { n.showPicker(); return; } } catch (_) {}
-    n.focus(); n.click();
+    // A pointer click was already handled on pointerdown; a keyboard Enter or Space arrives here with no pointer.
+    if (e.detail !== 0) return;
+    dtOpenPicker(b);
   });
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset && el.dataset.mxi;
