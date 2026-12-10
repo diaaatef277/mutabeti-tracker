@@ -2274,6 +2274,20 @@ await T('T80 the date field is his own dd/mm/yyyy box and nothing native can sho
     } catch (err) {
       log(false, 'T80u a touch tap opens the picker on the click, not on pointerdown', 'threw: ' + err);
     }
+    // A mouse press dragged off the button gives no click. The next keyboard activation must still open the picker.
+    w.__app.go('#/item/a'); await sleep(800);
+    g = grab();
+    if (!g.c) { log(false, 'T80w a mouse press with no click does not swallow the next keyboard activation', 'no calendar button'); }
+    else try {
+      const calls = [], origP = w.HTMLInputElement.prototype.showPicker;
+      w.HTMLInputElement.prototype.showPicker = function () { calls.push('open'); };
+      g.c.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      await sleep(100);
+      g.c.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+      await sleep(200);
+      if (origP) w.HTMLInputElement.prototype.showPicker = origP; else delete w.HTMLInputElement.prototype.showPicker;
+      log(calls.length === 2, 'T80w a mouse press with no click does not swallow the next keyboard activation', 'opens=' + calls.length);
+    } catch (err) { log(false, 'T80w a mouse press with no click does not swallow the next keyboard activation', 'threw: ' + err); }
     // The detail page and the new-task sheet both hold a due date. The button in the sheet must drive the sheet's own
     // field, never the one behind it.
     w.__app.go('#/item/a'); await sleep(900);

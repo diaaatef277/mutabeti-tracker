@@ -2214,6 +2214,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('pointerdown', e => {
     const b = e.target && e.target.closest ? e.target.closest('.dtcal') : null; if (!b) return;
     e.preventDefault();  // the button never takes focus, so no blur fires behind the commit
+    // Every new press starts clean: a mouse press dragged off the button leaves no click behind, and its flag must not
+    // swallow this press's click (touch) or a later keyboard activation (detail 0, which ignores the flag anyway).
+    dtOpenedOnPointer = false;
     if (e.pointerType === 'touch') return;
     dtOpenedOnPointer = true;
     dtOpenPicker(b);
@@ -2222,7 +2225,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const b = e.target && e.target.closest ? e.target.closest('.dtcal') : null; if (!b) return;
     e.preventDefault();
     // A mouse click was already handled on pointerdown; a touch, keyboard Enter or Space arrives here alone.
-    if (dtOpenedOnPointer) { dtOpenedOnPointer = false; return; }
+    if (dtOpenedOnPointer && e.detail !== 0) { dtOpenedOnPointer = false; return; }
     dtOpenPicker(b);
   });
   document.addEventListener('input', e => {
