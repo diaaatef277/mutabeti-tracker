@@ -5,6 +5,10 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="سبيلي">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="icon" href="favicon.ico" sizes="any"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <title>سبيلي</title>
+<script>/* Applies the saved theme and accent before anything is painted. Without this the page paints the light
+   default first and only switches once the app has loaded, so a dark-theme user sees a green flash on every load.
+   It runs before js/ds.js on purpose: ds.js reads data-theme to pick its palette. */
+try { var K = 'mutabeti_v2', th = localStorage.getItem(K + '_theme'); if (th && th !== 'auto') document.documentElement.setAttribute('data-theme', th); var ac = localStorage.getItem(K + '_accent'); if (ac && ac !== 'green') document.documentElement.setAttribute('data-accent', ac); } catch (e) { }</script>
 <script src="js/ds.js"></script>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="css/tokens.css">
