@@ -2422,6 +2422,20 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     let seenFar = /بعيد/.test(titles());
     for (let i = 0; i < 3 && !seenFar; i++) { const nb = d.querySelector('[data-act="tpage"][data-v="next"]'); if (!nb || nb.disabled) break; nb.click(); await sleep(500); seenFar = /بعيد/.test(titles()); }
     log(seenFar, 'T91p the chosen date filters the list to that day', String(rows().length) + ' ' + titles());
+    // The list has to follow the picked date in the same tick. A redraw on a timer would leave the previous day's
+    // rows on screen while the tick handler already answers for the new day.
+    w.__app.state.items.push(mk('fx2', 'بعيد ٢', { freq: 'once', due: shift(29) }));
+    w.__app.state.items.push(mk('fx3', 'بعيد ٣', { freq: 'once', due: shift(29) }));
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="custom"]').click(); await sleep(600);
+    const di3 = d.getElementById('tdaydate');
+    const setv3 = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set;
+    setv3.call(di3, shift(30)); di3.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(400);
+    const pBefore = pager();
+    setv3.call(di3, shift(29)); di3.dispatchEvent(new w.Event('input', { bubbles: true }));
+    const pAfter = pager();
+    log(pAfter !== pBefore && /من 14/.test(pAfter), 'T91q the list follows the picked date at once, so a tick cannot land on the day before', pBefore + ' -> ' + pAfter);
   });
 
     // A filter that names a block that does not exist must not look like a green run.

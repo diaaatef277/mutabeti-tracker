@@ -3048,7 +3048,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const el = e.target;
     if (el.id === 'notes') { const it = find(el.dataset.id); if (it) { it.notes = el.value; clearTimeout(window.__nt); window.__nt = setTimeout(save, 300); } }
     if (el.id === 'tq') { tf.q = el.value; tf.page = 1; debounceSearch('tasks', updateTaskResults); }
-    if (el.id === 'tdaydate') { tf.dayDate = el.value; tf.day = 'custom'; tf.page = 1; debounceSearch('tasks', updateTaskResults); }
+    // The picked date is answered at once, not on a timer: a delayed redraw would leave the previous day's rows on
+    // screen while the tick handler already answers for the new day, so a tick landing in that window would toggle
+    // the wrong day's completion.
+    if (el.id === 'tdaydate') { tf.dayDate = el.value; tf.day = 'custom'; tf.page = 1; updateTaskResults(); }
     if (el.id === 'cq') { const k = el.dataset.k; qs[k] = Object.assign(qs[k] || {}, { q: el.value }); debounceSearch('collection-' + k, () => updateCollectionResults(k)); }
     if (el.id === 'gq') { debounceSearch('global', () => { const q = el.value.trim().toLowerCase(); const box = $('#gres'); if (!box) return; if (!q) { box.innerHTML = ''; return; } const r = state.items.filter(i => (i.title + ' ' + (i.author || '') + ' ' + (i.code || '') + ' ' + (i.cat || '') + ' ' + (i.notes || '') + ' ' + (i.subtasks || []).map(x => x.t).join(' ') + ' ' + (i.linkedNotes || []).map(x => x.text).join(' ')).toLowerCase().includes(q)).slice(0, 8); const xr = mxSearch(q); box.innerHTML = `<div class="box list" style="margin-top:8px">${r.length || xr ? r.map(rowItem).join('') + xr : '<div class="empty">مفيش نتائج</div>'}</div>`; }); }
     if (el.id === 'sname') { state.settings.name = el.value; save(); }
