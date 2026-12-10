@@ -2337,6 +2337,7 @@ await T('T90 restoring a snapshot identical to the saved state still drops the d
     d2.body.appendChild(rb3); rb3.click(); await sleep(1000);
     const after = field();
     log(!!after && after.value !== 'مسودة هتتبدل', 'T90g a replacement with different bytes still redraws the focused form', after ? JSON.stringify(after.value) : 'no field');
+  });
   // The tasks page shows the filtered list ten at a time, and the day chips filter by the day a task falls on.
 
 await T('T91 the tasks page pages ten at a time and filters by day', async () => {
