@@ -2154,9 +2154,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (!t || !t.matches || !t.matches('.dtwrap .dttext')) return;
     const m = dmyMask(t.value);
     // Text with no digits at all is not a date he is typing, so it never becomes an empty field: an empty field means
-    // he cleared the date, and only deleting the digits can say that. A paste of something that is not a date puts
-    // back the date the field holds.
-    if (!m && String(t.value).trim() !== '') {
+    // he cleared the date, and only deleting the value can say that. Not even a single space counts as a clear, and a
+    // paste of something that is not a date puts back the date the field holds.
+    if (!m && String(t.value) !== '') {
       const n = t.closest('.dtwrap') ? t.closest('.dtwrap').querySelector('input[type=date]') : null;
       t.value = n ? dmyOf(n.value) : '';
       t.classList.toggle('ph', !t.value); return;

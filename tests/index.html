@@ -2204,6 +2204,12 @@ await T('T80 the date field is his own dd/mm/yyyy box and nothing native can sho
       const shownBad = g.b.value;
       g.b.blur(); await sleep(700);
       log(shownBad === '15/12/2026' && w.__app.state.items[0].due === '2026-12-15', 'T80p text that is not a date leaves the saved date and the box alone', shownBad + ' / ' + String(w.__app.state.items[0].due));
+      g = grab();
+      g.b.focus(); await sleep(120);
+      g.b.value = ' '; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      const shownSpace = g.b.value;
+      g.b.blur(); await sleep(700);
+      log(shownSpace === '15/12/2026' && w.__app.state.items[0].due === '2026-12-15', 'T80q a single space is not him clearing the date', JSON.stringify(shownSpace) + ' / ' + String(w.__app.state.items[0].due));
     }
   });
 
