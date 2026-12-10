@@ -1,5 +1,5 @@
 /* React: the Item detail screen (#/item/<id>) rendered with React 18 via js/reactpage.js (vendored UMD + htm, no build step). Markup, attributes and behavior match the old detail() string template exactly; all data and text are computed in app.js (detailData) and actions still flow through the delegated data-act/data-f handlers. */
-import { makePage, imgOnerr, dmyOf } from './reactpage.js';
+import { makePage, imgOnerr, dmyOf, dmyField } from './reactpage.js';
 
 const detPg = makePage(), detH = detPg.h, detSt = detPg.st, detOrd = detPg.ord;
 const detSel = el => { if (el) el.setAttribute('selected', ''); };
@@ -19,7 +19,7 @@ function DetField(props) {
   if (f.kind === 'select') return detH`<select undefined="" data-f=${f.k}>${f.opts.map(([ov, ol, sel]) => detH`<option key=${ov} value=${ov} ref=${sel ? detSel : null}>${ol}</option>`)}</select>`;
   if (f.kind === 'cat') return [detH`<input key="i" undefined="" data-f=${f.k} list="cats" defaultValue=${f.v} placeholder="اختر أو اكتب" ref=${detOrd('undefined', 'data-f', 'list', 'value', 'placeholder')} />`, detH`<datalist key="dl" id="cats">${f.cats.map(c => detH`<option key=${c} value=${c}></option>`)}</datalist>`];
   if (f.kind === 'num') return detH`<input undefined="" data-f=${f.k} type="number" inputMode="numeric" min="0" defaultValue=${f.v} />`;
-  if (f.kind === 'date') return detH`<input undefined="" data-f=${f.k} type="text" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" defaultValue=${dmyOf(f.v)} />`;
+  if (f.kind === 'date') return dmyField(detH, { 'data-f': f.k }, f.v);
   if (f.kind === 'time') return detH`<input undefined="" data-f=${f.k} type="time" defaultValue=${f.v} />`;
   if (f.kind === 'url') return detH`<input undefined="" data-f=${f.k} type="url" dir="ltr" defaultValue=${f.v} placeholder="https://" ref=${detOrd('undefined', 'data-f', 'type', 'dir', 'value', 'placeholder')} />`;
   return detH`<input undefined="" data-f=${f.k} type="text" defaultValue=${f.v} />`;
