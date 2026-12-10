@@ -2211,6 +2211,55 @@ await T('T88 a tab that never handled a replacement keeps its draft', async () =
     log(!!gone && gone.value !== 'مسودة في تاب جديد', 'T88b a genuinely new replacement still clears the draft', gone ? JSON.stringify(gone.value) : 'no field');
   });
 
+  // A snapshot restore, and its undo, swap the whole state for another one, so they are replacements like an import
+  // or a cloud restore: another tab holding a draft must drop it instead of saving it over the restored review.
+
+await T('T89 a snapshot restore or its undo in another tab drops the draft here', async () => {
+    const st = baseState([item('a', 'أ')]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة', hard: '', next: '', updated: 1 } };
+    const snapState = baseState([item('a', 'أ'), item('b', 'من النسخة')]);
+    snapState.settings.weeklyReviews = { '2026-11-28': { good: 'من النسخة', hard: '', next: '', updated: 2 } };
+    const seed = { mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_snaps: j([{ t: Date.now() - 60000, j: j(snapState) }]) };
+    const { w, d } = await boot(seed, () => ({ status: 500 }));
+    w.__app.go('#/review'); await sleep(800);
+    const field = () => d.getElementById('review-good');
+    field().value = 'مسودة مش متحفوظة'; field().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    // A second tab of the same origin, sharing this device's storage, with the network mocked the same way.
+    const pre2 = `<script>(function(){window.prompt=function(){return null};window.confirm=function(){return false};
+      window.fetch=function(u,o){o=o||{};var c={url:String(u),method:o.method||'GET',body:(o.body&&typeof o.body==='string')?JSON.parse(o.body):null};parent.__calls.push(c);
+        var r=parent.__handler(c);return Promise.resolve(new Response(JSON.stringify(r.body===undefined?[]:r.body),{status:r.status||200,headers:{'content-type':'application/json'}}));};
+    })();<\/script>`;
+    const f2 = document.createElement('iframe'); f2.style.cssText = 'width:390px;height:700px;border:1px solid #888';
+    f2.srcdoc = appHtml.replace('<head>', '<head>' + pre2);
+    document.body.appendChild(f2);
+    await waitFor(() => f2.contentWindow && f2.contentWindow.__app, 8000);
+    const w2 = f2.contentWindow, d2 = f2.contentDocument;
+    await sleep(600);
+    const marker0 = w.localStorage.getItem('mutabeti_v2_replaced');
+    const rb = d2.createElement('button'); rb.setAttribute('data-act', 'snaprest'); rb.setAttribute('data-i', '0');
+    d2.body.appendChild(rb); rb.click(); await sleep(900);
+    const marker1 = w.localStorage.getItem('mutabeti_v2_replaced');
+    log(!!marker1 && marker1 !== marker0, 'T89a the restoring tab announces the replacement to the other tabs', marker0 + ' -> ' + marker1);
+    log(w.__app.state.items.length === 2, 'T89b the restored data reached this tab', String(w.__app.state.items.length));
+    w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+    const gone = field();
+    log(!!gone && gone.value !== 'مسودة مش متحفوظة', 'T89c the draft held here was dropped instead of being saved over the restored review', gone ? JSON.stringify(gone.value) : 'no field');
+    // The undo of a restore puts the previous state back, so it is a replacement too.
+    field().value = 'مسودة تانية'; field().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    const undo = [...d2.querySelectorAll('.toast button')].pop();
+    log(!!undo, 'T89d the restore offers an undo in the other tab');
+    const marker2a = w.localStorage.getItem('mutabeti_v2_replaced');
+    if (undo) undo.click();
+    await sleep(900);
+    const marker2 = w.localStorage.getItem('mutabeti_v2_replaced');
+    log(!!marker2 && marker2 !== marker2a, 'T89e the undo announces the replacement too', marker2a + ' -> ' + marker2);
+    w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+    const gone2 = field();
+    log(!!gone2 && gone2.value !== 'مسودة تانية', 'T89f the draft typed after the restore is dropped by the undo', gone2 ? JSON.stringify(gone2.value) : 'no field');
+  });
+
     // A filter that names a block that does not exist must not look like a green run.
   const missed = only.filter(o => !ran.has(o));
   if (missed.length) log(false, 'the only filter named blocks that do not exist', missed.join(','));
