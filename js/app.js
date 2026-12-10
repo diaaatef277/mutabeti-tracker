@@ -190,8 +190,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // A date field is a visible dd/mm/yyyy box with the device's own date input laid over it, invisible. Tapping
   // anywhere on the box opens the phone's calendar picker, which is what he uses; the box always reads dd/mm/yyyy
   // and the input holds ISO, so nothing that is not a real date can be typed or displayed.
-  const dmyField = (attr, iso) => `<span class="dtwrap"><span class="dttext${iso ? '' : ' empty'}" aria-hidden="true">${esc(dmyOf(iso) || 'dd/mm/yyyy')}</span><input ${attr} type="date" value="${esc(iso || '')}"></span>`;
-  const dtSync = el => { const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return; const v = dmyOf(el.value); t.textContent = v || 'dd/mm/yyyy'; t.classList.toggle('empty', !v); };
+  // The placeholder is marked with its own class. It used to be "empty", which is the class the app's empty states use,
+  // and their padding made an empty date field twice as tall as the inputs beside it until a date was picked.
+  const dmyField = (attr, iso) => `<span class="dtwrap"><span class="dttext${iso ? '' : ' ph'}" aria-hidden="true">${esc(dmyOf(iso) || 'dd/mm/yyyy')}</span><input ${attr} type="date" value="${esc(iso || '')}"></span>`;
+  const dtSync = el => {
+    const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return;
+    const v = dmyOf(el.value); t.textContent = v || 'dd/mm/yyyy'; t.classList.toggle('ph', !v);
+  };
   // A native date input holds '' or yyyy-mm-dd, and goes empty with validity.badInput set when one segment is
   // half-typed or deleted. That is not the user clearing the date, so it returns null (a bad date the caller
   // refuses) and never '' (which callers read as a deliberate clear and would save over the stored date).

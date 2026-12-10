@@ -1706,16 +1706,36 @@
     await sleep(500);
     const f = d.getElementById('mxb2-d'), b1 = boxOf(f);
     log(!!f && f.type === 'date' && !!b1 && dmy.test(b1.textContent.trim()), 'T69a the purchase date box reads dd/mm/yyyy over a native picker', f ? f.type + ' / ' + (b1 ? b1.textContent.trim() : 'no box') : 'missing');
+    // An empty date field used to be twice as tall as the inputs beside it, because the placeholder carried the app's
+    // generic empty-state class and its padding. The field is one height empty and filled, and it is the height of its
+    // neighbours.
+    const hOf = el => el ? Math.round(el.getBoundingClientRect().height) : -1;
+    const emptyH = hOf(b1), inputH = hOf(d.getElementById('mxb2-a')), wrapH = hOf(f && f.closest('.dtwrap'));
+    log(wrapH > 0 && inputH > 0 && Math.abs(wrapH - inputH) <= 4 && Math.abs(emptyH - inputH) <= 4, 'T69i an empty date field is the same height as the input beside it', 'date ' + emptyH + ' (wrap ' + wrapH + ') vs input ' + inputH);
     if (f) {
       d.getElementById('mxb2-a').value = '120';
       f.value = '2026-03-05';
       f.dispatchEvent(new w.Event('change', { bubbles: true }));
       await sleep(400);
+      await sleep(200);
+      const filledH = hOf(d.getElementById('mxb2-d').closest('.dtwrap'));
+      log(Math.abs(filledH - wrapH) <= 4, 'T69j a filled date field keeps the height it had when empty', 'empty ' + wrapH + ' -> filled ' + filledH);
       const save = d.querySelector('[data-mx="bsave2"]'); if (save) save.click();
       await sleep(700);
       const tx = w.__app.state.exp.tx;
       log(tx.length === 1 && tx[0].d === '2026-03-05', 'T69b the day he picks is stored as ISO', JSON.stringify(tx.map(t => t.d)));
     }
+    // The reported field: Movies > New movie, an empty Watch date. Its placeholder must not carry the app's empty-state
+    // class, and it must sit at the same height as the inputs beside it.
+    w.__app.go('#/movies'); await sleep(900);
+    const addMv = [...d.querySelectorAll('[data-act="add"]')].find(x => x.dataset.t === 'movie');
+    if (addMv) addMv.click();
+    await sleep(700);
+    const mvDate = d.querySelector('#sheet input[type=date]'), mvBox = boxOf(mvDate);
+    const mvH = hOf(mvBox), mvWrapH = hOf(mvDate && mvDate.closest('.dtwrap'));
+    const mvTitleH = hOf(d.getElementById('f-title'));
+    log(!!mvBox && mvBox.classList.contains('ph') && !mvBox.classList.contains('empty'), 'T69h the date placeholder is not the app empty-state class', mvBox ? mvBox.className : 'no box');
+    log(mvWrapH > 0 && mvTitleH > 0 && Math.abs(mvWrapH - mvTitleH) <= 6, 'T69k an empty watch date in New movie is the height of the title field', 'date ' + mvH + ' (wrap ' + mvWrapH + ') vs title ' + mvTitleH);
     w.__app.go('#/day'); await sleep(900);
     const dd = d.getElementById('day-date'), b2 = boxOf(dd);
     log(!!dd && dd.type === 'date' && !!b2 && dmy.test(b2.textContent.trim()), 'T69c the Today schedule date box reads dd/mm/yyyy over a native picker', dd ? dd.type + ' / ' + (b2 ? b2.textContent.trim() : 'no box') : 'missing');

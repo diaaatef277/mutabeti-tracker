@@ -31,7 +31,7 @@ export const imgOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove(
 export const dmyOf = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso)); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
 /* The dd/mm/yyyy box with the device date picker on top, for the React screens. attrs are the input's own
    attributes; the visible box is kept in step by the delegated listener in js/app.js. */
-export const dmyField = (h, attrs, iso) => h`<span class="dtwrap"><span class=${'dttext' + (iso ? '' : ' empty')} aria-hidden="true">${dmyOf(iso) || 'dd/mm/yyyy'}</span><input ...${attrs} type="date" defaultValue=${iso || ''} /></span>`;
+export const dmyField = (h, attrs, iso) => h`<span class="dtwrap"><span class=${'dttext' + (iso ? '' : ' ph')} aria-hidden="true">${dmyOf(iso) || 'dd/mm/yyyy'}</span><input ...${attrs} type="date" defaultValue=${iso || ''} /></span>`;
 
 /* Shared page header (title, subtitle, primary action, optional stat cards). Same markup as phHtml() in app.js. */
 export function pageHead(h, d) {
