@@ -145,8 +145,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (!v) { toast(X('النسخة دي مش صالحة', 'That snapshot is not valid')); return; }
     const before = state;
     try { localStorage.setItem(KEY + '_prev', JSON.stringify(state)); } catch (e) { }
-    state = v; save(); render();
-    toastUndo(X('اترجعت النسخة', 'Snapshot restored'), () => { state = before; save(); render(); });
+    // A restore, and its undo, replace the whole state, so they are announced like an import or a cloud restore:
+    // a tab holding unsaved review text drops it instead of saving it over the restored data.
+    rvForget(); rvMarkReplace(); state = v; save(); render();
+    toastUndo(X('اترجعت النسخة', 'Snapshot restored'), () => { rvForget(); rvMarkReplace(); state = before; save(); render(); });
   }
   function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); t.setAttribute('aria-atomic', 'true'); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 
