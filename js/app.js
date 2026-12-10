@@ -2504,6 +2504,12 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = $('#view'); if (!v) return;
     v.innerHTML = `<div class="box warn-b state-error" role="alert"><h2>⚠️ حصلت مشكلة غير متوقعة</h2><p class="muted">بياناتك لسه محفوظة. صدّر نسخة احتياطية قبل أي حاجة.</p><pre dir="ltr" style="white-space:pre-wrap;font-size:12px">${esc(String(err && err.message || err))}</pre><div class="big-btns"><button class="btn pri" data-act="export">تصدير نسخة احتياطية</button><button class="btn" data-act="reloadapp">إعادة تحميل</button><a class="btn" href="#/">الرئيسية</a></div></div>`;
   }
+  // A wrong or stale link used to fall through to the dashboard, so a broken bookmark looked like the home screen.
+  // Unknown routes get their own page instead, with the link spelled out and a way back.
+  function notFoundPage(h) {
+    const want = String(h || '').replace(/^#\/?/, '');
+    return `<div class="box state-error" role="alert" data-notfound="1"><h2>${X('الصفحة مش موجودة', 'Page not found')}</h2><p class="muted">${X('الرابط ده مش موجود في التطبيق. يمكن يكون قديم أو فيه غلطة في الكتابة.', 'This link does not exist in the app. It may be old, or mistyped.')}</p>${want ? `<p class="muted" dir="ltr">#/${esc(want)}</p>` : ''}<div class="big-btns"><a class="btn pri" href="#/">${X('الرئيسية', 'Home')}</a></div></div>`;
+  }
   // One table owns the render lifecycle for every screen: the route it answers, how React mounts it, the old
   // template that renders when React is unavailable, and the unmount that clears it. The router and the
   // unmount sweep both read this table, so a screen is registered in one place instead of three.
@@ -2548,7 +2554,16 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (isEn()) USET = buildUSET();
     syncCats(); stampDone(); courseSync(); if (state.exp) { pinOpenFrom(); autoLog(); genRecurring(); }
     const h = location.hash || '#/'; const m = h.match(/^#\/item\/(.+)$/);
-    const hit = screenFor(h), screen = hit || SCREENS[0];
+    const hit = screenFor(h);
+    if (!hit && !m) {
+      unmountReactPages();
+      $('#view').innerHTML = notFoundPage(h);
+      document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', false));
+      document.body.classList.remove('menu');
+      $('#top-title').textContent = X('الصفحة مش موجودة', 'Page not found');
+      return;
+    }
+    const screen = hit || SCREENS[0];
     const cur = hit ? h : '#/';
     const useReact = reactOK() && (!screen.react || screen.react());
     const html = useReact ? null : screen.old(m);

@@ -2158,6 +2158,21 @@ await T('T88 a tab that never handled a replacement keeps its draft', async () =
     // A filter that names a block that does not exist must not look like a green run.
   const missed = only.filter(o => !ran.has(o));
   if (missed.length) log(false, 'the only filter named blocks that do not exist', missed.join(','));
+  await T('T71 a wrong link shows a page-not-found screen instead of the home screen', async () => {
+    const st = baseState([]);
+    st.exp = { inc: [], tx: [], loans: [], lists: [], fixed: [], cats: [], errands: [], errTpl: [] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/no-such-page'); await sleep(900);
+    const nf = d.querySelector('[data-notfound]');
+    log(!!nf, 'T71a a wrong link shows the not-found page', nf ? 'shown' : 'fell through to another screen');
+    log(!!nf && /الصفحة مش موجودة|Page not found/.test(nf.textContent), 'T71b it says the page was not found');
+    log(!!nf && /no-such-page/.test(nf.textContent), 'T71c it names the link that failed');
+    w.__app.go('#/'); await sleep(900);
+    log(!d.querySelector('[data-notfound]') && !!d.querySelector('#view'), 'T71d the home route still renders home');
+    w.__app.go('#/money'); await sleep(900);
+    log(!d.querySelector('[data-notfound]'), 'T71e a real route still renders its own screen');
+  });
+
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
