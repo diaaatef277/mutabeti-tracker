@@ -3016,6 +3016,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       else { extStale = true; extBar(true); }
     } catch (e) { }
   });
+  // A replacement whose state happens to equal this tab's saved bytes writes no KEY event at all, because setItem
+  // does not broadcast an unchanged value. The marker is a signal in its own right, so it drops the drafts here and
+  // is accounted for at once: left pending, the next ordinary save would consume it and delete a draft typed after
+  // the replacement.
+  window.addEventListener('storage', ev => {
+    if (ev.key !== KEY + '_replaced' || !ev.newValue) return;
+    try { if (!rvTakeReplace()) return; rvForget(); extStale = false; extBar(false); render(); } catch (e) { }
+  });
   // Another tab signed in or out: follow it here instead of keeping a stale session until reload.
   window.addEventListener('storage', ev => {
     if (ev.key !== SKEY) return;
