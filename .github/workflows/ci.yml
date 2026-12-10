@@ -39,9 +39,9 @@ jobs:
       - name: Blocks 66-78
         env: { RUNLOG_COUNT_FILE: /tmp/blocks-06 }
         run: node tests/runlog.mjs --slice 66:78
-      - name: Blocks 79-93
+      - name: Blocks 79-94
         env: { RUNLOG_COUNT_FILE: /tmp/blocks-07 }
-        run: node tests/runlog.mjs --slice 79:93
+        run: node tests/runlog.mjs --slice 79:94
       - name: Every block in the file ran
         run: |
           set -e
