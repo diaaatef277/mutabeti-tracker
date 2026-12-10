@@ -3019,10 +3019,11 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // A replacement whose state happens to equal this tab's saved bytes writes no KEY event at all, because setItem
   // does not broadcast an unchanged value. The marker is a signal in its own right, so it drops the drafts here and
   // is accounted for at once: left pending, the next ordinary save would consume it and delete a draft typed after
-  // the replacement.
+  // the replacement. It does not render: the KEY event that carries the replacement follows this one, and a redraw
+  // from here would run against the state this tab still holds and could save that old-derived state over it.
   window.addEventListener('storage', ev => {
     if (ev.key !== KEY + '_replaced' || !ev.newValue) return;
-    try { if (!rvTakeReplace()) return; rvForget(); extStale = false; extBar(false); render(); } catch (e) { }
+    try { if (rvTakeReplace()) rvForget(); } catch (e) { }
   });
   // Another tab signed in or out: follow it here instead of keeping a stale session until reload.
   window.addEventListener('storage', ev => {
