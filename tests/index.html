@@ -2143,12 +2143,24 @@ await T('T80 the date field is his own dd/mm/yyyy box and nothing native can sho
       g.b.blur(); await sleep(700);
       log(shown === '03/12/2026' && w.__app.state.items[0].due === '2026-12-03', 'T80i digits with no slashes resolve to the same date as dd/mm/yyyy', shown + ' -> ' + String(w.__app.state.items[0].due));
     }
-    // The picker path: the date the native picker returns lands in the same box as dd/mm/yyyy.
+    // The picker path, driven through the button he actually presses: the button asks the date input for the device
+    // picker, and the date it returns lands in the box as dd/mm/yyyy.
     g = grab();
-    if (g.n) {
-      g.n.value = '2027-01-09'; g.n.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(700);
+    if (!g.c || !g.n) {
+      log(false, 'T80j the calendar button opens the picker and its date lands in the box as dd/mm/yyyy', 'no calendar button');
+      log(false, 'T80k the picked date is stored as ISO', 'no calendar button');
+    } else {
+      const origP = w.HTMLInputElement.prototype.showPicker;
+      w.HTMLInputElement.prototype.showPicker = function () {
+        const setv = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set;
+        setv.call(this, '2027-01-09');
+        this.dispatchEvent(new w.Event('input', { bubbles: true }));
+        this.dispatchEvent(new w.Event('change', { bubbles: true }));
+      };
+      g.c.click(); await sleep(700);
+      if (origP) w.HTMLInputElement.prototype.showPicker = origP; else delete w.HTMLInputElement.prototype.showPicker;
       const g2 = grab();
-      log(g2.b && g2.b.value === '09/01/2027', 'T80j a date chosen in the picker lands in the box as dd/mm/yyyy', g2.b ? '"' + g2.b.value + '"' : 'missing');
+      log(g2.b && g2.b.value === '09/01/2027', 'T80j the calendar button opens the picker and its date lands in the box as dd/mm/yyyy', g2.b ? '"' + g2.b.value + '"' : 'missing');
       log(w.__app.state.items[0].due === '2027-01-09', 'T80k the picked date is stored as ISO', String(w.__app.state.items[0].due));
     }
     // A date he stopped typing halfway is not a date: 151220 must not be read as 2020 and replace what is saved.
@@ -2163,14 +2175,18 @@ await T('T80 the date field is his own dd/mm/yyyy box and nothing native can sho
     }
     // The calendar button is reachable by keyboard, and it is what asks the date input for the device picker.
     g = grab();
-    if (g.c && g.n) {
+    if (!g.c || !g.n) {
+      log(false, 'T80m the calendar button is in the tab order and it opens the device picker', 'no calendar button');
+    } else {
       const calls = [], orig = w.HTMLInputElement.prototype.showPicker;
       w.HTMLInputElement.prototype.showPicker = function () { calls.push(this.type); };
+      // In the tab order, not just focusable by script: a tabindex of -1 would still take focus() and would still let
+      // the picker open, but the keyboard could never reach it.
+      const reachable = g.c.tabIndex === 0 && g.c.getAttribute('tabindex') === null;
       g.c.focus();
-      const reachable = d.activeElement === g.c;
       g.c.click(); await sleep(200);
       if (orig) w.HTMLInputElement.prototype.showPicker = orig; else delete w.HTMLInputElement.prototype.showPicker;
-      log(reachable && calls.length === 1 && calls[0] === 'date', 'T80m the calendar button is reachable by keyboard and opens the device picker', (reachable ? 'focusable' : 'not focusable') + ' calls=' + calls.join(','));
+      log(reachable && calls.length === 1 && calls[0] === 'date', 'T80m the calendar button is in the tab order and it opens the device picker', (reachable ? 'tab order' : 'tabIndex ' + g.c.getAttribute('tabindex')) + ' calls=' + calls.join(','));
     }
     // A typed date has to reach the purchase draft, not only the box: the draft is what Save writes.
     w.__app.go('#/money'); await sleep(900);
