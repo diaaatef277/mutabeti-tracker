@@ -11,7 +11,14 @@
   const out = document.getElementById('out');
   if (!['localhost', '127.0.0.1'].includes(location.hostname)) { out.textContent = 'Tests only run on localhost (they erase localStorage). Nothing was done.'; document.title = 'SKIPPED'; return; }
   out.textContent = '';
-  const results = []; const log = (ok, name, extra) => { results.push(ok); out.innerHTML += `<span class="${ok ? 'p' : 'f'}">${ok ? 'PASS' : 'FAIL'}</span> ${name}${extra ? ' :: ' + extra : ''}\n`; };
+  // ?only=T1,T78 runs just those blocks, so the suite can be run in pieces without slicing this file (a slice
+  // that cuts a block in half leaves the whole script unparsable and the run dies silently).
+  // Trimmed, so a space after a comma ("T78, T80") cannot silently skip a block.
+  const only = (new URLSearchParams(location.search).get('only') || '').split(',').map(x => x.trim()).filter(Boolean);
+  const ran = new Set();
+  const results = [];
+  // Built with textContent: nothing in a name or an extra reaches the page as HTML.
+  const log = (ok, name, extra) => { results.push(ok); const line = document.createElement('span'); line.className = ok ? 'p' : 'f'; line.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (extra ? ' :: ' + extra : '') + '\n'; out.appendChild(line); };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const waitFor = async (fn, ms = 15000) => { const t = Date.now(); while (Date.now() - t < ms) { try { const v = fn(); if (v) return v; } catch (e) { } await sleep(50); } return null; };
   // index.html is now a small shell (styles.css + js/*.js). The tests run it inside an srcdoc iframe, which cannot load relative files, so the files are inlined here.
@@ -53,7 +60,7 @@
   const ls = (w, k) => w.localStorage.getItem(k);
   const addIncome = (w, amt) => { const b = w.document.createElement('button'); b.setAttribute('data-mx', 'incadd'); b.setAttribute('data-a', 'other'); w.document.body.appendChild(b); b.click(); w.document.getElementById('mxi-a').value = amt; w.document.querySelector('[data-mx="isave"]').click(); };
   const syncSeed = (items, rev, dirty) => ({ mutabeti_v2: j(baseState(items)), mutabeti_v2_noacct: '1', mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(rev, dirty)) });
-  const T = async (name, fn) => { try { await fn(); } catch (e) { log(false, name, 'exception: ' + (e && e.message)); } };
+  const T = async (name, fn) => { const hit = only.filter(o => name.startsWith(o)); if (only.length && !hit.length) return; hit.forEach(o => ran.add(o)); try { await fn(); } catch (e) { log(false, name, 'exception: ' + (e && e.message)); } };
 
   await T('T1 wrong password shows an error and stores no session', async () => {
     const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'محلي')])) }, c => c.url.includes('/auth/v1/token') ? { status: 400, body: { error: 'invalid_grant' } } : { status: 500 });
@@ -1740,6 +1747,323 @@
     log(!!lastR && lastR.right <= box.right + 1, 'T70d the last day is not cut off', lastR ? Math.round(lastR.right) + ' <= ' + Math.round(box.right) : 'none');
   });
 
+  await T('T67 weekly reviews keep one entry per week, older weeks stay reachable and an empty form does not wipe one', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة كويسة', hard: 'قديم صعب', next: 'قديم جاي', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const store = () => w.__app.state.settings.weeklyReviews || {};
+    const curKey = w.__app.Core.ymd(w.__app.Core.weekStart(new Date()));
+    w.__app.go('#/review'); await sleep(700);
+    const chips = [...d.querySelectorAll('[data-act="rvweek"]')].map(b => b.dataset.w);
+    log(chips.indexOf('2026-11-28') > -1 && chips.indexOf(curKey) > -1, 'T67a the screen lists every week that has a review', chips.join(','));
+    const old = d.querySelector('[data-act="rvweek"][data-w="2026-11-28"]');
+    log(!!old, 'T67b the older week is reachable from the screen', old ? 'button present' : 'no button');
+    if (old) { old.click(); await sleep(700); }
+    const g = d.getElementById('review-good');
+    log(!!g && g.value === 'قديمة كويسة', 'T67c an older week opens with its own text', g ? g.value : 'no field');
+    if (g) { g.value = 'قديمة معدلة'; g.dispatchEvent(new w.Event('input', { bubbles: true })); }
+    d.querySelector('[data-act="reviewSave"]').click(); await sleep(800);
+    const keys = Object.keys(store()).sort();
+    log(keys.length === 1 && keys[0] === '2026-11-28' && store()['2026-11-28'].good === 'قديمة معدلة', 'T67d editing an old review updates that week and adds no duplicate', keys.join(','));
+    log(!store()[curKey], 'T67e the current week is not written when an older one is edited', JSON.stringify(store()[curKey] || {}));
+    w.__app.go('#/review'); await sleep(600);
+    ['review-good', 'review-hard', 'review-next'].forEach(id => { const el = d.getElementById(id); if (el) { el.value = ''; el.dispatchEvent(new w.Event('input', { bubbles: true })); } });
+    d.querySelector('[data-act="reviewSave"]').click(); await sleep(800);
+    log(!!store()['2026-11-28'] && store()['2026-11-28'].good === 'قديمة معدلة', 'T67f an empty form does not wipe a saved review', String((store()['2026-11-28'] || {}).good || '').slice(0, 24));
+  });
+
+  await T('T72 an unsaved review draft survives the week chips and is never saved on its own', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة كويسة', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const store = () => w.__app.state.settings.weeklyReviews || {};
+    const curKey = w.__app.Core.ymd(w.__app.Core.weekStart(new Date()));
+    const field = () => d.getElementById('review-good');
+    const setG = v => { const el = field(); el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    w.__app.go('#/review'); await sleep(800);
+    setG('مسودة الأسبوع الحالي');
+    chip(curKey).click(); await sleep(800);
+    log(field().value === 'مسودة الأسبوع الحالي', 'T72a clicking the week that is already open keeps the unsaved text', field().value);
+    chip('2026-11-28').click(); await sleep(800);
+    log(field().value === 'قديمة كويسة', 'T72b the older week opens with its own saved text', field().value);
+    setG('مسودة الأسبوع القديم');
+    chip(curKey).click(); await sleep(800);
+    log(field().value === 'مسودة الأسبوع الحالي', 'T72c coming back to a week brings its draft back', field().value);
+    log(!store()[curKey], 'T72d switching weeks saves nothing by itself', JSON.stringify(store()[curKey] || {}));
+    log(!!store()['2026-11-28'] && store()['2026-11-28'].good === 'قديمة كويسة', 'T72e the saved review of the other week is untouched', String((store()['2026-11-28'] || {}).good || ''));
+    chip('2026-11-28').click(); await sleep(800);
+    log(field().value === 'مسودة الأسبوع القديم', 'T72f the older week keeps its own unsaved draft too', field().value);
+  });
+
+  await T('T72g a draft survives a background sync and can still be saved', async () => {
+    let n = 0;
+    const { w, d } = await boot(syncSeed([item('a', 'local')], 3, false), c => c.method === 'GET' ? { body: [{ data: baseState([item('r' + (++n), 'cloud')]), rev: 10 + n }] } : { status: 500 });
+    await waitFor(() => d.getElementById('topadd'));
+    await sleep(1500);
+    w.__app.go('#/review'); await sleep(900);
+    const field = () => d.getElementById('review-good');
+    const ids = () => w.__app.state.items.map(x => x.id).join(',');
+    const before = ids();
+    field().value = 'مسودة قبل المزامنة'; field().dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.__app.sync();
+    await waitFor(() => ids() !== before, 8000);
+    await sleep(700);
+    log(ids() !== before, 'T72g1 the sync replaced the state object with the other copy', ids());
+    const f2 = d.getElementById('review-good');
+    log(!!f2 && f2.value === 'مسودة قبل المزامنة', 'T72g2 the unsaved draft survived the sync', f2 ? f2.value : 'no field');
+    const saveBtn = d.querySelector('[data-act="reviewSave"]');
+    if (saveBtn) saveBtn.click();
+    await sleep(800);
+    const curKey = w.__app.Core.ymd(w.__app.Core.weekStart(new Date()));
+    const saved = (w.__app.state.settings.weeklyReviews || {})[curKey] || {};
+    log(saved.good === 'مسودة قبل المزامنة', 'T72g3 saving after the sync keeps the typed text', String(saved.good || ''));
+  });
+
+  await T('T72h an import drops the draft instead of carrying it into the imported data', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'local')])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/review'); await sleep(900);
+    const field = () => d.getElementById('review-good');
+    field().value = 'مسودة هتتشال'; field().dispatchEvent(new w.Event('input', { bubbles: true }));
+    w.__app.importText(j(baseState([item('b', 'imported')])));
+    await sleep(500);
+    const go = d.querySelector('[data-act="importConfirm"]');
+    log(!!go, 'T72h1 the import preview opens', !!go);
+    if (go) go.click();
+    await sleep(800);
+    w.__app.go('#/review'); await sleep(900);
+    const f2 = d.getElementById('review-good');
+    log(!!f2 && f2.value === '', 'T72h2 the draft typed before the import is gone', f2 ? JSON.stringify(f2.value) : 'no field');
+  });
+
+  await T('T72i an unedited week reloads the synced review instead of saving a stale copy', async () => {
+    const past = '2026-11-28';
+    const local = baseState([item('a', 'local')]);
+    local.settings.weeklyReviews = { [past]: { good: 'old', hard: '', next: '', updated: 1 } };
+    const remote = JSON.parse(JSON.stringify(local));
+    remote.settings.weeklyReviews[past] = { good: 'new', hard: '', next: '', updated: 2 };
+    let phase = 0;
+    const seed = { mutabeti_v2: j(local), mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)) };
+    const { w, d } = await boot(seed, c => c.method === 'GET' ? { body: [{ data: (phase ? remote : local), rev: phase ? 5 : 4 }] } : { status: 500 });
+    await waitFor(() => d.getElementById('topadd'));
+    await sleep(1500);
+    const curKey = w.__app.Core.ymd(w.__app.Core.weekStart(new Date()));
+    const field = () => d.getElementById('review-good');
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    w.__app.go('#/review'); await sleep(900);
+    chip(past).click(); await sleep(800);
+    log(field().value === 'old', 'T72i1 the older week opens with its saved text', field().value);
+    chip(curKey).click(); await sleep(800);
+    phase = 1;
+    w.__app.sync();
+    await waitFor(() => (w.__app.state.settings.weeklyReviews[past] || {}).good === 'new', 8000);
+    await sleep(600);
+    chip(past).click(); await sleep(800);
+    log(field().value === 'new', 'T72i2 reopening the week shows the synced text, not the copy it had before', field().value);
+    const saveBtn = d.querySelector('[data-act="reviewSave"]');
+    if (saveBtn) saveBtn.click();
+    await sleep(800);
+    const saved = (w.__app.state.settings.weeklyReviews[past] || {});
+    log(saved.good === 'new', 'T72i3 saving does not write the old text back', String(saved.good || ''));
+  });
+
+  await T('T72j a sync that lands while an unedited week is open is not overwritten by Save', async () => {
+    const past = '2026-11-28';
+    const local = baseState([item('a', 'local')]);
+    local.settings.weeklyReviews = { [past]: { good: 'old', hard: '', next: '', updated: 1 } };
+    const remote = JSON.parse(JSON.stringify(local));
+    remote.settings.weeklyReviews[past] = { good: 'new', hard: '', next: '', updated: 2 };
+    let phase = 0;
+    const seed = { mutabeti_v2: j(local), mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)) };
+    const { w, d } = await boot(seed, c => c.method === 'GET' ? { body: [{ data: (phase ? remote : local), rev: phase ? 5 : 4 }] } : { status: 500 });
+    await waitFor(() => d.getElementById('topadd'));
+    await sleep(1500);
+    const field = () => d.getElementById('review-good');
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    w.__app.go('#/review'); await sleep(900);
+    chip(past).click(); await sleep(800);
+    log(field().value === 'old', 'T72j1 the week opens with its saved text', field().value);
+    phase = 1;
+    w.__app.sync();
+    await waitFor(() => (w.__app.state.settings.weeklyReviews[past] || {}).good === 'new', 8000);
+    await sleep(600);
+    const saveBtn = d.querySelector('[data-act="reviewSave"]');
+    if (saveBtn) saveBtn.click();
+    await sleep(800);
+    const saved = (w.__app.state.settings.weeklyReviews[past] || {});
+    log(saved.good === 'new', 'T72j2 saving the untouched week keeps the synced text', String(saved.good || ''));
+  });
+
+  await T('T75 a week holding only unsaved text survives the week rolling over', async () => {
+    const st = baseState([]);
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const wk = ms => w.__app.Core.ymd(w.__app.Core.weekStart(new w.Date(ms)));
+    const start = Date.UTC(2026, 10, 26, 9, 0, 0), next = start + 8 * 864e5;
+    w.__NOW = start;
+    w.__app.go('#/review'); await sleep(800);
+    const oldKey = wk(start), newKey = wk(next);
+    const field = () => d.getElementById('review-good');
+    field().value = 'مسودة من غير حفظ'; field().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    w.__NOW = next;                       // the week rolls over while the screen is still open
+    w.__app.go('#/'); await sleep(400); w.__app.go('#/review'); await sleep(900);
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    log(oldKey !== newKey, 'T75a the clock crossed into another week', oldKey + ' -> ' + newKey);
+    log(!!chip(oldKey), 'T75b the old week is still on the list', chip(oldKey) ? 'chip present' : 'chip gone');
+    log(field().value === 'مسودة من غير حفظ', 'T75c the typed text is still on the screen', field().value);
+    const save = d.querySelector('[data-act="reviewSave"]');
+    if (save) { save.click(); await sleep(800); }
+    const store = w.__app.state.settings.weeklyReviews || {};
+    log(!!store[oldKey] && store[oldKey].good === 'مسودة من غير حفظ', 'T75d Save writes to the week he typed in', JSON.stringify(Object.keys(store)));
+    log(!store[newKey], 'T75e the new week is not written', JSON.stringify(store[newKey] || {}));
+  });
+
+  await T('T81 the selected review week is marked for screen readers', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'أ', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/review'); await sleep(900);
+    const chips = [...d.querySelectorAll('[data-act="rvweek"]')];
+    log(chips.length >= 2, 'T81a the picker has more than one week', chips.length + ' chips');
+    const on = chips.filter(c => c.getAttribute('aria-pressed') === 'true');
+    const off = chips.filter(c => c.getAttribute('aria-pressed') === 'false');
+    log(on.length === 1, 'T81b exactly one week is marked as selected', on.map(c => c.dataset.w).join(','));
+    log(off.length === chips.length - 1, 'T81c the other weeks are marked as not selected', off.length + ' of ' + chips.length);
+    log(on.length === 1 && on[0].classList.contains('pri'), 'T81d the marked week is the one drawn as selected', on.length ? on[0].dataset.w : 'none');
+  });
+
+  await T('T78 a review week label says which year it is', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'أ', hard: '', next: '', updated: 1 }, '2028-01-01': { good: 'ب', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/review'); await sleep(900);
+    const chips = [...d.querySelectorAll('[data-act="rvweek"]')];
+    const labels = chips.map(c => c.textContent.trim());
+    log(labels.length >= 2, 'T78a both weeks are listed', labels.join(' | '));
+    log(labels.some(x => /2026/.test(x)) && labels.some(x => /2028/.test(x)), 'T78b each chip names its year', labels.join(' | '));
+    const byWeek = k => { const c = chips.find(x => x.dataset.w === k); return c ? c.textContent.trim() : ''; };
+    log(/2028/.test(byWeek('2028-01-01')) && /2026/.test(byWeek('2026-11-28')), 'T78c each week carries its own year', byWeek('2028-01-01') + ' | ' + byWeek('2026-11-28'));
+    const head = (d.querySelector('.muted') || {}).textContent || '';
+    log(/\d{4}/.test(head), 'T78d the heading names the year too', head.trim().slice(0, 60));
+  });
+
+  await T('T83 a deliberate replacement from another tab drops the drafts here, an ordinary sync keeps them', async () => {
+    const mk = async mark => {
+      const st = baseState([]);
+      st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة', hard: '', next: '', updated: 1 } };
+      const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+      w.__app.go('#/review'); await sleep(800);
+      const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+      if (chip('2026-11-28')) { chip('2026-11-28').click(); await sleep(600); }
+      const f = d.getElementById('review-good');
+      f.value = 'مسودة قديمة'; f.dispatchEvent(new w.Event('input', { bubbles: true }));
+      await sleep(300);
+      if (mark) w.localStorage.setItem('mutabeti_v2_replaced', String(Date.now()));
+      w.dispatchEvent(new w.StorageEvent('storage', { key: 'mutabeti_v2', newValue: j(baseState([])) }));
+      await sleep(800);
+      w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+      const field = d.getElementById('review-good');
+      return field ? field.value : '(no field)';
+    };
+    const replaced = await mk(true);
+    log(replaced === '', 'T83a a replacement from another tab drops the draft here', JSON.stringify(replaced));
+    const synced = await mk(false);
+    log(synced === 'مسودة قديمة', 'T83b an ordinary sync keeps the draft', JSON.stringify(synced));
+  });
+
+  await T('T84 clearing an older week and saving still writes that week, not the current one', async () => {
+    const st = baseState([]);
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const wk = ms => w.__app.Core.ymd(w.__app.Core.weekStart(new w.Date(ms)));
+    const start = Date.UTC(2026, 10, 26, 9, 0, 0), next = start + 8 * 864e5;
+    w.__NOW = start;
+    w.__app.go('#/review'); await sleep(800);
+    const oldKey = wk(start), newKey = wk(next);
+    const f = () => d.getElementById('review-good');
+    f().value = 'مسودة'; f().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    w.__NOW = next;
+    w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+    ['review-good', 'review-hard', 'review-next'].forEach(id => { const el = d.getElementById(id); el.value = ''; el.dispatchEvent(new w.Event('input', { bubbles: true })); });
+    await sleep(300);
+    const save = d.querySelector('[data-act="reviewSave"]');
+    if (save) { save.click(); await sleep(900); }
+    const store = w.__app.state.settings.weeklyReviews || {};
+    log(oldKey !== newKey, 'T84a the clock crossed into another week', oldKey + ' -> ' + newKey);
+    log(!store[newKey], 'T84b Save does not write the week he is not looking at', JSON.stringify(store[newKey] || {}));
+    log(Object.prototype.hasOwnProperty.call(store, oldKey), 'T84c Save writes the week the form shows', JSON.stringify(Object.keys(store)));
+  });
+
+  await T('T85 a replacement is handled once, so a later ordinary event keeps the new draft', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    w.__app.go('#/review'); await sleep(800);
+    if (chip('2026-11-28')) { chip('2026-11-28').click(); await sleep(600); }
+    const f = () => d.getElementById('review-good');
+    f().value = 'مسودة قبل الاستيراد'; f().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    // another tab imports data: marker plus the replacement event
+    w.localStorage.setItem('mutabeti_v2_replaced', String(Date.now()));
+    w.dispatchEvent(new w.StorageEvent('storage', { key: 'mutabeti_v2', newValue: j(baseState([])) }));
+    await sleep(800);
+    w.__app.go('#/review'); await sleep(700);
+    f().value = 'مسودة بعد الاستيراد'; f().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    // and then an ordinary edit in that other tab, moments later
+    const next = JSON.parse(j(w.__app.state)); next.items.push(item('zz', 'من التاب التاني'));
+    w.dispatchEvent(new w.StorageEvent('storage', { key: 'mutabeti_v2', newValue: JSON.stringify(next) }));
+    await sleep(800);
+    w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+    const got = d.getElementById('review-good');
+    log(!!got && got.value === 'مسودة بعد الاستيراد', 'T85 the draft made after the replacement survives the next ordinary event', got ? JSON.stringify(got.value) : 'no field');
+  });
+
+  await T('T86 the week chip keeps the caret after he chooses a week', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    w.__app.go('#/review'); await sleep(800);
+    const old = chip('2026-11-28');
+    if (!old) { log(false, 'T86a the older week chip exists', 'missing'); return; }
+    old.focus(); await sleep(100);
+    old.click(); await sleep(800);
+    const nb = chip('2026-11-28');
+    log(!!nb, 'T86a the chosen week is still on the screen', nb ? 'chip present' : 'chip gone');
+    log(d.activeElement === nb, 'T86b the caret is back on the chip he chose', d.activeElement === nb ? 'chip focused' : String(d.activeElement && (d.activeElement.id || d.activeElement.tagName)));
+  });
+
+  await T('T87 clearing an older week does not commit the current week draft', async () => {
+    const st = baseState([]);
+    st.settings.weeklyReviews = { '2026-11-07': { good: 'قديمة كويسة', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const wk = ms => w.__app.Core.ymd(w.__app.Core.weekStart(new w.Date(ms)));
+    const start = Date.UTC(2026, 10, 26, 9, 0, 0), next = start + 8 * 864e5;
+    w.__NOW = start;
+    w.__app.go('#/review'); await sleep(800);
+    const newKey = wk(next);
+    const f = () => d.getElementById('review-good');
+    f().value = 'مسودة الأسبوع الحالي'; f().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    w.__NOW = next;
+    w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+    const chip = k => d.querySelector('[data-act="rvweek"][data-w="' + k + '"]');
+    if (chip('2026-11-07')) { chip('2026-11-07').click(); await sleep(700); }
+    ['review-good', 'review-hard', 'review-next'].forEach(id => { const el = d.getElementById(id); el.value = ''; el.dispatchEvent(new w.Event('input', { bubbles: true })); });
+    await sleep(300);
+    const save = d.querySelector('[data-act="reviewSave"]');
+    if (save) { save.click(); await sleep(900); }
+    const store = w.__app.state.settings.weeklyReviews || {};
+    log(!store[newKey], 'T87a the current week draft is not committed', JSON.stringify(store[newKey] || {}));
+    log(!!store['2026-11-07'] && store['2026-11-07'].good === 'قديمة كويسة', 'T87b the older week it was showing is untouched', String((store['2026-11-07'] || {}).good || ''));
+  });
+
+  // A filter that names a block that does not exist must not look like a green run.
+  const missed = only.filter(o => !ran.has(o));
+  if (missed.length) log(false, 'the only filter named blocks that do not exist', missed.join(','));
   const failed = results.filter(x => !x).length;
   out.innerHTML += `\n<b>${results.length - failed}/${results.length} passed</b>\n`;
   document.title = failed ? 'FAILED ' + failed : 'ALL PASSED ' + results.length;
