@@ -2194,27 +2194,35 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // commit the typed date, redraw the page and take the button away before the click reached it, so the first tap did
   // nothing. The typed date is committed here, then the picker opens on the field's date input as it stands after the
   // redraw.
+  // A redraw replaces the input, so it is found again inside the view or sheet this field belongs to. A plain
+  // document-wide lookup by data-f would find the same field on the screen behind the open sheet and drive that one.
   const dtOpenPicker = b => {
     const w = b && b.closest ? b.closest('.dtwrap') : null; if (!w) return;
     const n0 = w.querySelector('input[type=date]'); if (!n0) return;
-    // The redraw replaces the input, so remember how to find it again.
+    const scope = w.closest('#sheet') ? '#sheet' : (w.closest('#view') ? '#view' : null);
     const key = n0.dataset && n0.dataset.f ? '[data-f="' + n0.dataset.f + '"]' : (n0.id ? '#' + n0.id : null);
     const t = w.querySelector('.dttext'); if (t) dtCommit(t);
-    let n = key ? document.querySelector(key) : n0;
-    if (!n || n.type !== 'date') n = n0;
+    let n = n0;
+    if (!n0.isConnected && scope && key) n = document.querySelector(scope + ' ' + key) || n0;
     try { if (typeof n.showPicker === 'function') { n.showPicker(); return; } } catch (_) {}
     n.focus(); n.click();
   };
+  // A mouse tap opens the picker on pointerdown, before the blur commits and redraws the page away from under the
+  // click. A touch tap must not: a touch pointerdown does not grant the user activation showPicker needs, and the
+  // commit there would replace the button before its click arrives. Touch keeps its click, which does both.
+  let dtOpenedOnPointer = false;
   document.addEventListener('pointerdown', e => {
     const b = e.target && e.target.closest ? e.target.closest('.dtcal') : null; if (!b) return;
     e.preventDefault();  // the button never takes focus, so no blur fires behind the commit
+    if (e.pointerType === 'touch') return;
+    dtOpenedOnPointer = true;
     dtOpenPicker(b);
   });
   document.addEventListener('click', e => {
     const b = e.target && e.target.closest ? e.target.closest('.dtcal') : null; if (!b) return;
     e.preventDefault();
-    // A pointer click was already handled on pointerdown; a keyboard Enter or Space arrives here with no pointer.
-    if (e.detail !== 0) return;
+    // A mouse click was already handled on pointerdown; a touch, keyboard Enter or Space arrives here alone.
+    if (dtOpenedOnPointer) { dtOpenedOnPointer = false; return; }
     dtOpenPicker(b);
   });
   document.addEventListener('input', e => {

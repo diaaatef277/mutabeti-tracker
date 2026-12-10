@@ -2254,6 +2254,55 @@ await T('T80 the date field is his own dd/mm/yyyy box and nothing native can sho
       log(false, 'T80r the first tap on the calendar button opens the picker', 'threw: ' + err);
       log(false, 'T80s and the date he typed is committed once', 'threw: ' + err);
     }
+    // A touch tap must not open the picker on pointerdown: a touch pointerdown grants no user activation for
+    // showPicker, and committing there would replace the button before its click arrives. The click opens it.
+    w.__app.go('#/item/a'); await sleep(800);
+    g = grab();
+    if (!g.c || !g.n) {
+      log(false, 'T80u a touch tap opens the picker on the click, not on pointerdown', 'no calendar button');
+    } else try {
+      const calls = [], origP = w.HTMLInputElement.prototype.showPicker;
+      w.HTMLInputElement.prototype.showPicker = function () { calls.push('open'); };
+      const PE = w.PointerEvent || w.MouseEvent;
+      g.c.dispatchEvent(new PE('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch' }));
+      await sleep(200);
+      const afterDown = calls.length;
+      g.c.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      await sleep(200);
+      if (origP) w.HTMLInputElement.prototype.showPicker = origP; else delete w.HTMLInputElement.prototype.showPicker;
+      log(afterDown === 0 && calls.length === 1, 'T80u a touch tap opens the picker on the click, not on pointerdown', 'pointerdown=' + afterDown + ' total=' + calls.length);
+    } catch (err) {
+      log(false, 'T80u a touch tap opens the picker on the click, not on pointerdown', 'threw: ' + err);
+    }
+    // The detail page and the new-task sheet both hold a due date. The button in the sheet must drive the sheet's own
+    // field, never the one behind it.
+    w.__app.go('#/item/a'); await sleep(900);
+    const addBtn = d.getElementById('topadd');
+    if (!addBtn) {
+      log(false, 'T80v the calendar button in a sheet leaves the date field behind it alone', 'no add button');
+    } else try {
+      addBtn.click(); await sleep(500);
+      const tBtn = d.querySelector('#sheet [data-act="add"][data-t="task"]');
+      if (tBtn) { tBtn.click(); await sleep(700); }
+      const sheetDate = d.querySelector('#sheet input[type=date]');
+      const sb = sheetDate && sheetDate.closest('.dtwrap') ? sheetDate.closest('.dtwrap').querySelector('.dttext') : null;
+      if (!sb) {
+        log(false, 'T80v the calendar button in a sheet leaves the date field behind it alone', 'no date field in the sheet');
+      } else {
+        const beforeDue = w.__app.state.items[0].due;
+        const calls = [], origP = w.HTMLInputElement.prototype.showPicker;
+        w.HTMLInputElement.prototype.showPicker = function () { calls.push(this.isConnected && this.closest('#sheet') ? 'sheet' : 'elsewhere'); };
+        sb.focus(); await sleep(120);
+        sb.value = '24032027'; sb.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(120);
+        const sb2 = d.querySelector('#sheet .dtcal');
+        if (sb2) sb2.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+        await sleep(500);
+        if (origP) w.HTMLInputElement.prototype.showPicker = origP; else delete w.HTMLInputElement.prototype.showPicker;
+        log(w.__app.state.items[0].due === beforeDue && calls.join(',') === 'sheet', 'T80v the calendar button in a sheet leaves the date field behind it alone', String(w.__app.state.items[0].due) + ' was ' + beforeDue + ', picker on ' + calls.join(','));
+      }
+    } catch (err) {
+      log(false, 'T80v the calendar button in a sheet leaves the date field behind it alone', 'threw: ' + err);
+    }
   });
 
   
