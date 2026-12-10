@@ -2394,9 +2394,9 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     w.__app.render(); await sleep(700);
     const pgText = pager();
     log(rows().length === 10 && /21-22/.test(pgText) === false && /11-20/.test(pgText), 'T91l a page that lost its rows falls back to a page that has some', String(rows().length) + ' ' + pgText);
-    // A row shows the day the chip is showing, so a task done today does not read as done under Tomorrow. A tick is
-    // still recorded with today's real date, and a row under another day can only add today's completion, never take
-    // away one that is already recorded today.
+    // The tick answers for today whatever chip is showing, because today is the only day a completion is recorded on.
+    // A task done today therefore reads done under Tomorrow as well, and the tick carries a small label saying which
+    // day it counts.
     const todayKey = iso(day), tmKey = shift(1);
     const d1 = w.__app.state.items.find(x => x.id === 'd1');
     d1.done = {}; d1.done[todayKey] = true;
@@ -2405,12 +2405,23 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     d.querySelector('[data-act="tday"][data-v="tomorrow"]').click(); await sleep(700);
     const rowOf = id => rows().find(r => (((r.querySelector('[data-act="tick"]') || {}).dataset) || {}).id === id);
     const r1 = rowOf('d1');
-    log(!!r1 && !r1.classList.contains('done'), 'T91m a task done today is not shown done under tomorrow', r1 ? r1.className : 'no row');
+    log(!!r1 && r1.classList.contains('done'), 'T91m a task done today reads done under tomorrow, because the tick counts today', r1 ? r1.className : 'no row');
+    const tmMark = r1 && r1.querySelector('.ckday');
+    log(!!tmMark && /النهارده/.test(tmMark.textContent), 'T91t a tick shown under another day says which day it counts', tmMark ? tmMark.textContent : 'missing');
     const ck = r1 && r1.querySelector('[data-act="tick"]');
     if (ck) ck.click();
     await sleep(800);
     const d1b = w.__app.state.items.find(x => x.id === 'd1');
-    log(!!d1b && !!d1b.done && !!d1b.done[todayKey] && !d1b.done[tmKey], 'T91n a tick under tomorrow keeps today\'s completion and never touches tomorrow', JSON.stringify(d1b && d1b.done));
+    log(!!d1b && !!d1b.done && !d1b.done[todayKey] && !d1b.done[tmKey], 'T91n the checked tick under tomorrow takes back today\'s completion and never touches tomorrow', JSON.stringify(d1b && d1b.done));
+    // Pressing it again puts today's completion back, and tomorrow's key is still untouched.
+    const ck2 = (rowOf('d1') || { querySelector: () => null }).querySelector('[data-act="tick"]');
+    if (ck2) ck2.click();
+    await sleep(800);
+    const d1c = w.__app.state.items.find(x => x.id === 'd1');
+    log(!!d1c && !!d1c.done && !!d1c.done[todayKey] && !d1c.done[tmKey], 'T91u a tick under tomorrow records today and never tomorrow', JSON.stringify(d1c && d1c.done));
+    d.querySelector('[data-act="tday"][data-v="today"]').click(); await sleep(700);
+    const rT = rowOf('d1');
+    log(!!rT && rT.classList.contains('done') && !rT.querySelector('.ckday'), 'T91v the tick under today needs no label', rT ? rT.className : 'no row');
     // A recurring task that is not done yet: the tick under Tomorrow has to store today's key, not tomorrow's.
     const d2i = w.__app.state.items.find(x => x.id === 'd2');
     if (d2i) d2i.done = {};
@@ -2431,6 +2442,18 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     const tmItem = w.__app.state.items.find(x => x.id === 'tm2');
     const tmLog = (w.__app.state.log || []).filter(l => l.id === 'tm2').pop();
     log(!!tmItem && tmItem.doneDate === todayKey && !!tmLog && tmLog.d === todayKey, 'T91r a task ticked under tomorrow keeps today as its completion date', String(tmItem && tmItem.doneDate) + ' | log=' + String(tmLog && tmLog.d));
+    // The case the review named: a past day picked by hand. The row reads done, because the tick counts today, and it
+    // says so, or the control looks like it answers for the day on screen.
+    w.__app.state.items.push(mk('past1', 'قديم', { freq: 'once', due: shift(-3), done: { once: true }, doneDate: todayKey }));
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="custom"]').click(); await sleep(600);
+    const dp = d.getElementById('tdaydate');
+    const setvp = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set;
+    setvp.call(dp, shift(-3)); dp.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(800);
+    let rp = rowOf('past1');
+    for (let i = 0; i < 3 && !rp; i++) { const nb = d.querySelector('[data-act="tpage"][data-v="next"]'); if (!nb || nb.disabled) break; nb.click(); await sleep(500); rp = rowOf('past1'); }
+    log(!!rp && rp.classList.contains('done') && !!rp.querySelector('.ckday'), 'T91w under a past day a task done today reads done and its tick says today', rp ? rp.className + ' | ' + ((rp.querySelector('.ckday') || {}).textContent || '') : 'no row');
     // The picked date has to survive into the delegated handler, or the list never filters on it.
     w.__app.state.items.push(mk('fx', 'بعيد', { freq: 'once', due: shift(30) }));
     w.__app.render(); await sleep(600);

@@ -243,9 +243,12 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const subChip = t => { const p = subPct(t); if (p == null) return ''; const l = t.todos; return `<span class="sp" title="${p}%"><span class="chip ${p >= 100 ? 'ok' : 'ac'}">${l.filter(x => x.d).length}/${l.length} · ${p}%</span><span class="bar ${p >= 100 ? 'ok' : ''}"><i style="width:${p}%"></i></span></span>`; };
   const subtaskChip = t => { const a = Array.isArray(t.subtasks) ? t.subtasks : []; if (!a.length) return ''; const n = a.filter(x => x.done).length, p = Math.round(n / a.length * 100); return `<span class="chip ${p === 100 ? 'ok' : 'ac'}" title="المهام الفرعية المستقلة">🧩 ${n}/${a.length}</span>`; };
   const rowActs = id => `<span class="ra"><button class="ib2" data-act="redit" data-id="${id}" aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id="${id}" aria-label="حذف">🗑</button></span>`;
+  // The tick answers for today whatever day the screen is showing, because today is the only day a completion is
+  // recorded on. Under another day's chip it says so, so the control names the day it writes.
+  const tickDay = (d, occ) => (occ && C.ymd(occ) !== C.ymd(d) ? `<span class="ckday" title="${X('العلامة بتحسب النهارده', 'This tick counts today')}">${X('النهارده', 'today')}</span>` : '');
   const taskRow = (t, d, occ) => {
-    const done = C.isDone(t, occ || d), st = C.streak(t, d);
-    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
+    const done = C.isDone(t, d), st = C.streak(t, d);
+    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button>${tickDay(d, occ)}<div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
   };
 
   // ---------- views ----------
@@ -418,11 +421,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (tf.day === 'custom') return !!tf.dayDate && C.showsToday(t, C.parse(tf.dayDate));
     return true;
   }
-  // The day the screen is speaking about: what a row shows and what the group counts say. The chip decides it, so a
-  // task already done today does not read as done under Tomorrow. It does not decide when a tick is recorded: a task
-  // marked done is always recorded with today's real date, whatever filter is showing, so the activity log and the
-  // monthly report never take a tick on a day that has not happened. The due date stays as scheduled, and the only
-  // thing that dates a completion by hand is him editing that date.
+  // The day the chip is showing: which rows are listed, never what a row shows. A row always shows today's completion,
+  // because the tick always records today. A task marked done is recorded with today's real date, whatever filter is
+  // showing, so the activity log and the monthly report never take a tick on a day that has not happened. The due date
+  // stays as scheduled, and the only thing that dates a completion by hand is him editing that date.
   function tOccDate() {
     const d = now();
     if (tf.day === 'tomorrow') return C.addDays(d, 1);
@@ -439,10 +441,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return { total, pages, page: tf.page, from, to: Math.min(total, from + TPAGE), rows: list.slice(from, from + TPAGE) };
   }
   function taskVM(t, d, occ) {
-    const done = C.isDone(t, occ || d), st = C.streak(t, d);
+    const done = C.isDone(t, d), st = C.streak(t, d);
     const l = t.todos || []; const sp = l.length ? Math.round(l.filter(x => x.d).length / l.length * 100) : null;
     const sa = Array.isArray(t.subtasks) ? t.subtasks : []; const sn = sa.filter(x => x.done).length;
-    return { id: t.id, title: t.title, done, prio: prioOf(t), muted: (FREQ.find(f => f[0] === t.freq) || FREQ[0])[1] + (t.cat ? ' · ' + t.cat : '') + (t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''), streak: st ? '🔥 ' + st : '', sub: sp == null ? null : { text: l.filter(x => x.d).length + '/' + l.length + ' · ' + sp + '%', p: sp }, subt: sa.length ? { text: '🧩 ' + sn + '/' + sa.length, p: Math.round(sn / sa.length * 100) } : null };
+    return { id: t.id, title: t.title, done, today: occ && C.ymd(occ) !== C.ymd(d) ? X('النهارده', 'today') : null, prio: prioOf(t), muted: (FREQ.find(f => f[0] === t.freq) || FREQ[0])[1] + (t.cat ? ' · ' + t.cat : '') + (t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''), streak: st ? '🔥 ' + st : '', sub: sp == null ? null : { text: l.filter(x => x.d).length + '/' + l.length + ' · ' + sp + '%', p: sp }, subt: sa.length ? { text: '🧩 ' + sn + '/' + sa.length, p: Math.round(sn / sa.length * 100) } : null };
   }
   function tasksData() {
     const d = now(), occ = tOccDate(); const all = ofType('task');
@@ -453,7 +455,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     FREQ.forEach(([f]) => {
       const g = list.filter(t => t.freq === f); if (!g.length) return;
       if (tf.sort === 'prio') g.sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
-      const dn = g.filter(t => C.isDone(t, occ)).length;
+      const dn = g.filter(t => C.isDone(t, d)).length;
       tally[f] = { dn, len: g.length };
       ordered.push(...g);
     });
@@ -483,7 +485,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     FREQ.forEach(([f]) => {
       const g = list.filter(t => t.freq === f); if (!g.length) return;
       if (tf.sort === 'prio') g.sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
-      const dn = g.filter(t => C.isDone(t, occ)).length;
+      const dn = g.filter(t => C.isDone(t, d)).length;
       tally[f] = { dn, len: g.length };
       ordered.push(...g);
     });
@@ -2882,12 +2884,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'tday': { tf.day = b.dataset.v || 'all'; tf.page = 1; render(); break; }
       case 'tpage': { const v = b.dataset.v; if (v === 'prev') tf.page--; else if (v === 'next') tf.page++; else tf.page = +v || 1; render(); break; }
       case 'tick': {
-        // A tick is recorded with today's real date, but a row shown under another day can only add today's completion:
-        // it must never take away one that is already recorded today, because the row it belongs to is showing that
-        // other day's state, not today's.
-        const occ = (location.hash || '#/') === '#/tasks' ? tOccDate() : null;
-        if (occ && C.ymd(occ) !== C.ymd(d)) { if (!C.isDone(it, d)) C.toggleTask(state, it, d); }
-        else C.toggleTask(state, it, location.hash === '#/day' ? C.parse(dayViewDate || C.ymd(now())) : d);
+        // The tick answers for today whatever day chip is showing, so it toggles today's completion in both directions
+        // and never writes another day. A row under another day says so with its own label, so the box a press changes
+        // is the box on screen. The calendar's own day view keeps its date, because there the date is the screen.
+        C.toggleTask(state, it, location.hash === '#/day' ? C.parse(dayViewDate || C.ymd(now())) : d);
         save(); if ((location.hash || '#/') === '#/tasks') updateTaskResults(); else render(); break;
       }
       case 'bump': {
