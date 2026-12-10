@@ -1023,6 +1023,22 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // nothing typed in one account can be shown as, or saved into, another account's review.
   let rvDrafts = {};
   function rvForget() { rvDrafts = {}; rv = { ws: null, sel: null, base: null, good: '', hard: '', next: '' }; }
+  // The marker drops the drafts in this tab, so the form that is already on screen must stop showing them: its fields
+  // are put back to what the saved review says now, in place and without a redraw. A redraw from here would run against
+  // the state this tab still holds, and when the restored bytes are identical no KEY event follows to correct it, so
+  // the text left in the fields would be typed over and then thrown away at Save while the old value was written back.
+  function rvResetForm() {
+    const wr = (state && state.settings && state.settings.weeklyReviews) || {};
+    const wk = (rv.sel && /^\d{4}-\d{2}-\d{2}$/.test(rv.sel)) ? rv.sel : (rv.ws || C.ymd(C.weekStart(now())));
+    const sv = wr[wk] || {};
+    const base = { good: sv.good || '', hard: sv.hard || '', next: sv.next || '' };
+    rvForget();
+    rv = { ws: wk, sel: wk, base: base, good: base.good, hard: base.hard, next: base.next };
+    [['review-good', 'good'], ['review-hard', 'hard'], ['review-next', 'next']].forEach(([id, k]) => {
+      const el = document.getElementById(id);
+      if (el && el.value !== base[k]) el.value = base[k];
+    });
+  }
   // A deliberate replacement (an import, a restore, a cloud account handover, a wipe) is announced to the other tabs
   // through this marker, so a tab holding unsaved review text drops it instead of saving it over the new data.
   // An ordinary same-account sync writes the data without the marker, and drafts are kept there.
@@ -2992,6 +3008,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // Another tab changed the data while this one has a form open: the state is already the newer one, the screen is not.
   // Say so plainly instead of leaving him looking at stale numbers, and catch up as soon as the form closes.
   let extStale = false;
+  // A replacement the marker handler has already accounted for is still in flight for the KEY handler that follows,
+  // so it is remembered here until that handler reads it, or for a moment when no KEY event is written at all.
+  let rvReplacedPending = false, rvPendT = null;
   function extBar(show) {
     let b = document.getElementById('extbar');
     if (!show) { if (b) b.remove(); return; }
@@ -3007,13 +3026,31 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (ev.key !== KEY || !ev.newValue) return;
     try {
       const v = C.validate(JSON.parse(ev.newValue)); if (!v) return;
-      const replaced = rvTakeReplace();
+      const replaced = rvTakeReplace() || rvReplacedPending;
+      rvReplacedPending = false; clearTimeout(rvPendT);
       if (replaced) rvForget();
       state = v; dataRevision++; summaryCache.clear(); const ae = document.activeElement;
       // A replacement also redraws the screen even if a field had the caret: the data it was showing is gone, so
       // leaving the old text there would be a form that no longer belongs to anything.
       if (replaced || (!$('#sheet') && !(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)))) { extStale = false; extBar(false); render(); }
       else { extStale = true; extBar(true); }
+    } catch (e) { }
+  });
+  // A replacement whose state happens to equal this tab's saved bytes writes no KEY event at all, because setItem
+  // does not broadcast an unchanged value. The marker is a signal in its own right, so it drops the drafts here and
+  // is accounted for at once: left pending, the next ordinary save would consume it and delete a draft typed after
+  // the replacement. The form already on screen is put back to the saved text in place, so what he types next is a
+  // draft again instead of text that Save would throw away. It does not render: the KEY event that carries the
+  // replacement follows this one, and a redraw from here would run against the state this tab still holds and could
+  // save that old-derived state over it. That KEY event is still told a replacement is in flight, so it redraws even
+  // when a field has the caret.
+  window.addEventListener('storage', ev => {
+    if (ev.key !== KEY + '_replaced' || !ev.newValue) return;
+    try {
+      if (rvTakeReplace()) {
+        rvResetForm();
+        rvReplacedPending = true; clearTimeout(rvPendT); rvPendT = setTimeout(() => { rvReplacedPending = false; }, 500);
+      }
     } catch (e) { }
   });
   // Another tab signed in or out: follow it here instead of keeping a stale session until reload.

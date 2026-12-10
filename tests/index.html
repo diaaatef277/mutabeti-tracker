@@ -2260,6 +2260,85 @@ await T('T89 a snapshot restore or its undo in another tab drops the draft here'
     log(!!gone2 && gone2.value !== 'مسودة تانية', 'T89f the draft typed after the restore is dropped by the undo', gone2 ? JSON.stringify(gone2.value) : 'no field');
   });
 
+  // A replacement that leaves the saved bytes unchanged writes no KEY event, because setItem does not broadcast an
+  // unchanged value. The marker itself therefore has to drop the drafts here, and must not stay pending for the next
+  // ordinary save to consume and delete a draft typed after the replacement.
+
+await T('T90 restoring a snapshot identical to the saved state still drops the draft here', async () => {
+    const st = baseState([item('a', 'أ')]);
+    st.settings.weeklyReviews = { '2026-11-28': { good: 'قديمة', hard: '', next: '', updated: 1 } };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/review'); await sleep(800);
+    const field = () => d.getElementById('review-good');
+    field().value = 'مسودة مش متحفوظة'; field().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    const pre2 = `<script>(function(){window.prompt=function(){return null};window.confirm=function(){return false};
+      window.fetch=function(u,o){o=o||{};var c={url:String(u),method:o.method||'GET',body:(o.body&&typeof o.body==='string')?JSON.parse(o.body):null};parent.__calls.push(c);
+        var r=parent.__handler(c);return Promise.resolve(new Response(JSON.stringify(r.body===undefined?[]:r.body),{status:r.status||200,headers:{'content-type':'application/json'}}));};
+    })();<\/script>`;
+    const f2 = document.createElement('iframe'); f2.style.cssText = 'width:390px;height:700px;border:1px solid #888';
+    f2.srcdoc = appHtml.replace('<head>', '<head>' + pre2);
+    document.body.appendChild(f2);
+    await waitFor(() => f2.contentWindow && f2.contentWindow.__app, 8000);
+    const w2 = f2.contentWindow, d2 = f2.contentDocument;
+    await sleep(600);
+    // The snapshot holds the exact bytes this device has saved, so restoring it cannot change KEY.
+    const same = w.localStorage.getItem('mutabeti_v2');
+    w.localStorage.setItem('mutabeti_v2_snaps', j([{ t: Date.now() - 60000, j: same }]));
+    const marker0 = w.localStorage.getItem('mutabeti_v2_replaced');
+    const rb = d2.createElement('button'); rb.setAttribute('data-act', 'snaprest'); rb.setAttribute('data-i', '0');
+    d2.body.appendChild(rb); rb.click(); await sleep(900);
+    const marker1 = w.localStorage.getItem('mutabeti_v2_replaced');
+    log(w.localStorage.getItem('mutabeti_v2') === same, 'T90a the restore left the saved bytes unchanged, so no data event could carry it', w.localStorage.getItem('mutabeti_v2') === same ? 'identical' : 'changed');
+    log(!!marker1 && marker1 !== marker0, 'T90b the marker was still published', marker0 + ' -> ' + marker1);
+    w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+    const gone = field();
+    log(!!gone && gone.value !== 'مسودة مش متحفوظة', 'T90c the draft held here was dropped', gone ? JSON.stringify(gone.value) : 'no field');
+    // A draft typed after the replacement must survive the next ordinary save from the other tab.
+    field().value = 'مسودة بعد النسخة'; field().dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(300);
+    const next = JSON.parse(w.localStorage.getItem('mutabeti_v2')); next.items.push(item('zz', 'من التاب التاني'));
+    w2.localStorage.setItem('mutabeti_v2', JSON.stringify(next));
+    await sleep(900);
+    w.__app.go('#/'); await sleep(300); w.__app.go('#/review'); await sleep(800);
+    const kept = field();
+    log(!!kept && kept.value === 'مسودة بعد النسخة', 'T90d a draft typed after the replacement survives the next ordinary save', kept ? JSON.stringify(kept.value) : 'no field');
+
+    // The marker must also reach the form that is already on screen. Restoring the bytes this device already holds
+    // writes no KEY event, so a field left showing the dropped draft would be typed over and thrown away at Save
+    // while the value it was showing was written back.
+    w.__app.go('#/review'); await sleep(800);
+    const live = field();
+    live.value = 'مسودة قبل النسخة التانية'; live.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(200);
+    const nowBytes = w.localStorage.getItem('mutabeti_v2');
+    w.localStorage.setItem('mutabeti_v2_snaps', j([{ t: Date.now() - 30000, j: nowBytes }]));
+    const rb2 = d2.createElement('button'); rb2.setAttribute('data-act', 'snaprest'); rb2.setAttribute('data-i', '0');
+    d2.body.appendChild(rb2); rb2.click(); await sleep(1000);
+    const still = field();
+    log(!!still && still.value !== 'مسودة قبل النسخة التانية', 'T90e the form on screen stops showing the draft that was dropped', still ? JSON.stringify(still.value) : 'no field');
+    still.value = 'مسودة بعد النسخة التانية'; still.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(200);
+    const sv = d.querySelector('[data-act="reviewSave"]'); if (sv) sv.click();
+    await sleep(800);
+    const wr = (JSON.parse(w.localStorage.getItem('mutabeti_v2')).settings.weeklyReviews) || {};
+    const hit = Object.keys(wr).some(k => wr[k] && wr[k].good === 'مسودة بعد النسخة التانية');
+    log(hit, 'T90f saving keeps the text typed into the form after the replacement', JSON.stringify(Object.keys(wr).map(k => wr[k] && wr[k].good)));
+    // And when the restored bytes do differ, the KEY event that follows must still redraw the focused form instead of
+    // leaving it holding the state the replacement just replaced.
+    w.__app.go('#/review'); await sleep(800);
+    const f3 = field();
+    f3.value = 'مسودة هتتبدل'; f3.dispatchEvent(new w.Event('input', { bubbles: true })); f3.focus();
+    await sleep(200);
+    const other = JSON.parse(w.localStorage.getItem('mutabeti_v2'));
+    other.settings.weeklyReviews = Object.assign({}, other.settings.weeklyReviews, { '2026-11-28': { good: 'من النسخة الجديدة', hard: '', next: '', updated: 9 } });
+    w.localStorage.setItem('mutabeti_v2_snaps', j([{ t: Date.now() - 20000, j: j(other) }]));
+    const rb3 = d2.createElement('button'); rb3.setAttribute('data-act', 'snaprest'); rb3.setAttribute('data-i', '0');
+    d2.body.appendChild(rb3); rb3.click(); await sleep(1000);
+    const after = field();
+    log(!!after && after.value !== 'مسودة هتتبدل', 'T90g a replacement with different bytes still redraws the focused form', after ? JSON.stringify(after.value) : 'no field');
+  });
+
     // A filter that names a block that does not exist must not look like a green run.
   const missed = only.filter(o => !ran.has(o));
   if (missed.length) log(false, 'the only filter named blocks that do not exist', missed.join(','));
