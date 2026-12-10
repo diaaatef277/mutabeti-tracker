@@ -2337,6 +2337,62 @@ await T('T90 restoring a snapshot identical to the saved state still drops the d
     d2.body.appendChild(rb3); rb3.click(); await sleep(1000);
     const after = field();
     log(!!after && after.value !== 'مسودة هتتبدل', 'T90g a replacement with different bytes still redraws the focused form', after ? JSON.stringify(after.value) : 'no field');
+  // The tasks page shows the filtered list ten at a time, and the day chips filter by the day a task falls on.
+
+await T('T91 the tasks page pages ten at a time and filters by day', async () => {
+    const day = new Date();
+    const iso = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+    const shift = n => { const x = new Date(day.getTime()); x.setDate(x.getDate() + n); return iso(x); };
+    const mk = (id, title, extra) => Object.assign(item(id, title), extra);
+    const items = [];
+    for (let i = 1; i <= 12; i++) items.push(mk('d' + i, 'يومي ' + i, { freq: 'daily' }));
+    const wd = (day.getDay() + 3) % 7;
+    for (let i = 1; i <= 3; i++) items.push(mk('w' + i, 'أسبوعي ' + i, { freq: 'weekly', wd: String(wd) }));
+    items.push(mk('o1', 'متأخرة 1', { freq: 'once', due: shift(-2) }));
+    items.push(mk('o2', 'متأخرة 2', { freq: 'once', due: shift(-5) }));
+    items.push(Object.assign(mk('o3', 'متأخرة خلصت', { freq: 'once', due: shift(-3) }), { done: { once: true } }));
+    items.push(mk('t1', 'النهارده 1', { freq: 'once', due: shift(0) }));
+    items.push(mk('t2', 'النهارده 2', { freq: 'once', due: shift(0) }));
+    items.push(mk('nd', 'من غير تاريخ', { freq: 'once' }));
+    items.push(mk('tm', 'بكرة', { freq: 'once', due: shift(1) }));
+    const { w, d } = await boot({ mutabeti_v2: j(baseState(items)), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/tasks'); await sleep(900);
+    const rows = () => [...d.querySelectorAll('#task-results .box.list .row')];
+    const pager = () => (d.querySelector('#task-results .chips .muted') || {}).textContent || '';
+    const titles = () => rows().map(r => (r.querySelector('.t a') || {}).textContent || '').join('|');
+    log(rows().length === 10, 'T91a the first page holds ten rows', String(rows().length));
+    log(/1-10/.test(pager()) && /22/.test(pager()), 'T91b the pager says which rows are shown out of the total', pager());
+    const next = d.querySelector('[data-act="tpage"][data-v="next"]');
+    log(!!next, 'T91c a next control exists');
+    if (next) next.click(); await sleep(600);
+    log(rows().length === 10 && /11-20/.test(pager()), 'T91d the next page holds the following ten rows', String(rows().length) + ' ' + pager());
+    const n2 = d.querySelector('[data-act="tpage"][data-v="next"]');
+    if (n2) n2.click(); await sleep(600);
+    log(rows().length === 2 && /21-22/.test(pager()), 'T91e the last page holds the rest', String(rows().length) + ' ' + pager());
+    const n3 = d.querySelector('[data-act="tpage"][data-v="next"]');
+    log(!!n3 && n3.disabled, 'T91f next is disabled on the last page', n3 ? String(n3.disabled) : 'missing');
+    // A chip filters the whole list and starts again at the first page.
+    d.querySelector('[data-act="tday"][data-v="overdue"]').click(); await sleep(700);
+    log(rows().length === 2 && /1-2/.test(pager()), 'T91g overdue shows only the incomplete past-due tasks and resets to page one', String(rows().length) + ' ' + pager());
+    log(/متأخرة 1/.test(titles()) && /متأخرة 2/.test(titles()) && !/متأخرة خلصت/.test(titles()), 'T91h a past-due task already done is not overdue', titles());
+    // A recurring task answers for the day it falls on, so every daily task is on tomorrow as well.
+    d.querySelector('[data-act="tday"][data-v="tomorrow"]').click(); await sleep(700);
+    const tmTotal = /13/.test(pager());
+    const tn = d.querySelector('[data-act="tpage"][data-v="next"]');
+    if (tn) tn.click(); await sleep(600);
+    log(tmTotal && /بكرة/.test(titles()), 'T91i tomorrow counts the daily tasks and the one due tomorrow', pager() + ' | ' + titles());
+    d.querySelector('[data-act="tday"][data-v="today"]').click(); await sleep(700);
+    log(/14/.test(pager()) && !/من غير تاريخ/.test(titles()), 'T91j today leaves out a task with no due date', pager());
+    d.querySelector('[data-act="tday"][data-v="all"]').click(); await sleep(700);
+    const ndPage = (() => { for (let i = 0; i < 3; i++) { const t = titles(); if (/من غير تاريخ/.test(t)) return true; const b = d.querySelector('[data-act="tpage"][data-v="next"]'); if (!b || b.disabled) break; b.click(); return null; } return false; })();
+    await sleep(600);
+    const allTitles = (() => { const out = []; const seen = new Set(); for (let i = 0; i < 4; i++) { const t = titles(); if (seen.has(t)) break; seen.add(t); out.push(t); const b = d.querySelector('[data-act="tpage"][data-v="next"]'); if (!b || b.disabled) break; b.click(); } return out.join('|'); })();
+    log(/من غير تاريخ/.test(allTitles), 'T91k a task with no due date is still listed under all', allTitles.slice(0, 80));
+    // Rows disappearing must not leave the page empty.
+    w.__app.state.items = w.__app.state.items.filter(x => x.id !== 'nd' && x.id !== 'tm');
+    w.__app.render(); await sleep(700);
+    const pgText = pager();
+    log(rows().length === 10 && /21-22/.test(pgText) === false && /11-20/.test(pgText), 'T91l a page that lost its rows falls back to a page that has some', String(rows().length) + ' ' + pgText);
   });
 
     // A filter that names a block that does not exist must not look like a green run.

@@ -60,6 +60,8 @@ h2 small a{color:var(--ac);font-size:13px}
 .chips{display:flex;gap:6px;overflow:auto;padding:4px 0 8px;scrollbar-width:none}
 .chips button{border:1px solid var(--bd);background:var(--bg);padding:5px 12px;border-radius:99px;cursor:pointer;white-space:nowrap;font-size:14px}
 .chips button.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+/* A pager control that cannot be used has to look that way, or it reads as a dead button. */
+.btn:disabled,.btn[disabled]{opacity:.45;cursor:default}
 .bar{height:6px;background:var(--bg3);border-radius:9px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ac);border-radius:9px}
 .bar.ok i{background:var(--ok)}
