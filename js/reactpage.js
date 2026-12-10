@@ -29,9 +29,9 @@ export function makePage() {
 export const imgOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
 // Dates are typed and shown as dd/mm/yyyy everywhere; storage stays ISO (yyyy-mm-dd).
 export const dmyOf = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso)); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
-/* The dd/mm/yyyy box with the device date picker on top, for the React screens. attrs are the input's own
-   attributes; the visible box is kept in step by the delegated listener in js/app.js. */
-export const dmyField = (h, attrs, iso) => h`<span class="dtwrap"><span class=${'dttext' + (iso ? '' : ' empty')} aria-hidden="true">${dmyOf(iso) || 'dd/mm/yyyy'}</span><input ...${attrs} type="date" defaultValue=${iso || ''} /></span>`;
+/* The dd/mm/yyyy text box with the calendar button beside it, for the React screens. attrs are the date input's own
+   attributes; the box and the input are kept in step by the delegated listeners in js/app.js. */
+export const dmyField = (h, attrs, iso) => h`<span class="dtwrap"><input class=${'dttext' + (iso ? '' : ' ph')} type="text" inputMode="numeric" autoComplete="off" spellCheck=${false} placeholder="dd/mm/yyyy" defaultValue=${dmyOf(iso)} /><button type="button" class="dtcal" aria-label="dd/mm/yyyy">${h`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4M16 3v4M3 11h18" /></svg>`}</button><input ...${attrs} type="date" defaultValue=${iso || ''} tabIndex=${-1} aria-hidden="true" /></span>`;
 
 /* Shared page header (title, subtitle, primary action, optional stat cards). Same markup as phHtml() in app.js. */
 export function pageHead(h, d) {

@@ -378,13 +378,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .pinlab{margin:0 0 6px;font-size:15px}
 .pinhint{margin:0 0 10px;font-size:13px;line-height:1.5}
 
-/* Date fields (A2). The visible box reads dd/mm/yyyy; the device's own date input is laid over it, invisible, so
-   tapping the box opens the phone's calendar picker. The input holds ISO, which is what gets saved. */
+/* Date fields (A2). The visible box is his own dd/mm/yyyy text input, with a calendar button that opens the
+   device's picker on the date input underneath. That input is never drawn, so no device or locale can show its own
+   date format; it holds ISO, which is what gets saved. */
 .dtwrap{position:relative;display:block}
-.dtwrap .dttext{display:flex;align-items:center;min-height:44px;white-space:nowrap;cursor:pointer}
-.dtwrap .dttext.empty{color:var(--tx2)}
-.dtwrap input[type=date]{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;background:transparent;opacity:0;font-size:16px;cursor:pointer}
-/* While the field has focus the native input is shown on top, so a keyboard edit shows the caret, the selected
-   segment and the digits being typed; at rest it is hidden again and the dd/mm/yyyy box reads the date. */
-.dtwrap:focus-within input[type=date]{opacity:1;background:var(--bg);border:1px solid var(--ac);box-shadow:0 0 0 2px var(--acbg)}
-.dtwrap:focus-within .dttext{visibility:hidden}
+.dtwrap .dttext{font-size:16px;line-height:1.25;padding-inline-end:38px}
+.dtwrap .dttext.ph{color:var(--tx2)}
+.dtwrap input[type=date]{position:absolute;inset-inline-end:0;bottom:0;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;background:transparent;opacity:0;pointer-events:none;font-size:16px;appearance:none;-webkit-appearance:none}
+.dtwrap .dtcal{position:absolute;inset-inline-end:5px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--tx2);cursor:pointer}
+.dtwrap .dtcal:hover,.dtwrap .dtcal:focus-visible{background:var(--acbg);color:var(--ac)}
+.dtwrap .dtcal svg{width:16px;height:16px;display:block}
