@@ -105,6 +105,7 @@ html[data-ds] .row{padding:var(--ds-s-3) var(--ds-s-1);gap:var(--ds-s-3);border-
 html[data-ds] .row:not(.done) .t>a{font-weight:var(--ds-fw-semibold)}
 html[data-ds] .ck{width:24px;height:24px;border:2px solid var(--ds-line-strong);border-radius:var(--ds-r-xs);color:var(--ds-on-accent)}
 html[data-ds] .ck.on{background:var(--ds-ok);border-color:var(--ds-ok)}
+html[data-ds] .ckday{font-size:var(--ds-fs-xs);line-height:1;color:var(--ds-fg-muted);background:var(--ds-bg-hover);border-radius:var(--ds-r-full);padding:2px var(--ds-s-2);white-space:nowrap}
 html[data-ds] .chip{padding:2px var(--ds-s-3);border-radius:var(--ds-r-full);background:var(--ds-bg-hover);color:var(--ds-fg-muted);font-size:var(--ds-fs-xs);font-weight:var(--ds-fw-medium)}
 html[data-ds] .chip.ac{background:var(--ds-accent-soft);color:var(--ds-accent)}
 html[data-ds] .chip.ok{background:var(--ds-ok-soft);color:var(--ds-ok)}

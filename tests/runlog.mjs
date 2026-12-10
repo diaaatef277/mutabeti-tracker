@@ -52,7 +52,14 @@ const only = selected.join(',');
 if (process.env.RUNLOG_COUNT_FILE) { try { fs.writeFileSync(process.env.RUNLOG_COUNT_FILE, String(selected.length)); } catch (e) { } }
 console.log(`blocks selected: ${selected.length}${sliceArg ? ' (slice ' + sliceArg + ')' : ''} of ${blockNames.length} in tests/index.html`);
 const target = `http://127.0.0.1:${port}/tests/` + (only ? '?only=' + encodeURIComponent(only) : '');
-let targets; for (let i = 0; i < 50; i++) { try { targets = await (await fetch(`http://127.0.0.1:${dbg}/json/new?` + encodeURIComponent(target), { method: 'PUT' })).json(); break; } catch { await sleep(200); } }
+// A runner can take longer than ten seconds to open Chrome's debug port, and a run that gave up there failed on the
+// harness rather than on a block. The deadline is wall clock, not a count of tries, and each try is bounded too, so a
+// request that hangs cannot outlast it. Then say which it was.
+let targets; const portDeadline = Date.now() + 60000;
+while (!targets && Date.now() < portDeadline) {
+  try { targets = await (await fetch(`http://127.0.0.1:${dbg}/json/new?` + encodeURIComponent(target), { method: 'PUT', signal: AbortSignal.timeout(5000) })).json(); } catch { await sleep(200); }
+}
+if (!targets || !targets.webSocketDebuggerUrl) { console.error(`Chrome did not open its debug port on ${dbg} within 60s, so no block ran.`); proc.kill(); server.close(); process.exit(3); }
 const ws = new WebSocket(targets.webSocketDebuggerUrl); await new Promise(r => ws.onopen = r);
 let id = 0; const pending = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) pending.get(d.id)(d); };
 const ev = expr => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true } })); });

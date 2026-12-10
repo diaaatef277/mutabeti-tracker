@@ -2338,6 +2338,161 @@ await T('T90 restoring a snapshot identical to the saved state still drops the d
     const after = field();
     log(!!after && after.value !== 'مسودة هتتبدل', 'T90g a replacement with different bytes still redraws the focused form', after ? JSON.stringify(after.value) : 'no field');
   });
+  // The tasks page shows the filtered list ten at a time, and the day chips filter by the day a task falls on.
+
+await T('T91 the tasks page pages ten at a time and filters by day', async () => {
+    const day = new Date();
+    const iso = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+    const shift = n => { const x = new Date(day.getTime()); x.setDate(x.getDate() + n); return iso(x); };
+    const mk = (id, title, extra) => Object.assign(item(id, title), extra);
+    const items = [];
+    for (let i = 1; i <= 12; i++) items.push(mk('d' + i, 'يومي ' + i, { freq: 'daily' }));
+    const wd = (day.getDay() + 3) % 7;
+    for (let i = 1; i <= 3; i++) items.push(mk('w' + i, 'أسبوعي ' + i, { freq: 'weekly', wd: String(wd) }));
+    items.push(mk('o1', 'متأخرة 1', { freq: 'once', due: shift(-2) }));
+    items.push(mk('o2', 'متأخرة 2', { freq: 'once', due: shift(-5) }));
+    items.push(Object.assign(mk('o3', 'متأخرة خلصت', { freq: 'once', due: shift(-3) }), { done: { once: true } }));
+    items.push(mk('t1', 'النهارده 1', { freq: 'once', due: shift(0) }));
+    items.push(mk('t2', 'النهارده 2', { freq: 'once', due: shift(0) }));
+    items.push(mk('nd', 'من غير تاريخ', { freq: 'once' }));
+    items.push(mk('tm', 'بكرة', { freq: 'once', due: shift(1) }));
+    const { w, d } = await boot({ mutabeti_v2: j(baseState(items)), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    w.__app.go('#/tasks'); await sleep(900);
+    const rows = () => [...d.querySelectorAll('#task-results .box.list .row')];
+    const pager = () => (d.querySelector('#task-results .chips .muted') || {}).textContent || '';
+    const titles = () => rows().map(r => (r.querySelector('.t a') || {}).textContent || '').join('|');
+    log(rows().length === 10, 'T91a the first page holds ten rows', String(rows().length));
+    log(/1-10/.test(pager()) && /22/.test(pager()), 'T91b the pager says which rows are shown out of the total', pager());
+    const next = d.querySelector('[data-act="tpage"][data-v="next"]');
+    log(!!next, 'T91c a next control exists');
+    if (next) next.click(); await sleep(600);
+    log(rows().length === 10 && /11-20/.test(pager()), 'T91d the next page holds the following ten rows', String(rows().length) + ' ' + pager());
+    const n2 = d.querySelector('[data-act="tpage"][data-v="next"]');
+    if (n2) n2.click(); await sleep(600);
+    log(rows().length === 2 && /21-22/.test(pager()), 'T91e the last page holds the rest', String(rows().length) + ' ' + pager());
+    const n3 = d.querySelector('[data-act="tpage"][data-v="next"]');
+    log(!!n3 && n3.disabled, 'T91f next is disabled on the last page', n3 ? String(n3.disabled) : 'missing');
+    // A chip filters the whole list and starts again at the first page.
+    d.querySelector('[data-act="tday"][data-v="overdue"]').click(); await sleep(700);
+    log(rows().length === 2 && /1-2/.test(pager()), 'T91g overdue shows only the incomplete past-due tasks and resets to page one', String(rows().length) + ' ' + pager());
+    log(/متأخرة 1/.test(titles()) && /متأخرة 2/.test(titles()) && !/متأخرة خلصت/.test(titles()), 'T91h a past-due task already done is not overdue', titles());
+    // A recurring task answers for the day it falls on, so every daily task is on tomorrow as well.
+    d.querySelector('[data-act="tday"][data-v="tomorrow"]').click(); await sleep(700);
+    const tmTotal = /13/.test(pager());
+    const tn = d.querySelector('[data-act="tpage"][data-v="next"]');
+    if (tn) tn.click(); await sleep(600);
+    log(tmTotal && /بكرة/.test(titles()), 'T91i tomorrow counts the daily tasks and the one due tomorrow', pager() + ' | ' + titles());
+    d.querySelector('[data-act="tday"][data-v="today"]').click(); await sleep(700);
+    log(/14/.test(pager()) && !/من غير تاريخ/.test(titles()), 'T91j today leaves out a task with no due date', pager());
+    d.querySelector('[data-act="tday"][data-v="all"]').click(); await sleep(700);
+    const ndPage = (() => { for (let i = 0; i < 3; i++) { const t = titles(); if (/من غير تاريخ/.test(t)) return true; const b = d.querySelector('[data-act="tpage"][data-v="next"]'); if (!b || b.disabled) break; b.click(); return null; } return false; })();
+    await sleep(600);
+    const allTitles = (() => { const out = []; const seen = new Set(); for (let i = 0; i < 4; i++) { const t = titles(); if (seen.has(t)) break; seen.add(t); out.push(t); const b = d.querySelector('[data-act="tpage"][data-v="next"]'); if (!b || b.disabled) break; b.click(); } return out.join('|'); })();
+    log(/من غير تاريخ/.test(allTitles), 'T91k a task with no due date is still listed under all', allTitles.slice(0, 80));
+    // Rows disappearing must not leave the page empty.
+    w.__app.state.items = w.__app.state.items.filter(x => x.id !== 'nd' && x.id !== 'tm');
+    w.__app.render(); await sleep(700);
+    const pgText = pager();
+    log(rows().length === 10 && /21-22/.test(pgText) === false && /11-20/.test(pgText), 'T91l a page that lost its rows falls back to a page that has some', String(rows().length) + ' ' + pgText);
+    // The tick answers for today whatever chip is showing, because today is the only day a completion is recorded on.
+    // A task done today therefore reads done under Tomorrow as well, and the tick carries a small label saying which
+    // day it counts.
+    const todayKey = iso(day), tmKey = shift(1);
+    const d1 = w.__app.state.items.find(x => x.id === 'd1');
+    d1.done = {}; d1.done[todayKey] = true;
+    w.__app.state.items.push(mk('tm2', 'بكرة ٢', { freq: 'once', due: shift(1) }));
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="tomorrow"]').click(); await sleep(700);
+    const rowOf = id => rows().find(r => (((r.querySelector('[data-act="tick"]') || {}).dataset) || {}).id === id);
+    const r1 = rowOf('d1');
+    log(!!r1 && r1.classList.contains('done'), 'T91m a task done today reads done under tomorrow, because the tick counts today', r1 ? r1.className : 'no row');
+    const tmMark = r1 && r1.querySelector('.ckday');
+    log(!!tmMark && /النهارده/.test(tmMark.textContent), 'T91t a tick shown under another day says which day it counts', tmMark ? tmMark.textContent : 'missing');
+    const ck = r1 && r1.querySelector('[data-act="tick"]');
+    if (ck) ck.click();
+    await sleep(800);
+    const d1b = w.__app.state.items.find(x => x.id === 'd1');
+    log(!!d1b && !!d1b.done && !d1b.done[todayKey] && !d1b.done[tmKey], 'T91n the checked tick under tomorrow takes back today\'s completion and never touches tomorrow', JSON.stringify(d1b && d1b.done));
+    // Pressing it again puts today's completion back, and tomorrow's key is still untouched.
+    const ck2 = (rowOf('d1') || { querySelector: () => null }).querySelector('[data-act="tick"]');
+    if (ck2) ck2.click();
+    await sleep(800);
+    const d1c = w.__app.state.items.find(x => x.id === 'd1');
+    log(!!d1c && !!d1c.done && !!d1c.done[todayKey] && !d1c.done[tmKey], 'T91u a tick under tomorrow records today and never tomorrow', JSON.stringify(d1c && d1c.done));
+    d.querySelector('[data-act="tday"][data-v="today"]').click(); await sleep(700);
+    const rT = rowOf('d1');
+    log(!!rT && rT.classList.contains('done') && !rT.querySelector('.ckday'), 'T91v the tick under today needs no label', rT ? rT.className : 'no row');
+    // Every other chip says which day the tick counts, including the ones whose occurrence resolves to today: This week
+    // and Overdue filter the list by a period, so a date comparison would have said nothing there.
+    d.querySelector('[data-act="tday"][data-v="week"]').click(); await sleep(700);
+    const wkRows = rows();
+    const wkBare = wkRows.filter(r => !r.querySelector('.ckday')).length;
+    log(wkRows.length > 0 && wkBare === 0, 'T91x every tick under this week says which day it counts', String(wkRows.length) + ' rows, ' + wkBare + ' without the label');
+    d.querySelector('[data-act="tday"][data-v="overdue"]').click(); await sleep(700);
+    const odRows = rows();
+    const odHead = (d.querySelector('#task-results h2 small') || {}).textContent || '';
+    const odBare = odRows.filter(r => !r.querySelector('.ckday')).length;
+    log(odRows.length === 2 && odBare === 0 && /^0\/2/.test(odHead), 'T91y every tick under overdue says which day it counts, and the header agrees with its rows', odRows.length + ' rows, ' + odBare + ' without, header ' + odHead);
+    // A recurring task that is not done yet: the tick under Tomorrow has to store today's key, not tomorrow's.
+    const d2i = w.__app.state.items.find(x => x.id === 'd2');
+    if (d2i) d2i.done = {};
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="tomorrow"]').click(); await sleep(700);
+    const d2Row = rowOf('d2'), d2Ck = d2Row && d2Row.querySelector('[data-act="tick"]');
+    if (d2Ck) d2Ck.click();
+    await sleep(800);
+    const d2b = w.__app.state.items.find(x => x.id === 'd2');
+    log(!!d2b && !!d2b.done && !!d2b.done[todayKey] && !d2b.done[tmKey], 'T91s a recurring task ticked under tomorrow stores today\'s completion', JSON.stringify(d2b && d2b.done));
+    // The same rule for a task that only happens once: the completion date is today, not the day the chip shows.
+    // It sits on the second page of tomorrow's list, so page to it first.
+    const tnx = d.querySelector('[data-act="tpage"][data-v="next"]');
+    if (tnx && !tnx.disabled) { tnx.click(); await sleep(600); }
+    const tmRow = rowOf('tm2'), tmCk = tmRow && tmRow.querySelector('[data-act="tick"]');
+    if (tmCk) tmCk.click();
+    await sleep(800);
+    const tmItem = w.__app.state.items.find(x => x.id === 'tm2');
+    const tmLog = (w.__app.state.log || []).filter(l => l.id === 'tm2').pop();
+    log(!!tmItem && tmItem.doneDate === todayKey && !!tmLog && tmLog.d === todayKey, 'T91r a task ticked under tomorrow keeps today as its completion date', String(tmItem && tmItem.doneDate) + ' | log=' + String(tmLog && tmLog.d));
+    // The case the review named: a past day picked by hand. The row reads done, because the tick counts today, and it
+    // says so, or the control looks like it answers for the day on screen.
+    w.__app.state.items.push(mk('past1', 'قديم', { freq: 'once', due: shift(-3), done: { once: true }, doneDate: todayKey }));
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="custom"]').click(); await sleep(600);
+    const dp = d.getElementById('tdaydate');
+    const setvp = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set;
+    setvp.call(dp, shift(-3)); dp.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(800);
+    let rp = rowOf('past1');
+    for (let i = 0; i < 3 && !rp; i++) { const nb = d.querySelector('[data-act="tpage"][data-v="next"]'); if (!nb || nb.disabled) break; nb.click(); await sleep(500); rp = rowOf('past1'); }
+    log(!!rp && rp.classList.contains('done') && !!rp.querySelector('.ckday'), 'T91w under a past day a task done today reads done and its tick says today', rp ? rp.className + ' | ' + ((rp.querySelector('.ckday') || {}).textContent || '') : 'no row');
+    // The picked date has to survive into the delegated handler, or the list never filters on it.
+    w.__app.state.items.push(mk('fx', 'بعيد', { freq: 'once', due: shift(30) }));
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="custom"]').click(); await sleep(600);
+    const di = d.getElementById('tdaydate');
+    log(!!di, 'T91o the custom chip offers a date field', di ? 'yes' : 'missing');
+    // The date is set the way the picker sets it, through the native setter, so React's own value tracker sees the
+    // edit and a controlled field would be put back to its rendered value before the delegated handler reads it.
+    if (di) { const setv = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set; setv.call(di, shift(30)); di.dispatchEvent(new w.Event('input', { bubbles: true })); di.dispatchEvent(new w.Event('change', { bubbles: true })); }
+    await sleep(800);
+    let seenFar = /بعيد/.test(titles());
+    for (let i = 0; i < 3 && !seenFar; i++) { const nb = d.querySelector('[data-act="tpage"][data-v="next"]'); if (!nb || nb.disabled) break; nb.click(); await sleep(500); seenFar = /بعيد/.test(titles()); }
+    log(seenFar, 'T91p the chosen date filters the list to that day', String(rows().length) + ' ' + titles());
+    // The list has to follow the picked date in the same tick. A redraw on a timer would leave the previous day's
+    // rows on screen while the tick handler already answers for the new day.
+    w.__app.state.items.push(mk('fx2', 'بعيد ٢', { freq: 'once', due: shift(29) }));
+    w.__app.state.items.push(mk('fx3', 'بعيد ٣', { freq: 'once', due: shift(29) }));
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="custom"]').click(); await sleep(600);
+    const di3 = d.getElementById('tdaydate');
+    const setv3 = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set;
+    setv3.call(di3, shift(30)); di3.dispatchEvent(new w.Event('input', { bubbles: true }));
+    await sleep(400);
+    const pBefore = pager();
+    setv3.call(di3, shift(29)); di3.dispatchEvent(new w.Event('input', { bubbles: true }));
+    const pAfter = pager();
+    log(pAfter !== pBefore && /من 14/.test(pAfter), 'T91q the list follows the picked date at once, so a tick cannot land on the day before', pBefore + ' -> ' + pAfter);
+  });
 
     // A filter that names a block that does not exist must not look like a green run.
   const missed = only.filter(o => !ran.has(o));

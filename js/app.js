@@ -243,9 +243,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const subChip = t => { const p = subPct(t); if (p == null) return ''; const l = t.todos; return `<span class="sp" title="${p}%"><span class="chip ${p >= 100 ? 'ok' : 'ac'}">${l.filter(x => x.d).length}/${l.length} · ${p}%</span><span class="bar ${p >= 100 ? 'ok' : ''}"><i style="width:${p}%"></i></span></span>`; };
   const subtaskChip = t => { const a = Array.isArray(t.subtasks) ? t.subtasks : []; if (!a.length) return ''; const n = a.filter(x => x.done).length, p = Math.round(n / a.length * 100); return `<span class="chip ${p === 100 ? 'ok' : 'ac'}" title="المهام الفرعية المستقلة">🧩 ${n}/${a.length}</span>`; };
   const rowActs = id => `<span class="ra"><button class="ib2" data-act="redit" data-id="${id}" aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id="${id}" aria-label="حذف">🗑</button></span>`;
-  const taskRow = (t, d) => {
+  // The tick answers for today whatever day the screen is showing, because today is the only day a completion is
+  // recorded on. Under another day's chip it says so, so the control names the day it writes.
+  // The tooltip is the same word as the label, so it is translated wherever the label is and no Arabic reaches the
+  // English screen through an attribute.
+  const tickDay = lab => (lab ? `<span class="ckday" title="${lab}">${lab}</span>` : '');
+  const taskRow = (t, d, lab) => {
     const done = C.isDone(t, d), st = C.streak(t, d);
-    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
+    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button>${tickDay(lab)}<div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
   };
 
   // ---------- views ----------
@@ -392,41 +397,113 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     return { title: X('العادات', 'Habits'), sub: X(k.td + ' عادات النهارده · ' + k.dn + ' خلصت', k.td + ' habits today · ' + k.dn + ' done'), btn: { t: 'habit', label: X('＋ عادة جديدة', '＋ New habit') },
       stats: [{ l: X('عادات النهارده', 'Today'), n: k.dn + '/' + k.td }, { l: X('أطول سلسلة', 'Best streak'), n: k.bs ? '🔥 ' + k.bs : '0' }, { l: X('كل العادات', 'All habits'), n: String(k.all) }] };
   }
-  let tf = { freq: 'all', cat: 'all', q: '' }; let qaFreq = 'daily';
-  function taskVM(t, d) {
+  let tf = { freq: 'all', cat: 'all', q: '', day: 'all', dayDate: '', page: 1 }; let qaFreq = 'daily';
+  // The Tasks page shows the filtered list ten at a time. The day chips filter by the day a task falls on, so a
+  // recurring task answers for its occurrence day, and a one-off task with no due date belongs to All only.
+  const TPAGE = 10;
+  const TDAY = [['all', 'الكل', 'All'], ['today', 'النهارده', 'Today'], ['tomorrow', 'بكرة', 'Tomorrow'], ['overdue', 'المتأخرة', 'Overdue'], ['week', 'الأسبوع ده', 'This week'], ['custom', 'تاريخ', 'Date']];
+  function tDayMatch(t, d) {
+    if (tf.day === 'all') return true;
+    const today = C.ymd(d), tomorrow = C.ymd(C.addDays(d, 1)), ws = C.weekStart(d);
+    // A one-off task belongs to the day it is due, not to every day after it, so a past-due one is not "tomorrow".
+    if (t.freq === 'once') {
+      if (!t.due) return false;
+      if (tf.day === 'today') return t.due === today;
+      if (tf.day === 'tomorrow') return t.due === tomorrow;
+      if (tf.day === 'overdue') return t.due < today && !C.isDone(t, d);
+      if (tf.day === 'week') return t.due >= C.ymd(ws) && t.due <= C.ymd(C.addDays(ws, 6));
+      if (tf.day === 'custom') return !!tf.dayDate && t.due === tf.dayDate;
+      return true;
+    }
+    // A recurring task answers for the day it falls on.
+    if (tf.day === 'today') return C.showsToday(t, d);
+    if (tf.day === 'tomorrow') return C.showsToday(t, C.addDays(d, 1));
+    if (tf.day === 'overdue') return false;
+    if (tf.day === 'week') { for (let i = 0; i < 7; i++) { if (C.showsToday(t, C.addDays(ws, i))) return true; } return false; }
+    if (tf.day === 'custom') return !!tf.dayDate && C.showsToday(t, C.parse(tf.dayDate));
+    return true;
+  }
+  // The day the chip is showing: which rows are listed, never what a row shows. A row always shows today's completion,
+  // because the tick always records today. A task marked done is recorded with today's real date, whatever filter is
+  // showing, so the activity log and the monthly report never take a tick on a day that has not happened. The due date
+  // stays as scheduled, and the only thing that dates a completion by hand is him editing that date.
+  function tOccDate() {
+    const d = now();
+    if (tf.day === 'tomorrow') return C.addDays(d, 1);
+    if (tf.day === 'custom' && tf.dayDate) return C.parse(tf.dayDate);
+    return d;
+  }
+  // One page of the filtered list, never past the end: a filter or a deletion that empties the current page falls
+  // back to the last page that still has rows.
+  function tPageOf(list) {
+    const total = list.length, pages = Math.max(1, Math.ceil(total / TPAGE));
+    if (tf.page > pages) tf.page = pages;
+    if (tf.page < 1) tf.page = 1;
+    const from = (tf.page - 1) * TPAGE;
+    return { total, pages, page: tf.page, from, to: Math.min(total, from + TPAGE), rows: list.slice(from, from + TPAGE) };
+  }
+  function taskVM(t, d, lab) {
     const done = C.isDone(t, d), st = C.streak(t, d);
     const l = t.todos || []; const sp = l.length ? Math.round(l.filter(x => x.d).length / l.length * 100) : null;
     const sa = Array.isArray(t.subtasks) ? t.subtasks : []; const sn = sa.filter(x => x.done).length;
-    return { id: t.id, title: t.title, done, prio: prioOf(t), muted: (FREQ.find(f => f[0] === t.freq) || FREQ[0])[1] + (t.cat ? ' · ' + t.cat : '') + (t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''), streak: st ? '🔥 ' + st : '', sub: sp == null ? null : { text: l.filter(x => x.d).length + '/' + l.length + ' · ' + sp + '%', p: sp }, subt: sa.length ? { text: '🧩 ' + sn + '/' + sa.length, p: Math.round(sn / sa.length * 100) } : null };
+    return { id: t.id, title: t.title, done, today: lab || null, prio: prioOf(t), muted: (FREQ.find(f => f[0] === t.freq) || FREQ[0])[1] + (t.cat ? ' · ' + t.cat : '') + (t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''), streak: st ? '🔥 ' + st : '', sub: sp == null ? null : { text: l.filter(x => x.d).length + '/' + l.length + ' · ' + sp + '%', p: sp }, subt: sa.length ? { text: '🧩 ' + sn + '/' + sa.length, p: Math.round(sn / sa.length * 100) } : null };
   }
   function tasksData() {
-    const d = now(); const all = ofType('task');
+    // The label follows the chip, not a date comparison: This week, Overdue and a picked day all resolve their
+    // occurrence to today, so a date comparison would say nothing where the list is still filtered to another period.
+    const d = now(), occ = tOccDate(), lab = tf.day === 'today' ? '' : X('النهارده', 'today'); const all = ofType('task');
     const cats = [...new Set(all.map(t => t.cat).filter(Boolean))];
-    let list = all.filter(t => (tf.freq === 'all' || (tf.freq === 'today' ? C.showsToday(t, d) : tf.freq === 'overdue' ? (t.freq === 'once' && t.due && t.due < C.ymd(d) && !C.isDone(t, d)) : t.freq === tf.freq)) && (tf.cat === 'all' || t.cat === tf.cat) && (!tf.q || t.title.toLowerCase().includes(tf.q.toLowerCase())));
-    const groups = [];
-    FREQ.forEach(([f, l]) => {
+    let list = all.filter(t => (tf.freq === 'all' || (tf.freq === 'today' ? C.showsToday(t, d) : tf.freq === 'overdue' ? (t.freq === 'once' && t.due && t.due < C.ymd(d) && !C.isDone(t, d)) : t.freq === tf.freq)) && (tf.cat === 'all' || t.cat === tf.cat) && (!tf.q || t.title.toLowerCase().includes(tf.q.toLowerCase())) && tDayMatch(t, d));
+    // The order the page is cut from: group order by frequency, sorted inside each group, so a page keeps the sort.
+    const ordered = [], tally = {};
+    FREQ.forEach(([f]) => {
       const g = list.filter(t => t.freq === f); if (!g.length) return;
       if (tf.sort === 'prio') g.sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
       const dn = g.filter(t => C.isDone(t, d)).length;
-      groups.push({ f, title: l + ' ', counts: dn + '/' + g.length + ' (' + Math.round(dn / g.length * 100) + '%)', tasks: g.map(t => taskVM(t, d)) });
+      tally[f] = { dn, len: g.length };
+      ordered.push(...g);
     });
-    return { head: tasksHead(), qaFreq, q: tf.q, sort: tf.sort || 'def', freq: tf.freq, cat: tf.cat, cats, groups, freqOpts: FREQ.map(([f, l]) => [f, l]) };
+    const pg = tPageOf(ordered), groups = [];
+    FREQ.forEach(([f, l]) => {
+      const g = pg.rows.filter(t => t.freq === f); if (!g.length) return;
+      const c = tally[f];
+      groups.push({ f, title: l + ' ', counts: c.dn + '/' + c.len + ' (' + Math.round(c.dn / c.len * 100) + '%)', tasks: g.map(t => taskVM(t, d, lab)) });
+    });
+    return { head: tasksHead(), qaFreq, q: tf.q, sort: tf.sort || 'def', freq: tf.freq, cat: tf.cat, cats, day: tf.day, dayDate: tf.dayDate, groups, freqOpts: FREQ.map(([f, l]) => [f, l]),
+      dayOpts: TDAY.map(([v, ar, en]) => [v, X(ar, en)]), pager: pg.total ? { total: pg.total, pages: pg.pages, page: pg.page, prev: X('السابق', 'Prev'), next: X('التالي', 'Next'), text: tPagerText(pg) } : null };
+  }
+  // The chips and the pager, as strings for the old template; the React screen builds the same buttons.
+  function tDayChipsHtml() {
+    return `<div class="chips">${TDAY.map(([v, ar, en]) => `<button class="${tf.day === v ? 'on' : ''}" data-act="tday" data-v="${v}">${X(ar, en)}</button>`).join('')}</div>${tf.day === 'custom' ? `<div class="tool"><input type="date" id="tdaydate" value="${esc(tf.dayDate || '')}" aria-label="${X('تاريخ', 'Date')}"></div>` : ''}`;
+  }
+  function tPagerText(p) { return X('عرض', 'Showing') + ' ' + (p.from + 1) + '-' + p.to + ' ' + X('من', 'of') + ' ' + p.total + ' · ' + X('صفحة', 'Page') + ' ' + p.page + '/' + p.pages; }
+  function tPagerHtml(p) {
+    if (!p.total) return '';
+    return `<div class="chips" style="align-items:center;justify-content:space-between"><button class="btn sm" data-act="tpage" data-v="prev"${p.page <= 1 ? ' disabled' : ''}>${X('السابق', 'Prev')}</button><span class="muted">${tPagerText(p)}</span><button class="btn sm" data-act="tpage" data-v="next"${p.page >= p.pages ? ' disabled' : ''}>${X('التالي', 'Next')}</button></div>${p.pages > 1 ? `<div class="chips">${Array.from({ length: p.pages }, (_, i) => i + 1).map(n => `<button class="${n === p.page ? 'on' : ''}" data-act="tpage" data-v="${n}">${n}</button>`).join('')}</div>` : ''}`;
   }
   function tasks() {
-    const d = now(); const all = ofType('task');
+    const d = now(), occ = tOccDate(), lab = tf.day === 'today' ? '' : X('النهارده', 'today'); const all = ofType('task');
     const cats = [...new Set(all.map(t => t.cat).filter(Boolean))];
-    let list = all.filter(t => (tf.freq === 'all' || (tf.freq === 'today' ? C.showsToday(t, d) : tf.freq === 'overdue' ? (t.freq === 'once' && t.due && t.due < C.ymd(d) && !C.isDone(t, d)) : t.freq === tf.freq)) && (tf.cat === 'all' || t.cat === tf.cat) && (!tf.q || t.title.toLowerCase().includes(tf.q.toLowerCase())));
-    const chip = (k, v, l, cur) => `<button class="${cur === v ? 'on' : ''}" data-act="${k}" data-v="${v}">${l}</button>`;
-    const groups = FREQ.map(([f, l]) => {
-      const g = list.filter(t => t.freq === f); if (!g.length) return '';
+    let list = all.filter(t => (tf.freq === 'all' || (tf.freq === 'today' ? C.showsToday(t, d) : tf.freq === 'overdue' ? (t.freq === 'once' && t.due && t.due < C.ymd(d) && !C.isDone(t, d)) : t.freq === tf.freq)) && (tf.cat === 'all' || t.cat === tf.cat) && (!tf.q || t.title.toLowerCase().includes(tf.q.toLowerCase())) && tDayMatch(t, d));
+    const ordered = [], tally = {};
+    FREQ.forEach(([f]) => {
+      const g = list.filter(t => t.freq === f); if (!g.length) return;
       if (tf.sort === 'prio') g.sort((a, b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
       const dn = g.filter(t => C.isDone(t, d)).length;
-      return `<h2>${l} <small class="muted">${dn}/${g.length} (${Math.round(dn / g.length * 100)}%)</small></h2><div class="box list">${g.map(t => taskRow(t, d)).join('')}</div>`;
-    }).join('');
+      tally[f] = { dn, len: g.length };
+      ordered.push(...g);
+    });
+    const pg = tPageOf(ordered);
+    const groups = FREQ.map(([f, l]) => {
+      const g = pg.rows.filter(t => t.freq === f); if (!g.length) return '';
+      const dn = tally[f].dn, len = tally[f].len;
+      return `<h2>${l} <small class="muted">${dn}/${len} (${Math.round(dn / len * 100)}%)</small></h2><div class="box list">${g.map(t => taskRow(t, d, lab)).join('')}</div>`;
+    }).join('') + tPagerHtml(pg);
     return `${phHtml(tasksHead())}
     <div class="qa"><input id="qat" placeholder="＋ اكتب مهمة جديدة واضغط Enter" maxlength="200"><select id="qaf" aria-label="التكرار">${FREQ.map(([f, l]) => `<option value="${f}" ${f === qaFreq ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="qadd">إضافة</button></div>
     <div class="tool"><input type="search" id="tq" placeholder="ابحث في المهام" value="${esc(tf.q)}"></div>
     <div class="fsel"><select data-fsel="tsort" aria-label="ترتيب"><option value="def"${(tf.sort || 'def') === 'def' ? ' selected' : ''}>ترتيب: الافتراضي</option><option value="prio"${tf.sort === 'prio' ? ' selected' : ''}>ترتيب: الأولوية</option></select><select data-fsel="tfreq" aria-label="التكرار"><option value="all"${tf.freq === 'all' ? ' selected' : ''}>كل التكرارات</option><option value="today"${tf.freq === 'today' ? ' selected' : ''}>النهارده</option><option value="overdue"${tf.freq === 'overdue' ? ' selected' : ''}>المتأخرة</option>${FREQ.map(([f, l]) => `<option value="${f}"${tf.freq === f ? ' selected' : ''}>${l}</option>`).join('')}</select>${cats.length ? `<select data-fsel="tcat" aria-label="التصنيف"><option value="all">كل التصنيفات</option>${cats.map(c => `<option value="${esc(c)}"${tf.cat === c ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}</div>
+    ${tDayChipsHtml()}
     <div id="task-results">${groups || '<div class="empty"><b>📝</b>مفيش مهام هنا. اكتب مهمة في المربع اللي فوق واضغط «إضافة»</div>'}</div>`;
   }
 
@@ -2808,7 +2885,15 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const a = b.dataset.act, id = b.dataset.id, d = now();
     const it = id && find(id);
     switch (a) {
-      case 'tick': C.toggleTask(state, it, location.hash === '#/day' ? C.parse(dayViewDate || C.ymd(now())) : d); save(); if ((location.hash || '#/') === '#/tasks') updateTaskResults(); else render(); break;
+      case 'tday': { tf.day = b.dataset.v || 'all'; tf.page = 1; render(); break; }
+      case 'tpage': { const v = b.dataset.v; if (v === 'prev') tf.page--; else if (v === 'next') tf.page++; else tf.page = +v || 1; render(); break; }
+      case 'tick': {
+        // The tick answers for today whatever day chip is showing, so it toggles today's completion in both directions
+        // and never writes another day. A row under another day says so with its own label, so the box a press changes
+        // is the box on screen. The calendar's own day view keeps its date, because there the date is the screen.
+        C.toggleTask(state, it, location.hash === '#/day' ? C.parse(dayViewDate || C.ymd(now())) : d);
+        save(); if ((location.hash || '#/') === '#/tasks') updateTaskResults(); else render(); break;
+      }
       case 'bump': {
         const dl = +b.dataset.d;
         if (it.type === 'playlist') C.bump(it, 'watched', 'total', dl); else C.bump(it, 'read', 'pages', dl);
@@ -2941,7 +3026,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     if (e.target.id === 'day-date') { const iso = dateVal(e.target); if (iso === null) return; if (iso) { dayViewDate = iso; render(); } return; }
     if (e.target.dataset && e.target.dataset.subtaskEdit) { const it0 = find(e.target.dataset.id), st = it0 && (it0.subtasks || []).find(x => x.id === e.target.dataset.subtaskEdit), v = e.target.value.trim(); if (st && v) { st.t = v.slice(0,500); st.updated = Date.now(); save(); } else if (st) { e.target.value = st.t; toast('اكتب اسم المهمة الفرعية'); } return; }
-    if (e.target.dataset && e.target.dataset.fsel) { const d = e.target.dataset, v = e.target.value, q0 = qs[d.k] || {}; if (d.fsel === 'ctype') qs[d.k] = Object.assign(q0, { t: v, st: 'all' }); else if (d.fsel === 'cst') qs[d.k] = Object.assign(q0, { st: v }); else if (d.fsel === 'cgn') qs[d.k] = Object.assign(q0, { g: v }); else if (d.fsel === 'cpl') qs[d.k] = Object.assign(q0, { pl: v }); else if (d.fsel === 'tsort') tf.sort = v; else if (d.fsel === 'tfreq') tf.freq = v; else if (d.fsel === 'tcat') tf.cat = v; else if (d.fsel === 'mxtab') mx.tab = v; else if (d.fsel === 'iper') mx.ip = +v; else if (d.fsel === 'isort') mx.is = v; render(); return; }
+    if (e.target.dataset && e.target.dataset.fsel) { const d = e.target.dataset, v = e.target.value, q0 = qs[d.k] || {}; if (d.fsel === 'ctype') qs[d.k] = Object.assign(q0, { t: v, st: 'all' }); else if (d.fsel === 'cst') qs[d.k] = Object.assign(q0, { st: v }); else if (d.fsel === 'cgn') qs[d.k] = Object.assign(q0, { g: v }); else if (d.fsel === 'cpl') qs[d.k] = Object.assign(q0, { pl: v }); else if (d.fsel === 'tsort') { tf.sort = v; tf.page = 1; } else if (d.fsel === 'tfreq') { tf.freq = v; tf.page = 1; } else if (d.fsel === 'tcat') { tf.cat = v; tf.page = 1; } else if (d.fsel === 'mxtab') mx.tab = v; else if (d.fsel === 'iper') mx.ip = +v; else if (d.fsel === 'isort') mx.is = v; render(); return; }
     if (e.target.dataset && e.target.dataset.te != null && e.target.dataset.id) {
       const it0 = find(e.target.dataset.id); const v0 = e.target.value.trim();
       if (it0 && it0.todos && it0.todos[+e.target.dataset.te]) { if (v0) { it0.todos[+e.target.dataset.te].t = v0; save(); toast('تم التعديل'); } render(); } return;
@@ -2975,7 +3060,11 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.id === 'notes') { const it = find(el.dataset.id); if (it) { it.notes = el.value; clearTimeout(window.__nt); window.__nt = setTimeout(save, 300); } }
-    if (el.id === 'tq') { tf.q = el.value; debounceSearch('tasks', updateTaskResults); }
+    if (el.id === 'tq') { tf.q = el.value; tf.page = 1; debounceSearch('tasks', updateTaskResults); }
+    // The picked date is answered at once, not on a timer: a delayed redraw would leave the previous day's rows on
+    // screen while the tick handler already answers for the new day, so a tick landing in that window would toggle
+    // the wrong day's completion.
+    if (el.id === 'tdaydate') { tf.dayDate = el.value; tf.day = 'custom'; tf.page = 1; updateTaskResults(); }
     if (el.id === 'cq') { const k = el.dataset.k; qs[k] = Object.assign(qs[k] || {}, { q: el.value }); debounceSearch('collection-' + k, () => updateCollectionResults(k)); }
     if (el.id === 'gq') { debounceSearch('global', () => { const q = el.value.trim().toLowerCase(); const box = $('#gres'); if (!box) return; if (!q) { box.innerHTML = ''; return; } const r = state.items.filter(i => (i.title + ' ' + (i.author || '') + ' ' + (i.code || '') + ' ' + (i.cat || '') + ' ' + (i.notes || '') + ' ' + (i.subtasks || []).map(x => x.t).join(' ') + ' ' + (i.linkedNotes || []).map(x => x.text).join(' ')).toLowerCase().includes(q)).slice(0, 8); const xr = mxSearch(q); box.innerHTML = `<div class="box list" style="margin-top:8px">${r.length || xr ? r.map(rowItem).join('') + xr : '<div class="empty">مفيش نتائج</div>'}</div>`; }); }
     if (el.id === 'sname') { state.settings.name = el.value; save(); }
