@@ -418,10 +418,11 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (tf.day === 'custom') return !!tf.dayDate && C.showsToday(t, C.parse(tf.dayDate));
     return true;
   }
-  // The day the screen is speaking about. The day chip decides it, so the done state of a row, the counts in the
-  // group heading and the tick button all answer for the same day: a task already done today is not done tomorrow,
-  // and ticking it there records tomorrow instead of clearing today. All and the other chips keep the current
-  // period, which is what the page has always shown for them.
+  // The day the screen is speaking about: what a row shows and what the group counts say. The chip decides it, so a
+  // task already done today does not read as done under Tomorrow. It does not decide when a tick is recorded: a task
+  // marked done is always recorded with today's real date, whatever filter is showing, so the activity log and the
+  // monthly report never take a tick on a day that has not happened. The due date stays as scheduled, and the only
+  // thing that dates a completion by hand is him editing that date.
   function tOccDate() {
     const d = now();
     if (tf.day === 'tomorrow') return C.addDays(d, 1);
@@ -2880,7 +2881,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     switch (a) {
       case 'tday': { tf.day = b.dataset.v || 'all'; tf.page = 1; render(); break; }
       case 'tpage': { const v = b.dataset.v; if (v === 'prev') tf.page--; else if (v === 'next') tf.page++; else tf.page = +v || 1; render(); break; }
-      case 'tick': C.toggleTask(state, it, location.hash === '#/day' ? C.parse(dayViewDate || C.ymd(now())) : ((location.hash || '#/') === '#/tasks' ? tOccDate() : d)); save(); if ((location.hash || '#/') === '#/tasks') updateTaskResults(); else render(); break;
+      case 'tick': C.toggleTask(state, it, location.hash === '#/day' ? C.parse(dayViewDate || C.ymd(now())) : d); save(); if ((location.hash || '#/') === '#/tasks') updateTaskResults(); else render(); break;
       case 'bump': {
         const dl = +b.dataset.d;
         if (it.type === 'playlist') C.bump(it, 'watched', 'total', dl); else C.bump(it, 'read', 'pages', dl);
