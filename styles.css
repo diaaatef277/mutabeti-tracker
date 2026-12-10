@@ -336,8 +336,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 /* Stage 4: weekly timeline and focus analytics */
 .week-nav{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
 .week-nav .range{font-weight:700;flex:1;text-align:center;min-width:160px}
-.week-timeline{display:grid;grid-template-columns:repeat(7,minmax(160px,1fr));gap:8px;overflow-x:auto;padding-bottom:8px;direction:rtl}
-.wt-day{background:var(--bg2);border:1px solid var(--bd);border-radius:10px;min-width:160px;padding:8px}
+.week-timeline{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;padding-bottom:8px;direction:rtl}
+.wt-day{background:var(--bg2);border:1px solid var(--bd);border-radius:10px;min-width:0;padding:8px}
 .wt-day.today{border-color:var(--ac)}
 .wt-head{display:flex;justify-content:space-between;align-items:center;gap:6px;padding-bottom:7px;border-bottom:1px solid var(--bd);font-weight:700}
 .wt-events{display:flex;flex-direction:column;gap:7px;padding-top:8px;min-height:56px}
@@ -352,6 +352,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .analytics-bar i{display:block;height:100%;background:var(--ac);border-radius:9px}
 .import-preview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:10px 0}
 .import-preview-grid .box{padding:10px}
+/* Seven days across only fit the column on a wide screen: below that the week wraps to four columns and two rows
+   rather than scrolling sideways, and a phone stacks it to one column. Every day stays visible at every width. */
+@media(max-width:1400px){.week-timeline{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:680px){/* A phone cannot show seven 175px columns, so the week stacks: one row per day, every day visible, no sideways scroll. */.week-timeline{grid-template-columns:minmax(0,1fr);gap:8px;overflow-x:visible}.wt-day{min-width:0}.wt-head{font-size:14px}.analytics-table{font-size:12px}.analytics-table th,.analytics-table td{padding:7px 5px}}
 
 
