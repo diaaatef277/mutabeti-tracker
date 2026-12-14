@@ -205,6 +205,18 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return;
     const v = dmyOf(el.value); t.value = v; t.classList.toggle('ph', !v); w.classList.toggle('hasval', !!v);
   };
+  // The money draft keeps its own copy of its date (mx.draft.d) and only ever heard about input events, so a picker
+  // that reported a date and then put the old one back without firing anything left that copy on a date nobody could
+  // see: leaving the field put his box back in step with the device input, the draft did not move, and Save writes the
+  // draft. Every place the box is put back in step now moves the draft with it, so the date on screen is the date that
+  // gets written. A half-typed segment reports null, which is not a date, so it leaves the draft's date alone.
+  const dtDraftSync = el => {
+    const k = el && el.dataset ? el.dataset.mxi : null;
+    if (k !== 'dd' || !mx.draft) return;
+    const v = dateVal(el);
+    if (v === null || mx.draft.d === v) return;
+    mx.draft.d = v; updDraft();
+  };
   // Digits in, slashes out: 15122026 and 15/12/2026 both come out as 15/12/2026. Arabic-Indic and Persian digits are
   // the same digits, so an Arabic keyboard or a pasted date types the same way instead of losing its digits.
   const dmyDigits = s => String(s == null ? '' : s)
@@ -2159,6 +2171,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const el = e.target;
     if (!el || !el.matches || !el.matches('.dtwrap input[type=date]')) return;
     dtSync(el);
+    dtDraftSync(el);
     if (ev === 'change' && el === document.activeElement) { e.stopPropagation(); el.__dtHeld = true; }
   }, true));
   document.addEventListener('focusout', e => {
@@ -2171,6 +2184,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     // Whatever the interaction reported or failed to report, the box is put back in step with the input here, so the
     // date on screen is always the date Save will write.
     dtSync(el);
+    dtDraftSync(el);
   }, true);
   // His dd/mm/yyyy box itself. Digits only, the slashes go in as he types, and the ISO value reaches the date input
   // when he leaves the field: a half-typed date is never committed, and a date that is not a real date is refused and

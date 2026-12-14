@@ -2077,6 +2077,44 @@
         } else { log(false, 'T80ao an emptied money-draft date is refused instead of saving the old date', 'no draft date field'); }
       } else { log(false, 'T80ao an emptied money-draft date is refused instead of saving the old date', 'no transaction to edit'); }
     }
+    // A picker that reports a date and then puts the old one back, firing nothing, used to leave the draft holding the
+    // date nobody can see: leaving the field put his box back in step with the device input, the draft kept the date
+    // that was reported and taken back, and Save writes the draft. What he sees and what gets written must agree.
+    w.__app.go('#/money'); await sleep(500);
+    {
+      let editId = null; const diag = [];
+      const badd = d.querySelector('[data-mx="buyadd"]');
+      diag.push('buyadd ' + !!badd);
+      if (badd) {
+        badd.click(); await sleep(350);
+        const amt = d.getElementById('mxb2-a'); if (amt) amt.value = '118';
+        const inm = d.getElementById('mxb2-i'); if (inm) inm.value = 'لبن';
+        const q = d.getElementById('mxb2-q'); if (q) q.value = '2';
+        diag.push('fields ' + !!amt + '/' + !!inm + '/' + !!q);
+        const before = (w.__app.state.exp.tx || []).length;
+        const sv = d.querySelector('[data-mx="bsave2"]'); if (sv) sv.click(); await sleep(450);
+        const tx = w.__app.state.exp.tx || []; editId = tx.length ? tx[tx.length - 1].id : null;
+        diag.push('tx ' + before + '->' + tx.length + ' items ' + (tx.length ? JSON.stringify((tx[tx.length - 1].items || []).length) : '0'));
+      }
+      const row = editId ? d.querySelector('[data-mx="txedit"][data-a="' + editId + '"]') : null;
+      if (row) {
+        row.click(); await sleep(450);
+        const dfield = () => d.querySelector('#mxdraft [data-mxi="dd"]');
+        const dbox = () => { const n = dfield(); return n ? n.closest('.dtwrap').querySelector('.dttext') : null; };
+        if (dfield() && dbox()) {
+          dbox().focus(); dbox().value = '30122026'; dbox().dispatchEvent(new w.Event('input', { bubbles: true }));
+          dbox().blur(); await sleep(300);
+          // the picker reports 05/12, then puts 30/12 back without firing anything
+          dfield().focus(); dfield().value = '2026-12-05'; dfield().dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(200);
+          dfield().value = '2026-12-30'; await sleep(150);
+          dfield().blur(); await sleep(300);
+          const shown = dbox() ? dbox().value : null;
+          const sv2 = d.querySelector('[data-mx="dsave"]'); if (sv2) sv2.click(); await sleep(500);
+          const now = (w.__app.state.exp.tx || []).find(x => x.id === editId) || {};
+          log(shown === '30/12/2026' && now.d === '2026-12-30', 'T80ap a date the picker took back is not what Save writes', 'box ' + JSON.stringify(shown) + ', written ' + String(now.d) + ' :: ' + diag.join(' | '));
+        } else { log(false, 'T80ap a date the picker took back is not what Save writes', 'no draft date field :: ' + diag.join(' | ') + ' | row ' + !!row); }
+      } else { log(false, 'T80ap a date the picker took back is not what Save writes', 'no purchase to edit as a draft :: ' + diag.join(' | ') + ' | row ' + !!row); }
+    }
     })();
 
   });
