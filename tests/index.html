@@ -2125,7 +2125,8 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
     // anywhere on it is a tap on the device control. It is never drawn, so no device date format can show through.
     const nr0 = rect(g.n), wr0 = rect(g.wr);
     log(g.n.type === 'date' && cs(g.n).opacity === '0' && cs(g.n).pointerEvents !== 'none' && Math.abs(nr0.width - wr0.width) <= 1 && Math.abs(nr0.height - wr0.height) <= 1, 'T80b the device date input covers the whole field and is never drawn', g.n.type + ' ' + Math.round(nr0.width) + 'x' + Math.round(nr0.height) + ' in ' + Math.round(wr0.width) + 'x' + Math.round(wr0.height) + ' opacity ' + cs(g.n).opacity);
-    log(!g.wr.querySelector('.dtcal') && !g.wr.querySelector('button') && !!g.i && cs(g.i).pointerEvents === 'none', 'T80c the calendar icon is decoration over the same tap target, not a separate button', (g.wr.querySelector('button') ? 'a button is still there' : 'no button') + ', icon ' + (g.i ? cs(g.i).pointerEvents : 'missing'));
+    const btns = [...g.wr.querySelectorAll('button')].map(b => String(b.className));
+    log(!g.wr.querySelector('.dtcal') && btns.every(c => c.indexOf('dtclear') >= 0) && !!g.i && cs(g.i).pointerEvents === 'none', 'T80c the calendar icon is decoration over the same tap target, and the only button is the clear control', (btns.length ? btns.join(',') : 'no buttons') + ', icon ' + (g.i ? cs(g.i).pointerEvents : 'missing'));
     const centre = d.elementFromPoint(wr0.left + wr0.width / 2, wr0.top + wr0.height / 2);
     const nearIcon = d.elementFromPoint(wr0.right - 19, wr0.top + wr0.height / 2);
     log(centre === g.n && nearIcon === g.n, 'T80d a tap anywhere on the field, the icon included, lands on the device date input', (centre ? centre.tagName + '/' + centre.type : 'none') + ' and ' + (nearIcon ? nearIcon.tagName + '/' + nearIcon.type : 'none'));
@@ -2260,6 +2261,49 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       const last3 = tx3.length ? tx3[tx3.length - 1].d : null;
       log(last3 === '2026-12-28' && shown3 === '28/12/2026', 'T80w a date left pending by a cancelled picker is what he sees in the box and what Save writes', 'shown ' + String(shown3) + ' stored ' + String(last3));
     } else { log(false, 'T80w a date left pending by a cancelled picker is still what Save writes', 'no sheet date field'); }
+    // Clearing a date on a phone: the device input covers the field, so his box cannot be tapped to empty it. A small
+    // button inside the field clears both, and only appears when there is a date to clear.
+    w.__app.go('#/item/a'); await sleep(900);
+    let gC = grab();
+    if (gC.wr && gC.b && gC.n) {
+      const clearBtn = gC.wr.querySelector('.dtclear');
+      log(!!clearBtn, 'T80aa the field has a clear control', clearBtn ? 'yes' : 'missing');
+      const shownWhenSet = clearBtn ? cs(clearBtn).display !== 'none' : false;
+      const cr = clearBtn ? rect(clearBtn) : { left: 0, top: 0, width: 0, height: 0 };
+      const hitClear = clearBtn ? d.elementFromPoint(cr.left + cr.width / 2, cr.top + cr.height / 2) : null;
+      log(shownWhenSet && hitClear === clearBtn, 'T80ab with a date set the clear control is shown and a tap on it lands on it, above the device input', (shownWhenSet ? 'shown' : 'hidden') + ', hit ' + (hitClear ? hitClear.tagName + '/' + (hitClear.type || '') : 'none'));
+      const beforeClear = due();
+      if (clearBtn) { clearBtn.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })); }
+      await sleep(600);
+      const gD = grab();
+      log(!!gD.b && gD.b.value === '' && !!gD.n && gD.n.value === '' && due() === '' && cs(gD.wr.querySelector('.dtclear')).display === 'none', 'T80ac tapping it empties the box, the device input and the saved date, and the control goes away', (gD.b ? '"' + gD.b.value + '"' : 'missing') + ' native "' + (gD.n ? gD.n.value : '?') + '" stored ' + JSON.stringify(due()) + ' was ' + String(beforeClear));
+      const rD = rect(gD.wr);
+      const centreD = d.elementFromPoint(rD.left + rD.width / 2, rD.top + rD.height / 2);
+      log(centreD === gD.n, 'T80ad after clearing, a tap on the field still opens the device picker', centreD ? centreD.tagName + '/' + centreD.type : 'none');
+    } else { log(false, 'T80aa the field has a clear control', 'no field'); }
+    // The box is put back in step with the device input when the field loses focus, so the date on screen is always the
+    // date Save will write, whatever the interaction reported on the way.
+    let gE = grab();
+    if (gE.n && gE.b) {
+      setv.call(gE.n, '2026-12-09'); gE.n.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      const mid = gE.b.value;
+      gE.n.focus(); await sleep(80);
+      setv.call(gE.n, '2026-12-15');
+      if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(400);
+      const gF = grab();
+      log(mid === '09/12/2026' && !!gF.b && gF.b.value === '15/12/2026', 'T80ae leaving the field puts the box back in step with the device input', 'mid "' + mid + '" then "' + (gF.b ? gF.b.value : '?') + '" for native ' + (gF.n ? gF.n.value : '?'));
+    } else { log(false, 'T80ae leaving the field puts the box back in step with the device input', 'no field'); }
+    // The date input is never drawn, so its own appearance rule cannot change how it looks. Measured, not assumed.
+    let gG = grab();
+    if (gG.n && gG.wr) {
+      const hBefore = Math.round(rect(gG.wr).height);
+      const rG = rect(gG.wr);
+      gG.n.style.webkitAppearance = 'none'; gG.n.style.appearance = 'none'; await sleep(80);
+      const hAfter = Math.round(rect(gG.wr).height);
+      const centreG = d.elementFromPoint(rG.left + rG.width / 2, rG.top + rG.height / 2);
+      gG.n.style.webkitAppearance = ''; gG.n.style.appearance = '';
+      log(hBefore === hAfter && centreG === gG.n, 'T80af the date input looks and measures the same with and without its appearance rule', hBefore + ' -> ' + hAfter + ', tap ' + (centreG ? centreG.tagName + '/' + centreG.type : 'none'));
+    } else { log(false, 'T80af the date input looks and measures the same with and without its appearance rule', 'no field'); }
     // Arabic-Indic digits are the digits he types on an Arabic keyboard, and text that is not a date must never read
     // as him clearing the field.
     w.__app.go('#/item/a'); await sleep(900);

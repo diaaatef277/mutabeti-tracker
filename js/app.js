@@ -198,10 +198,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // The field is his dd/mm/yyyy box with the device's own date input over it, transparent and tappable, so the OS opens its picker
   // with no script in the path. The typed field beside it keeps working; the input is never drawn, so no device
   // format can show through.
-  const dmyField = (attr, iso) => `<span class="dtwrap"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" aria-label="dd/mm/yyyy" value="${esc(dmyOf(iso))}"><span class="dtcalico" aria-hidden="true">${CAL_ICON}</span><input ${attr} type="date" class="dtnative" value="${esc(iso || '')}" aria-label="dd/mm/yyyy"></span>`;
+  const dmyField = (attr, iso) => `<span class="dtwrap${iso ? ' hasval' : ''}"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" aria-label="dd/mm/yyyy" value="${esc(dmyOf(iso))}"><button type="button" class="dtclear" aria-label="${X('امسح التاريخ', 'Clear date')}" tabindex="-1">×</button><span class="dtcalico" aria-hidden="true">${CAL_ICON}</span><input ${attr} type="date" class="dtnative" value="${esc(iso || '')}" aria-label="dd/mm/yyyy"></span>`;
   const dtSync = el => {
     const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return;
-    const v = dmyOf(el.value); t.value = v; t.classList.toggle('ph', !v);
+    const v = dmyOf(el.value); t.value = v; t.classList.toggle('ph', !v); w.classList.toggle('hasval', !!v);
   };
   // Digits in, slashes out: 15122026 and 15/12/2026 both come out as 15/12/2026. Arabic-Indic and Persian digits are
   // the same digits, so an Arabic keyboard or a pasted date types the same way instead of losing its digits.
@@ -2133,6 +2133,21 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const q = mn($('#mxq-' + id).value); l.items.push({ id: uid(), n, q: q > 0 ? q : 1, p: mn($('#mxpr-' + id).value), ck: false }); save(); render(); setTimeout(() => { const el = $('#mxn-' + id); if (el) el.focus(); }, 30);
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-mx]'); if (b) { e.preventDefault(); mxClick(b); } });
+  // Clearing a date on a phone. The device's date input covers the field, so his box cannot be reached by touch to be
+  // emptied; this small button sits above that input, appears only when a date is set, and empties both the box and the
+  // input so the empty value is what gets saved.
+  document.addEventListener('pointerdown', e => {
+    const b = e.target && e.target.closest ? e.target.closest('.dtwrap .dtclear') : null;
+    if (b) e.preventDefault();
+  }, true);
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest ? e.target.closest('.dtwrap .dtclear') : null; if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const w = b.closest('.dtwrap'), t = w.querySelector('.dttext'), n = w.querySelector('input[type=date]');
+    if (t) { t.value = ''; t.classList.add('ph'); }
+    if (n) { n.value = ''; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); }
+    w.classList.remove('hasval');
+  });
   // The visible dd/mm/yyyy box follows its date input, on both the plain and the React-rendered screens. A native
   // date input also fires change as soon as one segment completes, which can be mid-edit: typing 11 into the month
   // of 2026-12-20 gives 2026-01-20, a valid date. Saving there re-renders and replaces the focused field, so the
@@ -2150,6 +2165,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     // typed date the tap interrupted would be gone, so the typed date is put back when the input's own value did not
     // move. A date that came back from the picker changes that value, and then the pick wins.
     if (el.__dtHeld) { el.__dtHeld = false; el.dispatchEvent(new Event('change', { bubbles: true })); }
+    // Whatever the interaction reported or failed to report, the box is put back in step with the input here, so the
+    // date on screen is always the date Save will write.
+    dtSync(el);
   }, true);
   // His dd/mm/yyyy box itself. Digits only, the slashes go in as he types, and the ISO value reaches the date input
   // when he leaves the field: a half-typed date is never committed, and a date that is not a real date is refused and
@@ -2168,6 +2186,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     if (t.value !== m) t.value = m;
     t.classList.toggle('ph', !m);
+    { const w = t.closest('.dtwrap'); if (w) w.classList.toggle('hasval', !!m); }
   }, true);
   // What leaving the field does, and what the calendar button does first: hand a finished dd/mm/yyyy to the date input
   // as ISO. Only a complete dd/mm/yyyy counts. A two-digit year is what he has if he stopped halfway (15/12/20), and
