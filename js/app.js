@@ -198,10 +198,12 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // The field is his dd/mm/yyyy box with the device's own date input over it, transparent and tappable, so the OS opens its picker
   // with no script in the path. The typed field beside it keeps working; the input is never drawn, so no device
   // format can show through.
-  const dmyField = (attr, iso) => `<span class="dtwrap"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" aria-label="dd/mm/yyyy" value="${esc(dmyOf(iso))}"><span class="dtcalico" aria-hidden="true">${CAL_ICON}</span><input ${attr} type="date" class="dtnative" value="${esc(iso || '')}" aria-label="dd/mm/yyyy"></span>`;
+  // req: the date this field holds is required (a record's own date), so it has no clear control and Save refuses an
+  // empty value instead of falling back to today. Optional dates (a task due date, a first installment) can be cleared.
+  const dmyField = (attr, iso, req) => `<span class="dtwrap${iso ? ' hasval' : ''}"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" aria-label="dd/mm/yyyy" value="${esc(dmyOf(iso))}">${req ? '' : `<button type="button" class="dtclear" aria-label="${X('امسح التاريخ', 'Clear date')}" tabindex="-1">×</button>`}<span class="dtcalico" aria-hidden="true">${CAL_ICON}</span><input ${attr} type="date" class="dtnative" value="${esc(iso || '')}" aria-label="dd/mm/yyyy"></span>`;
   const dtSync = el => {
     const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return;
-    const v = dmyOf(el.value); t.value = v; t.classList.toggle('ph', !v);
+    const v = dmyOf(el.value); t.value = v; t.classList.toggle('ph', !v); w.classList.toggle('hasval', !!v);
   };
   // Digits in, slashes out: 15122026 and 15/12/2026 both come out as 15/12/2026. Arabic-Indic and Persian digits are
   // the same digits, so an Arabic keyboard or a pasted date types the same way instead of losing its digits.
@@ -925,7 +927,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const timed = all.filter(t => t.startTime).sort((a,b) => a.startTime.localeCompare(b.startTime));
     const untimed = all.filter(t => !t.startTime).sort((a,b) => PRANK[prioOf(a)] - PRANK[prioOf(b)]);
     const row = t => `<div class="row"><span class="chip" style="min-width:76px;text-align:center">${t.startTime ? esc(t.startTime) : 'بدون وقت'}</span><div class="t"><a href="#/item/${t.id}"><b>${esc(t.title)}</b></a><span class="muted">${t.durationMin ? esc(String(t.durationMin)) + ' دقيقة' : 'مدة غير محددة'}${t.cat ? ' · ' + esc(t.cat) : ''}</span></div><button class="ck ${C.isDone(t,d) ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${C.isDone(t,d) ? '✓' : ''}</button></div>`;
-    return `<div class="pg-head"><div class="pg-title"><h1>جدول اليوم</h1></div><button class="btn pri" data-act="dayAddTask">＋ مهمة بوقت</button></div><div class="box"><div class="fld"><label for="day-date">اليوم</label>${dmyField('id="day-date"', dstr)}</div><button class="btn sm" data-act="dayToday">العودة للنهارده</button></div><h2>⏰ المهام المجدولة (${timed.length})</h2><div class="box list">${timed.length ? timed.map(row).join('') : '<div class="empty">مفيش مهام محددة بوقت في اليوم ده</div>'}</div><h2>📋 مهام بدون وقت (${untimed.length})</h2><div class="box list">${untimed.length ? untimed.map(row).join('') : '<div class="empty">كل المهام محددة بوقت أو لا توجد مهام</div>'}</div>`;
+    return `<div class="pg-head"><div class="pg-title"><h1>جدول اليوم</h1></div><button class="btn pri" data-act="dayAddTask">＋ مهمة بوقت</button></div><div class="box"><div class="fld"><label for="day-date">اليوم</label>${dmyField('id="day-date"', dstr, true)}</div><button class="btn sm" data-act="dayToday">العودة للنهارده</button></div><h2>⏰ المهام المجدولة (${timed.length})</h2><div class="box list">${timed.length ? timed.map(row).join('') : '<div class="empty">مفيش مهام محددة بوقت في اليوم ده</div>'}</div><h2>📋 مهام بدون وقت (${untimed.length})</h2><div class="box list">${untimed.length ? untimed.map(row).join('') : '<div class="empty">كل المهام محددة بوقت أو لا توجد مهام</div>'}</div>`;
   }
 
   function fieldInput(f, val, attr) {
@@ -1711,7 +1713,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     <div class="fld"><label>${X('النوع', 'Type')}</label><select id="mxl-dir"><option value="taken" ${l && l.dir === 'given' ? '' : 'selected'}>${X('استلفت (عليّا)', 'I borrowed (I owe)')}</option><option value="given" ${l && l.dir === 'given' ? 'selected' : ''}>${X('سلّفت حد (ليّا)', 'I lent (owed to me)')}</option></select></div>
     <div class="fld"><label>${X('مع مين / الجهة', 'Person / party')}</label><input id="mxl-who" maxlength="80" value="${esc(l ? l.who : '')}"></div>
     <div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxl-a" inputmode="decimal" value="${l ? l.amt : ''}"></div>
-    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxl-d"', l ? l.d : today())}</div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxl-d"', l ? l.d : today(), true)}</div>
     <div class="fld"><label>${X('قيمة القسط الشهري (اختياري)', 'Monthly installment (optional)')}</label><input id="mxl-i" inputmode="decimal" value="${l && l.inst ? l.inst : ''}"></div>
     <div class="fld"><label>${X('تاريخ أول قسط', 'First installment date')}</label>${dmyField('id="mxl-f"', l && l.due ? l.due : '')}</div>
     <div class="fld"><label>${X('ملاحظة', 'Note')}</label><input id="mxl-n" maxlength="120" value="${esc(l ? l.note || '' : '')}"></div>
@@ -1729,7 +1731,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function loanSave(id) {
     const a = mn($('#mxl-a').value), w = $('#mxl-who').value.trim(); if (!w || !(a > 0)) { toast(X('اكتب الاسم والمبلغ', 'Enter a name and amount')); return; }
     const inst = mn($('#mxl-i').value), dueIso = dateVal('#mxl-f'); if (dueIso === null) { badDate(); return; } const due = dueIso; if (inst > 0 && !due) { toast(X('حدد تاريخ أول قسط', 'Set the first installment date')); return; }
-    const e = ex(); const prevL = id ? e.loans.find(x => x.id === id) : null; const dIso = dateVal('#mxl-d'); if (dIso === null) { badDate(); return; } const o = { dir: $('#mxl-dir').value, who: w, amt: a, d: dIso || today(), inst: inst > 0 ? inst : 0, due: inst > 0 ? due : '', note: $('#mxl-n').value.trim(), inc: prevL ? !!prevL.inc : false };
+    const e = ex(); const prevL = id ? e.loans.find(x => x.id === id) : null; const dIso = dateVal('#mxl-d'); if (dIso === null) { badDate(); return; } if (!dIso) { toast(X('اكتب التاريخ', 'Enter the date')); return; } const o = { dir: $('#mxl-dir').value, who: w, amt: a, d: dIso, inst: inst > 0 ? inst : 0, due: inst > 0 ? due : '', note: $('#mxl-n').value.trim(), inc: prevL ? !!prevL.inc : false };
     if (id) Object.assign(e.loans.find(x => x.id === id), o); else e.loans.push(Object.assign({ id: uid(), pays: [] }, o));
     save(); closeSheet(); render();
   }
@@ -1737,7 +1739,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const l = ex().loans.find(x => x.id === id); if (!l) return; const left = loanLeft(l); const sug = l.inst > 0 ? Math.min(l.inst, left) : left;
     sheet(`<h3>${l.dir === 'taken' ? X('تسجيل سداد', 'Record repayment') : X('تسجيل استلام', 'Record money received')} · ${esc(l.who)}</h3><p class="muted">${X('المتبقي', 'Remaining')}: ${money(left)}</p>
     <div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxp-a" inputmode="decimal" value="${sug > 0 ? sug : ''}"></div>
-    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxp-d"', today())}</div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxp-d"', today(), true)}</div>
     <div class="big-btns"><button class="btn pri" data-mx="psave" data-a="${id}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
   }
   function loanSched(l) {
@@ -1787,7 +1789,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function mxDraft() {
     const d = mx.draft; if (!d) return '';
     return `<div class="box" id="mxdraft" style="margin-top:12px;border-color:var(--ac)"><h3 style="margin-top:0">📝 ${X('راجع قبل الحفظ', 'Review before saving')}</h3><p class="muted">${d.src === 'ocr' ? X('القراءة الآلية ممكن تغلط، راجع كل اسم ورقم بعينك.', 'Automatic reading can be wrong. Check every name and number yourself.') : X('راجع الأصناف والأسعار وعدّلها لو لازم.', 'Check the items and prices and fix them if needed.')}</p>
-    <div class="mxg2"><div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('data-mxi="dd"', d.d)}</div><div class="fld"><label>${X('المحل', 'Store')}</label><input data-mxi="ds" maxlength="80" value="${esc(d.store)}"></div></div>
+    <div class="mxg2"><div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('data-mxi="dd"', d.d, true)}</div><div class="fld"><label>${X('المحل', 'Store')}</label><input data-mxi="ds" maxlength="80" value="${esc(d.store)}"></div></div>
     <div class="fld"><label>${X('التصنيف', 'Category')}</label><select data-mxi="dc">${catOpts(d.cat)}</select></div>
     <div class="mxh muted"><span>${X('الصنف', 'Item')}</span><span>${X('كمية', 'Qty')}</span><span>${X('سعر الوحدة', 'Unit')}</span><span>${X('المجموع', 'Line')}</span><span></span></div>
     ${d.items.map((i, x) => `<div class="mxdr"><input data-mxi="dn|${x}" value="${esc(i.n)}" aria-label="${X('اسم الصنف', 'Item name')}"><input inputmode="decimal" data-mxi="dq|${x}" value="${i.q}" aria-label="${X('الكمية', 'Qty')}"><input inputmode="decimal" data-mxi="dp|${x}" value="${i.p}" aria-label="${X('سعر الوحدة', 'Unit price')}"><span id="mx-dl-${x}"><bdi>${fm(lineTot(i))}</bdi></span><button class="ib2" data-mx="drow" data-a="${x}" aria-label="${X('حذف', 'Delete')}">✕</button></div>`).join('')}
@@ -1806,7 +1808,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function draftSave() {
     const d = mx.draft; const items = d.items.filter(i => String(i.n).trim() && mn(i.p) > 0).map(i => ({ n: String(i.n).trim(), q: mn(i.q) > 0 ? mn(i.q) : 1, p: mn(i.p) })); const amt = itemsSum(items);
     if (!items.length || !(amt > 0)) { toast(X('مفيش أصناف بأسعار', 'No items with prices')); return; }
-    const e = ex(); const o = { d: d.d || today(), amt, cat: d.cat, note: d.store, items, src: d.src };
+    if (!d.d) { toast(X('اكتب التاريخ', 'Enter the date')); return; }
+    const e = ex(); const o = { d: d.d, amt, cat: d.cat, note: d.store, items, src: d.src };
     const ph = d.photo ? { id: d.photo.id, w: d.photo.w, h: d.photo.h, bytes: d.photo.bytes, up: d.photo.up ? 1 : 0 } : null;
     if (d.editId) { const t = e.tx.find(x => x.id === d.editId); if (t) { Object.assign(t, o); if (ph) t.ph = ph; else delete t.ph; } }
     else e.tx.push(Object.assign({ id: uid() }, o, ph ? { ph } : {}));
@@ -1991,7 +1994,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const x = erq().find(z => z.id === id); if (!x) return;
     sheet(`<h3>✅ ${X('اتشترى', 'Bought')}: ${esc(x.n)}</h3><div class="fld"><label>${X('الكمية', 'Quantity')}</label><input id="mxep-q" inputmode="decimal" value="${x.q || 1}"></div>
     <div class="fld"><label>${X('السعر (للوحدة)', 'Price (per unit)')}</label><input id="mxep-p" inputmode="decimal" value="${x.p || (lastBuy(x.n) ? lastBuy(x.n).last.p : '')}">${lastBuy(x.n) ? `<div class="muted">${X('آخر مرة اشتريته بـ', 'Last time you paid')} <bdi>${fm(lastBuy(x.n).last.p)}</bdi> (${mdf(lastBuy(x.n).last.d)})</div>` : ''}</div>
-    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxep-d"', today())}</div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxep-d"', today(), true)}</div>
     <p class="muted">${X('هيتسجّل كمشتريات ويتخصم من مرتب الشهر.', 'It is recorded as a purchase and deducted from the month\'s salary.')}</p>
     <div class="big-btns"><button class="btn pri" data-mx="epsave" data-a="${id}">${X('تأكيد', 'Confirm')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
     setTimeout(() => { const e = $('#mxep-p'); if (e) e.focus(); }, 50);
@@ -2008,14 +2011,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function incSheet(kind, id) {
     const e = ex(); const i = id ? e.inc.find(x => x.id === id) : null; kind = i ? i.kind : kind; const last = e.inc.filter(x => x.kind === 'salary').sort((a, b) => a.d < b.d ? 1 : -1)[0];
     sheet(`<h3>${kind === 'salary' ? '💵 ' + X('المرتب', 'Salary') : '➕ ' + X('دخل تاني', 'Other income')}</h3><div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxi-a" inputmode="decimal" value="${i ? i.amt : kind === 'salary' && last ? last.amt : ''}"></div>
-    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxi-d"', i ? i.d : dayIn(curM()))}</div><div class="fld"><label>${X('ملاحظة', 'Note')}</label><input id="mxi-n" maxlength="80" value="${esc(i ? i.note || '' : '')}"></div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxi-d"', i ? i.d : dayIn(curM()), true)}</div><div class="fld"><label>${X('ملاحظة', 'Note')}</label><input id="mxi-n" maxlength="80" value="${esc(i ? i.note || '' : '')}"></div>
     <div class="big-btns"><button class="btn pri" data-mx="isave" data-a="${id || ''}|${kind}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
   }
   function buySheet(id) {
     const t = id ? ex().tx.find(x => x.id === id) : null;
     sheet(`<h3>🧾 ${t ? X('تعديل مشتريات', 'Edit purchase') : X('مشتريات جديدة', 'New purchase')}</h3><div class="fld"><label>${X('المبلغ', 'Amount')}</label><input id="mxb2-a" inputmode="decimal" value="${t ? t.amt : ''}"></div>
     <div class="fld"><label>${X('التصنيف', 'Category')}</label><select id="mxb2-c">${catOpts(t ? t.cat : 'food')}</select></div><div class="fld"><label>${X('بيان / المحل', 'Description / store')}</label><input id="mxb2-n" maxlength="100" value="${esc(t ? t.note || '' : '')}"></div>
-    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxb2-d"', t ? t.d : dayIn(curM()))}</div>
+    <div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('id="mxb2-d"', t ? t.d : dayIn(curM()), true)}</div>
     ${(!t || !t.items || t.items.length <= 1) ? `<div class="box" style="margin:8px 0"><div class="muted">${X('اختياري: اسم الصنف والكمية عشان تعرف بتشتري إيه أكتر وبيكفّي كام يوم', 'Optional: item name and quantity, to see what you buy most and how long it lasts')}</div>
     <div class="fld"><label>${X('اسم الصنف', 'Item name')}</label><input id="mxb2-i" list="mxitems" maxlength="60" value="${esc(t && t.items && t.items[0] ? t.items[0].n : '')}"><datalist id="mxitems">${[...new Set(ex().tx.flatMap(x => (x.items || []).map(i => i.n)))].slice(0, 80).map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
     <div class="mxg2"><div class="fld"><label>${X('الكمية', 'Quantity')}</label><input id="mxb2-q" inputmode="decimal" value="${t && t.items && t.items[0] ? t.items[0].q : ''}"></div><div class="fld"><label>${X('الوحدة', 'Unit')}</label><input id="mxb2-u" list="mxunits" maxlength="20" value="${esc(t && t.items && t.items[0] ? t.items[0].u || '' : '')}"><datalist id="mxunits">${UNITS.map(u => `<option value="${u}">`).join('')}</datalist></div></div></div>` : ''}
@@ -2085,11 +2088,11 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'incadd': incSheet(v); break;
       case 'incedit': incSheet('', v); break;
       case 'incdel': ask(X('تحذف؟', 'Delete?'), () => { e.inc = e.inc.filter(x => x.id !== v); addTombstone('inc', v); save(); render(); }); break;
-      case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dIso = dateVal('#mxi-d'); if (dIso === null) { badDate(); return; } const o = { amt, d: dIso || today(), note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
+      case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dIso = dateVal('#mxi-d'); if (dIso === null) { badDate(); return; } if (!dIso) { toast(X('اكتب التاريخ', 'Enter the date')); return; } const o = { amt, d: dIso, note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'buyadd': buySheet(); break;
       case 'txedit': { const t = e.tx.find(x => x.id === v); if (!t) break; if (t.items && t.items.length) newDraft({ items: t.items.map(i => Object.assign({}, i)), date: t.d, store: t.note, cat: t.cat }, t.src || 'manual', { editId: t.id, photo: t.ph ? Object.assign({}, t.ph) : null }); else buySheet(v); break; }
       case 'txdel': { const t = e.tx.find(x => x.id === v); if (t) ask(X('تحذف المشتريات دي؟', 'Delete this purchase?'), () => { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); if (t.ph && t.ph.id) phDrop(t.ph.id); save(); render(); }); break; }
-      case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dIso = dateVal('#mxb2-d'); if (dIso === null) { badDate(); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: dIso || today() }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
+      case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dIso = dateVal('#mxb2-d'); if (dIso === null) { badDate(); return; } if (!dIso) { toast(X('اكتب التاريخ', 'Enter the date')); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: dIso }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'bsave': budgetSave(); break;
       case 'budget': budgetSheet(); break;
       case 'fadd': fixedSheet(); break;
@@ -2101,7 +2104,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'ldel': ask(X('تحذف السلفة وكل دفعاتها؟', 'Delete this loan and its payments?'), () => { e.loans = e.loans.filter(x => x.id !== v); addTombstone('loans', v); save(); render(); }); break;
       case 'lsave': loanSave(v); break;
       case 'pay': paySheet(v); break;
-      case 'psave': { const l = e.loans.find(x => x.id === v), amt = mn($('#mxp-a').value); if (!l || !(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dtIso = dateVal('#mxp-d'); if (dtIso === null) { badDate(); return; } const dt = dtIso || today(); const add = () => { l.pays = l.pays || []; l.pays.push({ id: uid(), d: dt, amt }); save(); closeSheet(); render(); }; if (amt > loanLeft(l) + 0.005) { confirmOver({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('المبلغ أكبر من المتبقي. تكمل؟', 'More than the remaining amount. Continue?'), ok: X('تأكيد', 'Confirm'), cancel: X('إلغاء', 'Cancel'), danger: true }, add); return; } add(); break; }
+      case 'psave': { const l = e.loans.find(x => x.id === v), amt = mn($('#mxp-a').value); if (!l || !(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dtIso = dateVal('#mxp-d'); if (dtIso === null) { badDate(); return; } if (!dtIso) { toast(X('اكتب التاريخ', 'Enter the date')); return; } const dt = dtIso; const add = () => { l.pays = l.pays || []; l.pays.push({ id: uid(), d: dt, amt }); save(); closeSheet(); render(); }; if (amt > loanLeft(l) + 0.005) { confirmOver({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('المبلغ أكبر من المتبقي. تكمل؟', 'More than the remaining amount. Continue?'), ok: X('تأكيد', 'Confirm'), cancel: X('إلغاء', 'Cancel'), danger: true }, add); return; } add(); break; }
       case 'pdel': { const [li, pi] = v.split('|'); const l = e.loans.find(x => x.id === li); if (l) ask(X('تحذف الدفعة؟', 'Delete this payment?'), () => { l.pays = l.pays.filter(x => x.id !== pi); addTombstone('pays', pi); save(); render(); }); break; }
       case 'lnew': { const t = $('#mxl-title').value.trim(); if (!t) { toast(X('اكتب اسم القائمة', 'Enter a list name')); return; } e.lists.push({ id: uid(), title: t, cat: $('#mxl-cat').value, items: [] }); save(); render(); break; }
       case 'lpre': { const names = (isEn() ? PRE_EN : PRESET)[v]; e.lists.push({ id: uid(), title: X(v === 'food' ? 'بقالة' : v === 'med' ? 'علاج' : 'باقات وتجديدات', v === 'food' ? 'Groceries' : v === 'med' ? 'Medicine' : 'Plan renewals'), cat: v, items: names.map(n => ({ id: uid(), n, q: 1, p: 0, ck: false })) }); save(); render(); break; }
@@ -2115,7 +2118,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       case 'hhb': { (async () => { const cur0 = mn(e.hhBudget) || ''; const r = await askText({ title: X('ميزانية مشتريات البيت', 'Household shopping budget'), label: X('ميزانية مشتريات البيت الشهرية (اكتب 0 للإلغاء)', 'Monthly household shopping budget (0 to remove)'), value: cur0, type: 'number' }); if (r !== null) { e.hhBudget = Math.max(0, mn(r)); save(); render(); } })(); break; }
       case 'ef': { const [k, val] = v.split('|'); mx.ef = Object.assign({}, mx.ef || {}, { [k]: val }); render(); break; }
       case 'eck': { const x = erq().find(z => z.id === v); if (!x) break; if (x.done) { ask(X('تلغي علامة "اتشترى" وتشيل المشتريات المرتبطة؟', 'Un-mark as bought and remove its purchase?'), () => { errandUndo(x); save(); render(); }); } else errandPaySheet(v); break; }
-      case 'epsave': { const x = erq().find(z => z.id === v); const p = mn($('#mxep-p').value), q = mn($('#mxep-q').value) > 0 ? mn($('#mxep-q').value) : 1; if (!x || !(p > 0)) { toast(X('اكتب السعر', 'Enter the price')); return; } const dIso = dateVal('#mxep-d'); if (dIso === null) { badDate(); return; } const d = dIso || today(); x.q = q; x.p = p; x.done = true; x.bd = d; e.tx.filter(t => t.er === x.id).forEach(t => addTombstone('tx', t.id)); e.tx = e.tx.filter(t => t.er !== x.id); e.tx.push({ id: uid(), d, amt: lineTot(x), cat: x.cat, note: stName(x.store) + (x.who ? ' · ' + x.who : ''), items: [{ n: x.n, q, p }], src: 'errand', er: x.id }); mx.m = d.slice(0, 7); save(); closeSheet(); toast(X('اتسجل وخُصم من المرتب', 'Recorded and deducted')); render(); break; }
+      case 'epsave': { const x = erq().find(z => z.id === v); const p = mn($('#mxep-p').value), q = mn($('#mxep-q').value) > 0 ? mn($('#mxep-q').value) : 1; if (!x || !(p > 0)) { toast(X('اكتب السعر', 'Enter the price')); return; } const dIso = dateVal('#mxep-d'); if (dIso === null) { badDate(); return; } if (!dIso) { toast(X('اكتب التاريخ', 'Enter the date')); return; } const d = dIso; x.q = q; x.p = p; x.done = true; x.bd = d; e.tx.filter(t => t.er === x.id).forEach(t => addTombstone('tx', t.id)); e.tx = e.tx.filter(t => t.er !== x.id); e.tx.push({ id: uid(), d, amt: lineTot(x), cat: x.cat, note: stName(x.store) + (x.who ? ' · ' + x.who : ''), items: [{ n: x.n, q, p }], src: 'errand', er: x.id }); mx.m = d.slice(0, 7); save(); closeSheet(); toast(X('اتسجل وخُصم من المرتب', 'Recorded and deducted')); render(); break; }
       case 'eedit': errandSheet(v); break;
       case 'edel': { const x = erq().find(z => z.id === v); if (x) ask(X('تحذف الطلب؟ (لو اتشترى، مشترياته هتتشال كمان)', 'Delete the request? (if bought, its purchase is removed too)'), () => { if (x.done) errandUndo(x); e.errands = e.errands.filter(z => z.id !== v); addTombstone('errands', v); save(); render(); }); break; }
       case 'eesave': { const x = erq().find(z => z.id === v); const n = $('#mxee-n').value.trim(); if (!x || !n) return; Object.assign(x, { n, q: mn($('#mxee-q').value) > 0 ? mn($('#mxee-q').value) : 1, cat: $('#mxee-c').value, store: $('#mxee-s').value, who: $('#mxee-w').value.trim(), prio: $('#mxee-p').value }); const pe = $('#mxee-p'); if (pe && x.done && mn(pe.value) > 0) x.p = mn(pe.value); if (x.done) { const t = e.tx.find(z => z.er === x.id); if (t) { t.amt = lineTot(x); t.cat = x.cat; t.note = stName(x.store) + (x.who ? ' · ' + x.who : ''); t.items = [{ n: x.n, q: x.q, p: x.p }]; } } save(); closeSheet(); render(); break; }
@@ -2133,6 +2136,21 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const q = mn($('#mxq-' + id).value); l.items.push({ id: uid(), n, q: q > 0 ? q : 1, p: mn($('#mxpr-' + id).value), ck: false }); save(); render(); setTimeout(() => { const el = $('#mxn-' + id); if (el) el.focus(); }, 30);
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-mx]'); if (b) { e.preventDefault(); mxClick(b); } });
+  // Clearing a date on a phone. The device's date input covers the field, so his box cannot be reached by touch to be
+  // emptied; this small button sits above that input, appears only when a date is set, and empties both the box and the
+  // input so the empty value is what gets saved.
+  document.addEventListener('pointerdown', e => {
+    const b = e.target && e.target.closest ? e.target.closest('.dtwrap .dtclear') : null;
+    if (b) e.preventDefault();
+  }, true);
+  document.addEventListener('click', e => {
+    const b = e.target && e.target.closest ? e.target.closest('.dtwrap .dtclear') : null; if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const w = b.closest('.dtwrap'), t = w.querySelector('.dttext'), n = w.querySelector('input[type=date]');
+    if (t) { t.value = ''; t.classList.add('ph'); }
+    if (n) { n.value = ''; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); }
+    w.classList.remove('hasval');
+  });
   // The visible dd/mm/yyyy box follows its date input, on both the plain and the React-rendered screens. A native
   // date input also fires change as soon as one segment completes, which can be mid-edit: typing 11 into the month
   // of 2026-12-20 gives 2026-01-20, a valid date. Saving there re-renders and replaces the focused field, so the
@@ -2150,6 +2168,9 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     // typed date the tap interrupted would be gone, so the typed date is put back when the input's own value did not
     // move. A date that came back from the picker changes that value, and then the pick wins.
     if (el.__dtHeld) { el.__dtHeld = false; el.dispatchEvent(new Event('change', { bubbles: true })); }
+    // Whatever the interaction reported or failed to report, the box is put back in step with the input here, so the
+    // date on screen is always the date Save will write.
+    dtSync(el);
   }, true);
   // His dd/mm/yyyy box itself. Digits only, the slashes go in as he types, and the ISO value reaches the date input
   // when he leaves the field: a half-typed date is never committed, and a date that is not a real date is refused and
@@ -2168,6 +2189,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     if (t.value !== m) t.value = m;
     t.classList.toggle('ph', !m);
+    { const w = t.closest('.dtwrap'); if (w) w.classList.toggle('hasval', !!m); }
   }, true);
   // What leaving the field does, and what the calendar button does first: hand a finished dd/mm/yyyy to the date input
   // as ISO. Only a complete dd/mm/yyyy counts. A two-digit year is what he has if he stopped halfway (15/12/20), and
@@ -2218,7 +2240,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (k === 'pt') mx.pasteTxt = el.value; else if (k === 'jt') mx.jsonTxt = el.value;
     else if (k === 'cq') { mx.cq = el.value; debounceSearch('mx-price', () => updateOnly('#mx-price-results', mxCompare())); }
     else if (k === 'buyq') { mx.buyq = el.value; debounceSearch('mx-buy', () => updateOnly('#buy-results', `<div id="buy-results">${mxBuyResults()}</div>`)); }
-    else if (mx.draft) { const d = mx.draft; if (k === 'dd') { const iso = dateVal(el); if (iso) d.d = iso; } else if (k === 'ds') d.store = el.value; else if (k === 'dc') d.cat = el.value; else if (p[0] === 'dn') d.items[+p[1]].n = el.value; else if (p[0] === 'dq') d.items[+p[1]].q = el.value; else if (p[0] === 'dp') d.items[+p[1]].p = el.value; updDraft(); }
+    else if (mx.draft) { const d = mx.draft; if (k === 'dd') { const iso = dateVal(el); d.d = iso || ''; } else if (k === 'ds') d.store = el.value; else if (k === 'dc') d.cat = el.value; else if (p[0] === 'dn') d.items[+p[1]].n = el.value; else if (p[0] === 'dq') d.items[+p[1]].q = el.value; else if (p[0] === 'dp') d.items[+p[1]].p = el.value; updDraft(); }
   });
   document.addEventListener('change', e => {
     const el = e.target; if (el.id === 'cfile') { onCoverFile(e); return; } // the cover picker lives on a React-rendered screen, so the handler is delegated here instead of being attached to the node

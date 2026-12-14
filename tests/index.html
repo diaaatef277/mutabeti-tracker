@@ -1956,6 +1956,129 @@
     log(on.length === 1, 'T81b exactly one week is marked as selected', on.map(c => c.dataset.w).join(','));
     log(off.length === chips.length - 1, 'T81c the other weeks are marked as not selected', off.length + ' of ' + chips.length);
     log(on.length === 1 && on[0].classList.contains('pri'), 'T81d the marked week is the one drawn as selected', on.length ? on[0].dataset.w : 'none');
+    // Record-type dates are required: no clear control, and Save refuses an empty one instead of moving the
+    // record to today. They live here so the last CI slice does not carry this and the Home-card section in one
+    // browser at once.
+    await (async () => {
+      const setv = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set;
+    // A record's own date is required, so it has no clear control and Save refuses an empty one rather than moving the
+    // record to today. Checked on the three record types: income, purchase, loan.
+    const openSheet = async (act) => { w.__app.go('#/money'); await sleep(350); const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel && sel.selectedIndex !== 0) { sel.selectedIndex = 0; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(250); } const b = d.querySelector('[data-mx="' + act + '"]'); if (b) b.click(); await sleep(250); };
+    const emptyField = (n) => { const wr = n.closest('.dtwrap'), bx = wr.querySelector('.dttext'); bx.value = ''; bx.classList.add('ph'); setv.call(n, ''); n.dispatchEvent(new w.Event('input', { bubbles: true })); };
+    await openSheet('incadd');
+    let gi = d.getElementById('mxi-d');
+    if (gi) {
+      const noClear = !gi.closest('.dtwrap').querySelector('.dtclear');
+      const before = (w.__app.state.exp.inc || []).length;
+      emptyField(gi);
+      const amt = d.getElementById('mxi-a'); if (amt) amt.value = '500';
+      const sv = d.querySelector('[data-mx="isave"]'); if (sv) sv.click();
+      await sleep(300);
+      const after = (w.__app.state.exp.inc || []).length;
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const moved = (w.__app.state.exp.inc || []).some(x => x.d === todayIso && x.amt === 500);
+      log(noClear && after === before && !moved, 'T80ag an income record with no date is refused, not moved to today', 'clear ' + (noClear ? 'absent' : 'present') + ', records ' + before + ' -> ' + after + ', moved to today ' + moved);
+      const cs2 = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cs2) cs2.click(); await sleep(300);
+    } else { log(false, 'T80ag an income record with no date is refused, not moved to today', 'no income sheet'); }
+    await openSheet('buyadd');
+    let gb = d.getElementById('mxb2-d');
+    if (gb) {
+      const noClearB = !gb.closest('.dtwrap').querySelector('.dtclear');
+      const beforeB = (w.__app.state.exp.tx || []).length;
+      emptyField(gb);
+      const amtB = d.getElementById('mxb2-a'); if (amtB) amtB.value = '90';
+      const svB = d.querySelector('[data-mx="bsave2"]'); if (svB) svB.click();
+      await sleep(300);
+      const afterB = (w.__app.state.exp.tx || []).length;
+      log(noClearB && afterB === beforeB, 'T80ah a purchase with no date is refused, not moved to today', 'clear ' + (noClearB ? 'absent' : 'present') + ', records ' + beforeB + ' -> ' + afterB);
+      // And a historical date stays historical.
+      const setB = gb.closest('.dtwrap').querySelector('.dttext');
+      setB.focus(); await sleep(80);
+      setB.value = '04032025'; setB.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      setB.blur(); await sleep(400);
+      const amtB2 = d.getElementById('mxb2-a'); if (amtB2) amtB2.value = '91';
+      const svB2 = d.querySelector('[data-mx="bsave2"]'); if (svB2) svB2.click();
+      await sleep(350);
+      const txB = w.__app.state.exp.tx || [];
+      const lastB = txB.length ? txB[txB.length - 1].d : null;
+      log(lastB === '2025-03-04', 'T80ai a historical purchase keeps its own date', String(lastB));
+      const cs3 = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cs3) cs3.click(); await sleep(300);
+    } else { log(false, 'T80ah a purchase with no date is refused, not moved to today', 'no purchase sheet'); }
+    w.__app.go('#/money'); await sleep(350);
+    { const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel) { sel.value = 'loans'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(300); } }
+    { const b = d.querySelector('[data-mx="ladd"]'); if (b) b.click(); await sleep(250); }
+    let gl = d.getElementById('mxl-d');
+    if (gl) {
+      const noClearL = !gl.closest('.dtwrap').querySelector('.dtclear');
+      const beforeL = (w.__app.state.exp.loans || []).length;
+      emptyField(gl);
+      const who = d.getElementById('mxl-who'); if (who) who.value = 'اختبار';
+      const amtL = d.getElementById('mxl-a'); if (amtL) amtL.value = '300';
+      const svL = d.querySelector('[data-mx="lsave"]'); if (svL) svL.click();
+      await sleep(300);
+      const afterL = (w.__app.state.exp.loans || []).length;
+      log(noClearL && afterL === beforeL, 'T80aj a loan with no date is refused, not moved to today', 'clear ' + (noClearL ? 'absent' : 'present') + ', records ' + beforeL + ' -> ' + afterL);
+      const cs4 = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cs4) cs4.click(); await sleep(300);
+    } else { log(false, 'T80aj a loan with no date is refused, not moved to today', 'no loan sheet'); }
+    // A loan repayment with a valid date still saves (the guard once read the wrong variable and threw).
+    w.__app.go('#/money'); await sleep(350);
+    { const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel) { sel.value = 'loans'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(300); } }
+    { const b = d.querySelector('[data-mx="ladd"]'); if (b) b.click(); await sleep(250); }
+    {
+      const who = d.getElementById('mxl-who'); if (who) who.value = 'سلفة تجريبية';
+      const amt = d.getElementById('mxl-a'); if (amt) amt.value = '400';
+      const sv = d.querySelector('[data-mx="lsave"]'); if (sv) sv.click(); await sleep(350);
+      const loans = w.__app.state.exp.loans || [];
+      const payBtn = d.querySelector('[data-mx="pay"]');
+      let saved = null;
+      if (payBtn) {
+        payBtn.click(); await sleep(250);
+        const pAmt = d.getElementById('mxp-a'); if (pAmt) pAmt.value = '100';
+        const pSv = d.querySelector('[data-mx="psave"]'); if (pSv) pSv.click(); await sleep(350);
+        const l2 = (w.__app.state.exp.loans || [])[0];
+        saved = l2 && l2.pays ? l2.pays.length : null;
+      }
+      log(loans.length === 1 && saved === 1, 'T80al a loan repayment with a valid date saves', 'loans ' + loans.length + ', payments ' + String(saved));
+    }
+    // The refusal is visible, not silent: he sees a message when Save is pressed with no date.
+    await openSheet('buyadd');
+    {
+      const n2 = d.getElementById('mxb2-d');
+      if (n2) {
+        emptyField(n2);
+        const amt2 = d.getElementById('mxb2-a'); if (amt2) amt2.value = '55';
+        const sv2 = d.querySelector('[data-mx="bsave2"]'); if (sv2) sv2.click(); await sleep(400);
+        const toastEl = d.querySelector('.toast');
+        const msg = toastEl ? toastEl.textContent.trim() : '';
+        log(/date|التاريخ/i.test(msg), 'T80am refusing an empty date shows him a message in his language', JSON.stringify(msg));
+      } else { log(false, 'T80am refusing an empty date shows him a message', 'no field'); }
+    }
+    // The money draft: emptying its date clears the draft's date, so Save refuses instead of writing the old one.
+    w.__app.go('#/money'); await sleep(500);
+    {
+      const row = d.querySelector('[data-mx="txedit"]');
+      if (row) {
+        const editId = row.getAttribute('data-a');
+        row.click(); await sleep(400);
+        console.log('DBG sheet:', !!d.getElementById('sheet'), 'dsave:', !!d.querySelector('[data-mx="dsave"]'), 'id:', editId);
+        const dn = d.querySelector('#sheet input[type=date]');
+        const db = dn ? dn.closest('.dtwrap').querySelector('.dttext') : null;
+        if (dn && db) {
+          const before = dn.value;
+          db.value = ''; db.dispatchEvent(new w.Event('input', { bubbles: true }));
+          dn.value = ''; dn.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(200);
+          const sv = d.querySelector('[data-mx="dsave"]'); if (sv) sv.click(); await sleep(400);
+          const toastEl = d.querySelector('.toast');
+          const msg = toastEl ? toastEl.textContent.trim() : '';
+          const txNow = (w.__app.state.exp.tx || []).find(x => x.id === editId) || (w.__app.state.exp.tx || [])[0];
+          const sheetOpen = !!d.getElementById('sheet');
+          log(!!before && !!txNow && txNow.d === before && sheetOpen, 'T80ao an emptied money-draft date leaves the sheet open and the record date unchanged', 'was ' + before + ', saved ' + (txNow ? txNow.d : '?') + ', sheet still open ' + sheetOpen + ', message ' + JSON.stringify(msg));
+          const cl2 = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cl2) cl2.click(); await sleep(200);
+        } else { log(false, 'T80ao an emptied money-draft date is refused instead of saving the old date', 'no draft date field'); }
+      } else { log(false, 'T80ao an emptied money-draft date is refused instead of saving the old date', 'no transaction to edit'); }
+    }
+    })();
+
   });
 
   await T('T78 a review week label says which year it is', async () => {
@@ -2125,7 +2248,8 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
     // anywhere on it is a tap on the device control. It is never drawn, so no device date format can show through.
     const nr0 = rect(g.n), wr0 = rect(g.wr);
     log(g.n.type === 'date' && cs(g.n).opacity === '0' && cs(g.n).pointerEvents !== 'none' && Math.abs(nr0.width - wr0.width) <= 1 && Math.abs(nr0.height - wr0.height) <= 1, 'T80b the device date input covers the whole field and is never drawn', g.n.type + ' ' + Math.round(nr0.width) + 'x' + Math.round(nr0.height) + ' in ' + Math.round(wr0.width) + 'x' + Math.round(wr0.height) + ' opacity ' + cs(g.n).opacity);
-    log(!g.wr.querySelector('.dtcal') && !g.wr.querySelector('button') && !!g.i && cs(g.i).pointerEvents === 'none', 'T80c the calendar icon is decoration over the same tap target, not a separate button', (g.wr.querySelector('button') ? 'a button is still there' : 'no button') + ', icon ' + (g.i ? cs(g.i).pointerEvents : 'missing'));
+    const btns = [...g.wr.querySelectorAll('button')].map(b => String(b.className));
+    log(!g.wr.querySelector('.dtcal') && btns.every(c => c.indexOf('dtclear') >= 0) && !!g.i && cs(g.i).pointerEvents === 'none', 'T80c the calendar icon is decoration over the same tap target, and the only button is the clear control', (btns.length ? btns.join(',') : 'no buttons') + ', icon ' + (g.i ? cs(g.i).pointerEvents : 'missing'));
     const centre = d.elementFromPoint(wr0.left + wr0.width / 2, wr0.top + wr0.height / 2);
     const nearIcon = d.elementFromPoint(wr0.right - 19, wr0.top + wr0.height / 2);
     log(centre === g.n && nearIcon === g.n, 'T80d a tap anywhere on the field, the icon included, lands on the device date input', (centre ? centre.tagName + '/' + centre.type : 'none') + ' and ' + (nearIcon ? nearIcon.tagName + '/' + nearIcon.type : 'none'));
@@ -2260,6 +2384,83 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       const last3 = tx3.length ? tx3[tx3.length - 1].d : null;
       log(last3 === '2026-12-28' && shown3 === '28/12/2026', 'T80w a date left pending by a cancelled picker is what he sees in the box and what Save writes', 'shown ' + String(shown3) + ' stored ' + String(last3));
     } else { log(false, 'T80w a date left pending by a cancelled picker is still what Save writes', 'no sheet date field'); }
+    // Clearing a date on a phone: the device input covers the field, so his box cannot be tapped to empty it. A small
+    // button inside the field clears both, and only appears when there is a date to clear.
+    w.__app.go('#/item/a'); await sleep(900);
+    let gC = grab();
+    if (gC.wr && gC.b && gC.n) {
+      const clearBtn = gC.wr.querySelector('.dtclear');
+      log(!!clearBtn, 'T80aa the field has a clear control', clearBtn ? 'yes' : 'missing');
+      const shownWhenSet = clearBtn ? cs(clearBtn).display !== 'none' : false;
+      const cr = clearBtn ? rect(clearBtn) : { left: 0, top: 0, width: 0, height: 0 };
+      const hitClear = clearBtn ? d.elementFromPoint(cr.left + cr.width / 2, cr.top + cr.height / 2) : null;
+      log(shownWhenSet && hitClear === clearBtn, 'T80ab with a date set the clear control is shown and a tap on it lands on it, above the device input', (shownWhenSet ? 'shown' : 'hidden') + ', hit ' + (hitClear ? hitClear.tagName + '/' + (hitClear.type || '') : 'none'));
+      const beforeClear = due();
+      if (clearBtn) { clearBtn.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })); }
+      await sleep(600);
+      const gD = grab();
+      log(!!gD.b && gD.b.value === '' && !!gD.n && gD.n.value === '' && due() === '' && cs(gD.wr.querySelector('.dtclear')).display === 'none', 'T80ac tapping it empties the box, the device input and the saved date, and the control goes away', (gD.b ? '"' + gD.b.value + '"' : 'missing') + ' native "' + (gD.n ? gD.n.value : '?') + '" stored ' + JSON.stringify(due()) + ' was ' + String(beforeClear));
+      const rD = rect(gD.wr);
+      const centreD = d.elementFromPoint(rD.left + rD.width / 2, rD.top + rD.height / 2);
+      log(centreD === gD.n, 'T80ad after clearing, a tap on the field still opens the device picker', centreD ? centreD.tagName + '/' + centreD.type : 'none');
+    } else { log(false, 'T80aa the field has a clear control', 'no field'); }
+    // The Day screen's date is the day the screen works on, not a record date: it has no clear, and the action it drives
+    // still uses the day the box shows.
+    w.__app.go('#/day'); await sleep(400);
+    const dayN = d.getElementById('day-date');
+    if (dayN) {
+      const dayWrap = dayN.closest('.dtwrap');
+      const noClearDay = !dayWrap.querySelector('.dtclear');
+      const dayIso = dayN.value;
+      const addBtn = d.querySelector('[data-act="dayAddTask"]'); if (addBtn) addBtn.click(); await sleep(250);
+      const dueField = d.querySelector('#sheet [data-f="due"]');
+      const shownDue = dueField ? dueField.value : null;
+      log(noClearDay && !!shownDue && shownDue === dayIso, 'T80ak the Day screen has no clear and the task it adds uses the day the box shows', 'clear ' + (noClearDay ? 'absent' : 'present') + ', day ' + dayIso + ', new task due ' + shownDue);
+      const cs5 = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cs5) cs5.click(); await sleep(200);
+    } else { log(false, 'T80ak the Day screen has no clear and the task it adds uses the day the box shows', 'no day field'); }
+    // The box is put back in step with the device input when the field loses focus, so the date on screen is always the
+    // date Save will write, whatever the interaction reported on the way.
+    w.__app.go('#/item/a'); await sleep(400);
+    let gE = grab();
+    if (gE.n && gE.b) {
+      setv.call(gE.n, '2026-12-09'); gE.n.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      const mid = gE.b.value;
+      gE.n.focus(); await sleep(80);
+      setv.call(gE.n, '2026-12-15');
+      if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(400);
+      const gF = grab();
+      log(mid === '09/12/2026' && !!gF.b && gF.b.value === '15/12/2026', 'T80ae leaving the field puts the box back in step with the device input', 'mid "' + mid + '" then "' + (gF.b ? gF.b.value : '?') + '" for native ' + (gF.n ? gF.n.value : '?'));
+    } else { log(false, 'T80ae leaving the field puts the box back in step with the device input', 'no field'); }
+    // The date input is never drawn, so its own appearance rule cannot change how it looks. Measured, not assumed.
+    let gG = grab();
+    if (gG.n && gG.wr) {
+      const hBefore = Math.round(rect(gG.wr).height);
+      const rG = rect(gG.wr);
+      gG.n.style.webkitAppearance = 'none'; gG.n.style.appearance = 'none'; await sleep(80);
+      const hAfter = Math.round(rect(gG.wr).height);
+      const centreG = d.elementFromPoint(rG.left + rG.width / 2, rG.top + rG.height / 2);
+      gG.n.style.webkitAppearance = ''; gG.n.style.appearance = '';
+      log(hBefore === hAfter && centreG === gG.n, 'T80af the date input looks and measures the same with and without its appearance rule', hBefore + ' -> ' + hAfter + ', tap ' + (centreG ? centreG.tagName + '/' + centreG.type : 'none'));
+    } else { log(false, 'T80af the date input looks and measures the same with and without its appearance rule', 'no field'); }
+    // The same Day screen on the old template, with React missing: no clear control there either, and the task it adds
+    // still lands on the day the box shows.
+    {
+      const R1 = w.React, RD1 = w.ReactDOM, H1 = w.htm;
+      try {
+        w.React = undefined; w.ReactDOM = undefined; w.htm = undefined;
+        w.__app.go('#/day'); await sleep(600);
+        const oldDay = d.getElementById('day-date');
+        if (oldDay) {
+          const noClearOld = !oldDay.closest('.dtwrap').querySelector('.dtclear');
+          const oldIso = oldDay.value;
+          const addOld = d.querySelector('[data-act="dayAddTask"]'); if (addOld) addOld.click(); await sleep(400);
+          const dueOld = d.querySelector('#sheet [data-f="due"]');
+          const shownOld = dueOld ? dueOld.value : null;
+          log(noClearOld && !!shownOld && shownOld === oldIso, 'T80an the old-template Day screen has no clear and its task uses the day the box shows', 'clear ' + (noClearOld ? 'absent' : 'present') + ', day ' + oldIso + ', new task due ' + shownOld);
+          const cl = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cl) cl.click(); await sleep(200);
+        } else { log(false, 'T80an the old-template Day screen has no clear and its task uses the day the box shows', 'no day field'); }
+      } finally { w.React = R1; w.ReactDOM = RD1; w.htm = H1; }
+    }
     // Arabic-Indic digits are the digits he types on an Arabic keyboard, and text that is not a date must never read
     // as him clearing the field.
     w.__app.go('#/item/a'); await sleep(900);
