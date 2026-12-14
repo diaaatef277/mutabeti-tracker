@@ -497,7 +497,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const groups = FREQ.map(([f, l]) => {
       const g = pg.rows.filter(t => t.freq === f); if (!g.length) return '';
       const dn = tally[f].dn, len = tally[f].len;
-      return `<h2>${l} <small class="muted">${dn}/${len} (${Math.round(dn / len * 100)}%)</small></h2><div class="box list">${g.map(t => taskRow(t, d, lab)).join('')}</div>`;
+      return `<h2>${l} <small class="muted">${dn}/${len} (${Math.round(dn / len * 100)}%)</small></h2><div class="box list mobrow">${g.map(t => taskRow(t, d, lab)).join('')}</div>`;
     }).join('') + tPagerHtml(pg);
     return `${phHtml(tasksHead())}
     <div class="qa"><input id="qat" placeholder="＋ اكتب مهمة جديدة واضغط Enter" maxlength="200"><select id="qaf" aria-label="التكرار">${FREQ.map(([f, l]) => `<option value="${f}" ${f === qaFreq ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="qadd">إضافة</button></div>
@@ -683,7 +683,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const groups = HFREQ.map(([f, l]) => {
       const g = all.filter(h => h.freq === f); if (!g.length) return '';
       const dn = g.filter(h => C.isDone(h, d)).length;
-      return `<h2>${l} <small class="muted">${dn}/${g.length}</small></h2><div class="box list">${g.map(h => habitRow(h, d)).join('')}</div>`;
+      return `<h2>${l} <small class="muted">${dn}/${g.length}</small></h2><div class="box list mobrow">${g.map(h => habitRow(h, d)).join('')}</div>`;
     }).join('');
     return `${phHtml(habitsHead())}
     <div class="qa"><input id="qah" placeholder="＋ اكتب عادة جديدة واضغط Enter" maxlength="200"><select id="qahf" aria-label="التكرار">${HFREQ.map(([f, l]) => `<option value="${f}" ${f === qhFreq ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="qhadd">إضافة</button></div>

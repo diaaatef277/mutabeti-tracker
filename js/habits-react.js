@@ -13,7 +13,7 @@ function HabitsScreen(props) {
   const d = props.data;
   return [pageHead(habH, d.head),
     habH`<div class="qa"><input id="qah" placeholder="＋ اكتب عادة جديدة واضغط Enter" maxLength="200" /><select id="qahf" aria-label="التكرار">${d.freqOpts.map(([f, l]) => habH`<option key=${f} value=${f} ref=${f === d.qhFreq ? habSel : null}>${l}</option>`)}</select><button class="btn pri" data-act="qhadd">إضافة</button></div>`,
-    d.groups.length ? d.groups.map(g => [habH`<h2 key=${g.f}>${g.title}<small class="muted">${g.counts}</small></h2>`, habH`<div class="box list" key=${g.f + 'b'}>${g.rows.map(h => habH`<${HabitRow} key=${h.id} h=${h} />`)}</div>`]) : habH`<div class="empty"><b>🔁</b>مفيش عادات لسه. اكتب عادة فوق أو اضغط +</div>`];
+    d.groups.length ? d.groups.map(g => [habH`<h2 key=${g.f}>${g.title}<small class="muted">${g.counts}</small></h2>`, habH`<div class="box list mobrow" key=${g.f + 'b'}>${g.rows.map(h => habH`<${HabitRow} key=${h.id} h=${h} />`)}</div>`]) : habH`<div class="empty"><b>🔁</b>مفيش عادات لسه. اكتب عادة فوق أو اضغط +</div>`];
 }
 
 export function mountHabits(view, data) { habPg.mount(view, n => habH`<${HabitsScreen} key=${n} data=${data} />`); }
