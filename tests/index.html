@@ -2283,7 +2283,7 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
     } else { log(false, 'T80aa the field has a clear control', 'no field'); }
     // A record's own date is required, so it has no clear control and Save refuses an empty one rather than moving the
     // record to today. Checked on the three record types: income, purchase, loan.
-    const openSheet = async (act) => { w.__app.go('#/money'); await sleep(800); const b = d.querySelector('[data-mx="' + act + '"]'); if (b) b.click(); await sleep(500); };
+    const openSheet = async (act) => { w.__app.go('#/money'); await sleep(800); const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel && sel.selectedIndex !== 0) { sel.selectedIndex = 0; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(500); } const b = d.querySelector('[data-mx="' + act + '"]'); if (b) b.click(); await sleep(500); };
     const emptyField = (n) => { const wr = n.closest('.dtwrap'), bx = wr.querySelector('.dttext'); bx.value = ''; bx.classList.add('ph'); setv.call(n, ''); n.dispatchEvent(new w.Event('input', { bubbles: true })); };
     await openSheet('incadd');
     let gi = d.getElementById('mxi-d');
@@ -2340,6 +2340,39 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       log(noClearL && afterL === beforeL, 'T80aj a loan with no date is refused, not moved to today', 'clear ' + (noClearL ? 'absent' : 'present') + ', records ' + beforeL + ' -> ' + afterL);
       const cs4 = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cs4) cs4.click(); await sleep(300);
     } else { log(false, 'T80aj a loan with no date is refused, not moved to today', 'no loan sheet'); }
+    // A loan repayment with a valid date still saves (the guard once read the wrong variable and threw).
+    w.__app.go('#/money'); await sleep(700);
+    { const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel) { sel.value = 'loans'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(600); } }
+    { const b = d.querySelector('[data-mx="ladd"]'); if (b) b.click(); await sleep(500); }
+    {
+      const who = d.getElementById('mxl-who'); if (who) who.value = 'سلفة تجريبية';
+      const amt = d.getElementById('mxl-a'); if (amt) amt.value = '400';
+      const sv = d.querySelector('[data-mx="lsave"]'); if (sv) sv.click(); await sleep(700);
+      const loans = w.__app.state.exp.loans || [];
+      const payBtn = d.querySelector('[data-mx="pay"]');
+      let saved = null;
+      if (payBtn) {
+        payBtn.click(); await sleep(500);
+        const pAmt = d.getElementById('mxp-a'); if (pAmt) pAmt.value = '100';
+        const pSv = d.querySelector('[data-mx="psave"]'); if (pSv) pSv.click(); await sleep(700);
+        const l2 = (w.__app.state.exp.loans || [])[0];
+        saved = l2 && l2.pays ? l2.pays.length : null;
+      }
+      log(loans.length === 1 && saved === 1, 'T80al a loan repayment with a valid date saves', 'loans ' + loans.length + ', payments ' + String(saved));
+    }
+    // The refusal is visible, not silent: he sees a message when Save is pressed with no date.
+    await openSheet('buyadd');
+    {
+      const n2 = d.getElementById('mxb2-d');
+      if (n2) {
+        emptyField(n2);
+        const amt2 = d.getElementById('mxb2-a'); if (amt2) amt2.value = '55';
+        const sv2 = d.querySelector('[data-mx="bsave2"]'); if (sv2) sv2.click(); await sleep(400);
+        const toastEl = d.querySelector('.toast');
+        const msg = toastEl ? toastEl.textContent.trim() : '';
+        log(/date|التاريخ/i.test(msg), 'T80am refusing an empty date shows him a message in his language', JSON.stringify(msg));
+      } else { log(false, 'T80am refusing an empty date shows him a message', 'no field'); }
+    }
     // The Day screen's date is the day the screen works on, not a record date: it has no clear, and the action it drives
     // still uses the day the box shows.
     w.__app.go('#/day'); await sleep(900);
