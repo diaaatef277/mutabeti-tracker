@@ -195,7 +195,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // The placeholder is marked with its own class. It used to be "empty", which is the class the app's empty states use,
   // and their padding made an empty date field twice as tall as the inputs beside it until a date was picked.
   const CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>';
-  // PROTOTYPE: the calendar area is the device's own date input, transparent and tappable, so the OS opens its picker
+  // The field is his dd/mm/yyyy box with the device's own date input over it, transparent and tappable, so the OS opens its picker
   // with no script in the path. The typed field beside it keeps working; the input is never drawn, so no device
   // format can show through.
   const dmyField = (attr, iso) => `<span class="dtwrap"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" aria-label="dd/mm/yyyy" value="${esc(dmyOf(iso))}"><span class="dtcalico" aria-hidden="true">${CAL_ICON}</span><input ${attr} type="date" class="dtnative" value="${esc(iso || '')}" aria-label="dd/mm/yyyy"></span>`;
@@ -2141,27 +2141,14 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const el = e.target;
     if (!el || !el.matches || !el.matches('.dtwrap input[type=date]')) return;
     dtSync(el);
-    // The input's own value moved, so a date came back from the picker and it wins over anything typed before the tap.
-    // Without this, picking the date the field already held would be read as a cancelled picker and the typed date
-    // would overwrite the pick.
-    el.__dtPending = '';
     if (ev === 'change' && el === document.activeElement) { e.stopPropagation(); el.__dtHeld = true; }
   }, true));
   document.addEventListener('focusout', e => {
     const el = e.target;
     if (!el || !el.matches || !el.matches('.dtwrap input[type=date]')) return;
-    // PROTOTYPE: the picker can come back with nothing. dtSync would put the last saved date back in the box and the
+    // The picker can come back with nothing. dtSync would put the last saved date back in the box and the
     // typed date the tap interrupted would be gone, so the typed date is put back when the input's own value did not
     // move. A date that came back from the picker changes that value, and then the pick wins.
-    const pending = el.__dtPending || '', base = el.__dtBase;
-    dtSync(el);
-    if (pending && el.value === base) {
-      // The picker came back with nothing, and the field is being left now: the date he typed is committed here, so
-      // whatever he presses next (Save included) writes the date he can see rather than the one it replaced.
-      const w = el.closest('.dtwrap'), t = w ? w.querySelector('.dttext') : null;
-      if (t) { t.value = pending; dtCommit(t); }
-    }
-    el.__dtPending = ''; el.__dtBase = undefined;
     if (el.__dtHeld) { el.__dtHeld = false; el.dispatchEvent(new Event('change', { bubbles: true })); }
   }, true);
   // His dd/mm/yyyy box itself. Digits only, the slashes go in as he types, and the ISO value reaches the date input
@@ -2201,35 +2188,25 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     dtSync(n);
   };
-  // PROTOTYPE: a tap on the date input under the icon is the tap that opens the device's own picker, so the blur of
-  // the typed box that the same tap causes is held back until the picker has finished with that input. Committing it
-  // first would redraw the page, replace the input the finger went down on, and lose the tap that opens the picker.
+  // A tap on the field is a tap on the device's date input under his box, and that input is what opens the picker. The
+  // typed date is committed here, before the picker opens, so the picker opens on the date he typed: confirming it needs
+  // no event because it is already the saved date, choosing another date fires change and wins, and cancelling leaves
+  // the typed date saved rather than pending. A tap that commits and then redraws still lands on the new date input at
+  // the same spot, which is why the picker is not lost to the redraw.
   document.addEventListener('pointerdown', e => {
     const el = e.target;
     if (el && el.matches && el.matches('.dtwrap input[type=date]')) {
-      el.__dtTap = 1; el.__dtBase = el.value;
       const w = el.closest('.dtwrap'), bx = w ? w.querySelector('.dttext') : null;
-      el.__dtPending = bx && bx.value && dmyOf(el.value) !== bx.value ? bx.value : '';
+      if (bx && bx.value && dmyOf(el.value) !== bx.value) dtCommit(bx);
     }
   }, true);
   document.addEventListener('focusout', e => {
     const t = e.target;
     if (!t || !t.matches) return;
-    if (t.matches('.dtwrap input[type=date]')) { delete t.__dtTap; return; }
     if (!t.matches('.dtwrap .dttext')) return;
-    const w = t.closest('.dtwrap'), n = w ? w.querySelector('input[type=date]') : null;
-    if (n && n.__dtTap) return;
     dtCommit(t);
   }, true);
-  // The calendar button opens the device's own picker on the date input underneath; whatever it returns comes back
-  // through the input's change event and dtSync puts it in the box as dd/mm/yyyy.
-  // The picker opens on pointerdown, before anything else can move focus. A tap that blurred the box first would
-  // commit the typed date, redraw the page and take the button away before the click reached it, so the first tap did
-  // nothing. The typed date is committed here, then the picker opens on the field's date input as it stands after the
-  // redraw.
-  // A redraw replaces the input, so it is found again inside the view or sheet this field belongs to. A plain
-  // document-wide lookup by data-f would find the same field on the screen behind the open sheet and drive that one.
-  // PROTOTYPE: no picker script at all. The date input under the calendar icon is the tap target, so the OS opens
+  // No picker script at all: the date input over the whole field is the tap target, so the OS opens
   // its own picker and the typed field never has to commit before the tap lands.
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset && el.dataset.mxi;

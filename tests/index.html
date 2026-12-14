@@ -2173,14 +2173,18 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
     if (!g3.b || !g3.n) { log(false, 'T80n a tap on the field keeps the input and does not commit a typed date', 'no field'); return; }
     const before = due();
     g3.b.focus(); g3.b.value = '28122026'; g3.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
-    const node = g3.n;
-    tapField(g3); await sleep(150);
+    const r3 = rect(g3.wr);
+    const tapPoint = d.elementFromPoint(r3.left + r3.width / 2, r3.top + r3.height / 2);
+    tapPoint.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', pointerId: 1, isPrimary: true }));
+    await sleep(200);
     const g4 = grab();
-    log(!!g4.b && g4.b.value === '28/12/2026' && g4.n === node && d.activeElement === g4.n && due() === before, 'T80n a tap on the field keeps the input and does not commit a typed date', (g4.b ? '"' + g4.b.value + '"' : 'missing') + ' same input ' + (g4.n === node) + ' focused ' + (d.activeElement === g4.n) + ' stored ' + String(due()));
-    // The picker comes back with nothing: the typed date is still his, in the box and not saved yet.
-    d.activeElement.blur(); await sleep(400);
+    const afterPoint = d.elementFromPoint(r3.left + r3.width / 2, r3.top + r3.height / 2);
+    log(!!g4.b && g4.b.value === '28/12/2026' && due() === '2026-12-28' && afterPoint === g4.n, 'T80n a tap on the field commits the typed date before the picker opens, and the field is still there to open it', (g4.b ? '"' + g4.b.value + '"' : 'missing') + ' stored ' + String(due()) + ' tap point ' + (afterPoint ? afterPoint.tagName + '/' + afterPoint.type : 'none'));
+    log(!!g4.n && g4.n.value === '2026-12-28', 'T80o the picker opens on the date he typed, so confirming it keeps that date', g4.n ? g4.n.value : 'missing');
+    // Cancelling changes nothing: the typed date is already the saved date.
+    if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(400);
     const g5 = grab();
-    log(!!g5.b && g5.b.value === '28/12/2026' && due() === '2026-12-28', 'T80o cancelling the picker keeps the typed date in the box and makes it the saved date', (g5.b ? '"' + g5.b.value + '"' : 'missing') + ' stored ' + String(due()));
+    log(!!g5.b && g5.b.value === '28/12/2026' && due() === '2026-12-28', 'T80p cancelling the picker leaves the typed date saved', (g5.b ? '"' + g5.b.value + '"' : 'missing') + ' stored ' + String(due()));
     // A date that does come back from the picker wins over the typed one.
     let g6 = grab();
     g6.b.focus(); g6.b.value = '01122026'; g6.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
@@ -2190,19 +2194,32 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
     await sleep(150); if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(700);
     const g7 = grab();
     log(!!g7.b && g7.b.value === '30/12/2026' && due() === '2026-12-30', 'T80q a date that comes back from the picker wins over the typed one', (g7.b ? '"' + g7.b.value + '"' : 'missing') + ' stored ' + String(due()));
-    // Picking the date the field already held is still a pick: it wins over the typed date, which a plain value
-    // comparison cannot tell apart from a cancelled picker.
+    // The review's case: type a date over a stored one, open the picker, and confirm without touching the picker. The
+    // typed date is already saved, so there is nothing to detect and nothing to lose. Choosing a different date in the
+    // picker still wins.
     let g8 = grab();
     if (g8.n && g8.b) {
-      const baseVal = g8.n.value;
+      const storedBefore = due();
       g8.b.focus(); g8.b.value = '05122026'; g8.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
-      tapField(g8); await sleep(150);
+      tapField(g8); await sleep(200);
+      const confirmed = { box: grab().b ? grab().b.value : null, native: grab().n ? grab().n.value : null, stored: due(), was: storedBefore };
+      log(confirmed.box === '05/12/2026' && confirmed.native === '2026-12-05' && confirmed.stored === '2026-12-05', 'T80x confirming the date the picker opened on keeps the typed date', JSON.stringify(confirmed));
       const n8 = grab().n;
-      if (n8) { setv.call(n8, baseVal); n8.dispatchEvent(new w.Event('input', { bubbles: true })); n8.dispatchEvent(new w.Event('change', { bubbles: true })); }
+      if (n8) { setv.call(n8, '2026-12-30'); n8.dispatchEvent(new w.Event('input', { bubbles: true })); n8.dispatchEvent(new w.Event('change', { bubbles: true })); }
       await sleep(150); if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(700);
       const g9 = grab();
-      log(!!g9.b && g9.b.value === '30/12/2026' && due() === '2026-12-30', 'T80x picking the date the field already held wins over the typed one', (g9.b ? '"' + g9.b.value + '"' : 'missing') + ' stored ' + String(due()));
-    } else { log(false, 'T80x picking the date the field already held wins over the typed one', 'no field'); }
+      log(!!g9.b && g9.b.value === '30/12/2026' && due() === '2026-12-30', 'T80y choosing another date in the picker still wins', (g9.b ? '"' + g9.b.value + '"' : 'missing') + ' stored ' + String(due()));
+    } else { log(false, 'T80x confirming the date the picker opened on keeps the typed date', 'no field'); log(false, 'T80y choosing another date in the picker still wins', 'no field'); }
+    // A date he has not finished typing is not a date: the tap must not commit it, and the box goes back to the stored one.
+    let gA = grab();
+    if (gA.b && gA.n) {
+      const storedA = due();
+      gA.b.focus(); gA.b.value = '0312'; gA.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      tapField(gA); await sleep(200);
+      const gB = grab();
+      log(!!gB.b && gB.b.value === '30/12/2026' && due() === storedA, 'T80z a half-typed date is not committed by the tap and the box goes back', (gB.b ? '"' + gB.b.value + '"' : 'missing') + ' stored ' + String(due()));
+      if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(300);
+    } else { log(false, 'T80z a half-typed date is not committed by the tap and the box goes back', 'no field'); }
     // A date typed into the purchase sheet's field reaches the draft, which is what Save writes.
     const itemDue = due();
     w.__app.go('#/money'); await sleep(900);
