@@ -393,7 +393,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .dtwrap{position:relative;display:block}
 .dtwrap .dttext{font-size:16px;line-height:1.25;padding-inline-end:38px}
 .dtwrap .dttext.ph{color:var(--tx2)}
-.dtwrap input[type=date]{position:absolute;inset-inline-end:0;bottom:0;width:1px;height:1px;min-height:0;margin:0;padding:0;border:0;background:transparent;opacity:0;pointer-events:none;font-size:16px;appearance:none;-webkit-appearance:none}
-.dtwrap .dtcal{position:absolute;inset-inline-end:5px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:flex;align-items:center;justify-content:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--tx2);cursor:pointer}
-.dtwrap .dtcal:hover,.dtwrap .dtcal:focus-visible{background:var(--acbg);color:var(--ac)}
-.dtwrap .dtcal svg{width:16px;height:16px;display:block}
+.dtwrap input[type=date]{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;background:transparent;opacity:0;pointer-events:auto;z-index:2;font-size:16px;cursor:pointer;appearance:none;-webkit-appearance:none}
+/* PROTOTYPE: the real date input is the tap target for the calendar area, transparent, 44px wide and the full height
+   of the field. It is never drawn, so the device format cannot show through; the icon beside it is decorative. */
+.dtwrap .dtcalico{position:absolute;inset-inline-end:5px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:var(--tx2);pointer-events:none}
+.dtwrap .dtcalico svg{width:16px;height:16px;display:block}

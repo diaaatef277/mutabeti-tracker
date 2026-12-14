@@ -195,7 +195,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // The placeholder is marked with its own class. It used to be "empty", which is the class the app's empty states use,
   // and their padding made an empty date field twice as tall as the inputs beside it until a date was picked.
   const CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>';
-  const dmyField = (attr, iso) => `<span class="dtwrap"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" value="${esc(dmyOf(iso))}"><button type="button" class="dtcal" aria-label="dd/mm/yyyy">${CAL_ICON}</button><input ${attr} type="date" value="${esc(iso || '')}" tabindex="-1" aria-hidden="true"></span>`;
+  // PROTOTYPE: the calendar area is the device's own date input, transparent and tappable, so the OS opens its picker
+  // with no script in the path. The typed field beside it keeps working; the input is never drawn, so no device
+  // format can show through.
+  const dmyField = (attr, iso) => `<span class="dtwrap"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" aria-label="dd/mm/yyyy" value="${esc(dmyOf(iso))}"><span class="dtcalico" aria-hidden="true">${CAL_ICON}</span><input ${attr} type="date" class="dtnative" value="${esc(iso || '')}" aria-label="dd/mm/yyyy"></span>`;
   const dtSync = el => {
     const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return;
     const v = dmyOf(el.value); t.value = v; t.classList.toggle('ph', !v);
@@ -2143,7 +2146,16 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('focusout', e => {
     const el = e.target;
     if (!el || !el.matches || !el.matches('.dtwrap input[type=date]')) return;
+    // PROTOTYPE: the picker can come back with nothing. dtSync would put the last saved date back in the box and the
+    // typed date the tap interrupted would be gone, so the typed date is put back when the input's own value did not
+    // move. A date that came back from the picker changes that value, and then the pick wins.
+    const pending = el.__dtPending || '', base = el.__dtBase;
     dtSync(el);
+    if (pending && el.value === base) {
+      const w = el.closest('.dtwrap'), t = w ? w.querySelector('.dttext') : null;
+      if (t) { t.value = pending; t.classList.remove('ph'); }
+    }
+    el.__dtPending = ''; el.__dtBase = undefined;
     if (el.__dtHeld) { el.__dtHeld = false; el.dispatchEvent(new Event('change', { bubbles: true })); }
   }, true);
   // His dd/mm/yyyy box itself. Digits only, the slashes go in as he types, and the ISO value reaches the date input
@@ -2183,9 +2195,24 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     dtSync(n);
   };
+  // PROTOTYPE: a tap on the date input under the icon is the tap that opens the device's own picker, so the blur of
+  // the typed box that the same tap causes is held back until the picker has finished with that input. Committing it
+  // first would redraw the page, replace the input the finger went down on, and lose the tap that opens the picker.
+  document.addEventListener('pointerdown', e => {
+    const el = e.target;
+    if (el && el.matches && el.matches('.dtwrap input[type=date]')) {
+      el.__dtTap = 1; el.__dtBase = el.value;
+      const w = el.closest('.dtwrap'), bx = w ? w.querySelector('.dttext') : null;
+      el.__dtPending = bx && bx.value && dmyOf(el.value) !== bx.value ? bx.value : '';
+    }
+  }, true);
   document.addEventListener('focusout', e => {
     const t = e.target;
-    if (!t || !t.matches || !t.matches('.dtwrap .dttext')) return;
+    if (!t || !t.matches) return;
+    if (t.matches('.dtwrap input[type=date]')) { delete t.__dtTap; return; }
+    if (!t.matches('.dtwrap .dttext')) return;
+    const w = t.closest('.dtwrap'), n = w ? w.querySelector('input[type=date]') : null;
+    if (n && n.__dtTap) return;
     dtCommit(t);
   }, true);
   // The calendar button opens the device's own picker on the date input underneath; whatever it returns comes back
@@ -2196,38 +2223,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // redraw.
   // A redraw replaces the input, so it is found again inside the view or sheet this field belongs to. A plain
   // document-wide lookup by data-f would find the same field on the screen behind the open sheet and drive that one.
-  const dtOpenPicker = b => {
-    const w = b && b.closest ? b.closest('.dtwrap') : null; if (!w) return;
-    const n0 = w.querySelector('input[type=date]'); if (!n0) return;
-    const scope = w.closest('#sheet') ? '#sheet' : (w.closest('#view') ? '#view' : null);
-    const key = n0.dataset && n0.dataset.f ? '[data-f="' + n0.dataset.f + '"]' : (n0.id ? '#' + n0.id : null);
-    const t = w.querySelector('.dttext'); if (t) dtCommit(t);
-    let n = n0;
-    if (!n0.isConnected && scope && key) n = document.querySelector(scope + ' ' + key) || n0;
-    try { if (typeof n.showPicker === 'function') { n.showPicker(); return; } } catch (_) {}
-    n.focus(); n.click();
-  };
-  // A mouse tap opens the picker on pointerdown, before the blur commits and redraws the page away from under the
-  // click. A touch tap must not: a touch pointerdown does not grant the user activation showPicker needs, and the
-  // commit there would replace the button before its click arrives. Touch keeps its click, which does both.
-  let dtOpenedOnPointer = false;
-  document.addEventListener('pointerdown', e => {
-    const b = e.target && e.target.closest ? e.target.closest('.dtcal') : null; if (!b) return;
-    e.preventDefault();  // the button never takes focus, so no blur fires behind the commit
-    // Every new press starts clean: a mouse press dragged off the button leaves no click behind, and its flag must not
-    // swallow this press's click (touch) or a later keyboard activation (detail 0, which ignores the flag anyway).
-    dtOpenedOnPointer = false;
-    if (e.pointerType === 'touch') return;
-    dtOpenedOnPointer = true;
-    dtOpenPicker(b);
-  });
-  document.addEventListener('click', e => {
-    const b = e.target && e.target.closest ? e.target.closest('.dtcal') : null; if (!b) return;
-    e.preventDefault();
-    // A mouse click was already handled on pointerdown; a touch, keyboard Enter or Space arrives here alone.
-    if (dtOpenedOnPointer && e.detail !== 0) { dtOpenedOnPointer = false; return; }
-    dtOpenPicker(b);
-  });
+  // PROTOTYPE: no picker script at all. The date input under the calendar icon is the tap target, so the OS opens
+  // its own picker and the typed field never has to commit before the tap lands.
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset && el.dataset.mxi;
     if (k === 'rvg' || k === 'rvh' || k === 'rvn') { rv[k === 'rvg' ? 'good' : k === 'rvh' ? 'hard' : 'next'] = el.value; return; }
