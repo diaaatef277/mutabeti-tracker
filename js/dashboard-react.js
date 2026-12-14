@@ -36,7 +36,7 @@ function DashTaskRow(props) {
 
 function DashHabitRow(props) {
   const h = props.h;
-  return dashH`<div class=${'row' + (h.done ? ' done' : '')}><button class=${'ck' + (h.done ? ' on' : '')} data-act="tick" data-id=${h.id} aria-label="تم">${h.done ? '✓' : ''}</button><div class="t"><a href=${'#/item/' + h.id}>${h.title}</a><span class="muted">${h.muted}</span></div>${h.last7 ? dashH`<span class="h7">${h.last7.map((on, i) => dashH`<i key=${i} class=${on ? 'on' : ''}></i>`)}</span>` : ''}<span class="ra"><button class="ib2" data-act="redit" data-id=${h.id} aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id=${h.id} aria-label="حذف">🗑</button></span></div>`;
+  return dashH`<div class=${'row' + (h.done ? ' done' : '')}><button class=${'ck' + (h.done ? ' on' : '')} data-act="tick" data-id=${h.id} aria-label="تم">${h.done ? '✓' : ''}</button><div class="t"><a href=${'#/item/' + h.id}>${h.title}</a><span class="muted">${h.muted}</span></div>${h.last7 ? dashH`<span class="h7">${h.last7.map((x, i) => dashH`<i key=${i} data-d=${x.d} title=${x.t} class=${x.on ? 'on' : ''}${x.fut ? ' fut' : ''}></i>`)}</span>` : ''}<span class="ra"><button class="ib2" data-act="redit" data-id=${h.id} aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id=${h.id} aria-label="حذف">🗑</button></span></div>`;
 }
 
 function DashGoalBox(props) {

@@ -158,7 +158,7 @@ textarea.notes{min-height:160px;resize:vertical;line-height:1.7}
 @media(max-width:480px){.qa{flex-wrap:wrap}.qa input{flex-basis:100%}.qa select{flex:1}}
 .h7{display:flex;gap:3px;flex:none}
 .h7 i{width:14px;height:14px;border-radius:4px;background:var(--bg3);display:block}
-.h7 i.on{background:#40c463}
+.h7 i.on{background:#40c463}.h7 i.fut{opacity:.4}
 .pomo{font-size:46px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:10px 0}
 .box.warn-b{border-color:var(--bad)}
 .wbars{display:flex;align-items:flex-end;gap:8px;height:130px;padding:10px 4px 0}

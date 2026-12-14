@@ -689,9 +689,18 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const cell = (it, f) => { const v = it[f[0]]; if (f[2] === 'select') { const o = (f[3] || []).find(x => String(x[0]) === String(v)); return esc(o ? o[1] : ''); } if (f[2] === 'date') return v ? dfmt(v) : ''; return esc(v == null ? '' : v); };
     return `<div class="tblw"><table class="tbl"><thead><tr><th>الاسم</th>${fs.map(f => `<th>${f[1]}</th>`).join('')}<th>التقدم</th></tr></thead><tbody>${items.map(it => `<tr class="lk" tabindex="0" role="link" data-href="#/item/${it.id}"><td><b>${it.fav ? '⭐ ' : ''}${esc(it.icon || T[type].icon)} ${esc(it.title)}</b></td>${fs.map(f => `<td>${cell(it, f)}</td>`).join('')}<td style="min-width:90px">${['book', 'playlist', 'cert'].includes(type) ? pct(it) + '%' + bar(it) : ''}</td></tr>`).join('')}</tbody></table></div>`;
   }
+  // The squares are the current week, Saturday first, the same week the weekly review and the calendar count.
+  // A day still to come is drawn dimmer so an empty square does not read as a missed day.
+  const habitWeek = (h, d) => {
+    const ws = C.weekStart(d), today = C.ymd(d);
+    return Array.from({ length: 7 }, (_, i) => {
+      const x = C.addDays(ws, i), y = C.ymd(x);
+      return { d: y, t: dfmt(y), on: C.isDone(h, x), fut: y > today };
+    });
+  };
   const habitRow = (h, d) => {
     const done = C.isDone(h, d), st = C.streak(h, d);
-    const last7 = h.freq === 'daily' ? `<span class="h7">${[6, 5, 4, 3, 2, 1, 0].map(n => `<i class="${C.isDone(h, C.addDays(d, -n)) ? 'on' : ''}"></i>`).join('')}</span>` : '';
+    const last7 = h.freq === 'daily' ? `<span class="h7">${habitWeek(h, d).map(x => `<i data-d="${x.d}" title="${x.t}" class="${x.on ? 'on' : ''}${x.fut ? ' fut' : ''}"></i>`).join('')}</span>` : '';
     const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
     return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${h.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${h.id}">${esc(h.title)}</a><span class="muted">${esc(fl)}${h.cat ? ' · ' + esc(h.cat) : ''}${st ? ' · 🔥 سلسلة ' + st : ''}</span></div>${last7}${rowActs(h.id)}</div>`;
   };
@@ -700,7 +709,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function habitVM(h, d) {
     const done = C.isDone(h, d), st = C.streak(h, d);
     const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
-    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), last7: h.freq === 'daily' ? [6, 5, 4, 3, 2, 1, 0].map(n => C.isDone(h, C.addDays(d, -n))) : null };
+    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), last7: h.freq === 'daily' ? habitWeek(h, d) : null };
   }
   function habitsData() {
     const d = now(); const all = ofType('habit');
