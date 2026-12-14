@@ -79,11 +79,11 @@ function DashScreen(props) {
      <div class="box stat"><div class="emo">🔥</div><div><div class="n" id="st-streak">${d.streakN}</div><div class="muted">أطول سلسلة التزام</div></div></div>
      <div class="box stat"><div class="emo">🎓</div><div><div class="n" id="st-exam">${d.examN}</div><div class="muted">${d.examLabel}</div></div></div>
     </div>` : '',
-    d.over.length ? [dashH`<h2 key="oh">⚠️ مهام متأخرة</h2>`, dashH`<div class="box warn-b list" key="ob">${d.over.map(t => dashH`<${DashTaskRow} key=${t.id} t=${t} />`)}</div>`] : '',
+    d.over.length ? [dashH`<h2 key="oh">⚠️ مهام متأخرة</h2>`, dashH`<div class="box warn-b list mobrow" key="ob">${d.over.map(t => dashH`<${DashTaskRow} key=${t.id} t=${t} />`)}</div>`] : '',
     d.isDay ? [dashH`<h2 key="th">✅ مهام النهارده <small><a href="#/tasks">الكل</a> · <a href="#/calendar">التقويم</a> · <a href="#/day">🕒 جدول اليوم</a></small></h2>`,
-      dashH`<div class="box list" key="tb">${d.today.length ? d.today.map(t => dashH`<${DashTaskRow} key=${t.id} t=${t} />`) : dashH`<div class="empty"><b>🌿</b>مفيش مهام النهارده. أضف مهمة بزر +</div>`}</div>`]
+      dashH`<div class="box list mobrow" key="tb">${d.today.length ? d.today.map(t => dashH`<${DashTaskRow} key=${t.id} t=${t} />`) : dashH`<div class="empty"><b>🌿</b>مفيش مهام النهارده. أضف مهمة بزر +</div>`}</div>`]
       : dashH`<p class="muted" key="th"><a href="#/tasks" ref=${dashSt('color:var(--ac)')}>✅ كل المهام</a></p>`,
-    d.habits.length ? [dashH`<h2 key="hh">🔁 العادات <small><a href="#/habits">الكل</a></small></h2>`, dashH`<div class="box list" key="hb">${d.habits.map(h => dashH`<${DashHabitRow} key=${h.id} h=${h} />`)}</div>`] : '',
+    d.habits.length ? [dashH`<h2 key="hh">🔁 العادات <small><a href="#/habits">الكل</a></small></h2>`, dashH`<div class="box list mobrow" key="hb">${d.habits.map(h => dashH`<${DashHabitRow} key=${h.id} h=${h} />`)}</div>`] : '',
     d.goalsHeaderOnly ? dashH`<h2 key="gh">🎯 أهداف السنة <small><a href="#/goals">＋ هدف جديد</a></small></h2>` : [dashH`<h2 key="gh">🎯 أهداف السنة <small><a href="#/goals">الكل</a></small></h2>`, dashH`<div key="gb">${d.goals.map(g => dashH`<${DashGoalBox} key=${g.id} g=${g} />`)}</div>`],
     dashH`<${DashPeriod} key="period" p=${d.period} />`,
     d.favs.length ? [dashH`<h2 key="fh">⭐ المفضلة</h2>`, dashH`<div class="shelf" key="fb">${d.favs.map(it => dashH`<${DashMiniCard} key=${it.id} it=${it} />`)}</div>`] : '',
