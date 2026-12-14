@@ -1705,25 +1705,45 @@
     if (buy) buy.click();
     await sleep(500);
     const f = d.getElementById('mxb2-d'), b1 = boxOf(f);
-    log(!!f && f.type === 'date' && !!b1 && dmy.test(b1.textContent.trim()), 'T69a the purchase date box reads dd/mm/yyyy over a native picker', f ? f.type + ' / ' + (b1 ? b1.textContent.trim() : 'no box') : 'missing');
+    log(!!f && f.type === 'date' && !!b1 && dmy.test(String(b1.value || '').trim()), 'T69a the purchase date box reads dd/mm/yyyy over a native picker', f ? f.type + ' / ' + (b1 ? b1.value : 'no box') : 'missing');
+    // An empty date field used to be twice as tall as the inputs beside it, because the placeholder carried the app's
+    // generic empty-state class and its padding. The field is one height empty and filled, and it is the height of its
+    // neighbours.
+    const hOf = el => el ? Math.round(el.getBoundingClientRect().height) : -1;
+    const emptyH = hOf(b1), inputH = hOf(d.getElementById('mxb2-a')), wrapH = hOf(f && f.closest('.dtwrap'));
+    log(wrapH > 0 && inputH > 0 && Math.abs(wrapH - inputH) <= 4 && Math.abs(emptyH - inputH) <= 4, 'T69i an empty date field is the same height as the input beside it', 'date ' + emptyH + ' (wrap ' + wrapH + ') vs input ' + inputH);
     if (f) {
       d.getElementById('mxb2-a').value = '120';
       f.value = '2026-03-05';
       f.dispatchEvent(new w.Event('change', { bubbles: true }));
       await sleep(400);
+      await sleep(200);
+      const filledH = hOf(d.getElementById('mxb2-d').closest('.dtwrap'));
+      log(Math.abs(filledH - wrapH) <= 4, 'T69j a filled date field keeps the height it had when empty', 'empty ' + wrapH + ' -> filled ' + filledH);
       const save = d.querySelector('[data-mx="bsave2"]'); if (save) save.click();
       await sleep(700);
       const tx = w.__app.state.exp.tx;
       log(tx.length === 1 && tx[0].d === '2026-03-05', 'T69b the day he picks is stored as ISO', JSON.stringify(tx.map(t => t.d)));
     }
+    // The reported field: Movies > New movie, an empty Watch date. Its placeholder must not carry the app's empty-state
+    // class, and it must sit at the same height as the inputs beside it.
+    w.__app.go('#/movies'); await sleep(900);
+    const addMv = [...d.querySelectorAll('[data-act="add"]')].find(x => x.dataset.t === 'movie');
+    if (addMv) addMv.click();
+    await sleep(700);
+    const mvDate = d.querySelector('#sheet input[type=date]'), mvBox = boxOf(mvDate);
+    const mvH = hOf(mvBox), mvWrapH = hOf(mvDate && mvDate.closest('.dtwrap'));
+    const mvTitleH = hOf(d.getElementById('f-title'));
+    log(!!mvBox && mvBox.classList.contains('ph') && !mvBox.classList.contains('empty'), 'T69h the date placeholder is not the app empty-state class', mvBox ? mvBox.className : 'no box');
+    log(mvWrapH > 0 && mvTitleH > 0 && Math.abs(mvWrapH - mvTitleH) <= 6, 'T69k an empty watch date in New movie is the height of the title field', 'date ' + mvH + ' (wrap ' + mvWrapH + ') vs title ' + mvTitleH);
     w.__app.go('#/day'); await sleep(900);
     const dd = d.getElementById('day-date'), b2 = boxOf(dd);
-    log(!!dd && dd.type === 'date' && !!b2 && dmy.test(b2.textContent.trim()), 'T69c the Today schedule date box reads dd/mm/yyyy over a native picker', dd ? dd.type + ' / ' + (b2 ? b2.textContent.trim() : 'no box') : 'missing');
+    log(!!dd && dd.type === 'date' && !!b2 && (dmy.test(String(b2.value || '').trim()) || (b2.value === '' && b2.placeholder === 'dd/mm/yyyy')), 'T69c the Today schedule date box reads dd/mm/yyyy over a native picker', dd ? dd.type + ' / ' + (b2 ? (b2.value || b2.placeholder) : 'no box') : 'missing');
     const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
     const b3 = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     b3.w.__app.go('#/item/a'); await sleep(1000);
     const df = b3.d.querySelector('[data-f="due"]'), b4 = boxOf(df);
-    log(!!df && !!b4 && b4.textContent.trim() === '20/12/2026', 'T69d the item due date box reads 20/12/2026', b4 ? b4.textContent.trim() : 'no box');
+    log(!!df && !!b4 && b4.value === '20/12/2026', 'T69d the item due date box reads 20/12/2026', b4 ? b4.value : 'no box');
     if (df) {
       df.value = '2026-03-05';
       df.dispatchEvent(new b3.d.defaultView.Event('change', { bubbles: true }));
@@ -2088,20 +2108,215 @@ await T('T77 a half-typed date never wipes a saved date', async () => {
   });
 
   
-await T('T80 the date field shows what he types while he is editing it', async () => {
+await T('T80 the date field is his own dd/mm/yyyy box and nothing native can show through it', async () => {
     const it = { id: 'a', type: 'task', title: 'مهمة', freq: 'once', due: '2026-12-20', prio: 'm', cat: '', notes: '', todos: [], done: {}, created: '2026-11-26' };
     const { w, d } = await boot({ mutabeti_v2: j(baseState([it])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     w.__app.go('#/item/a'); await sleep(1000);
-    const el = d.querySelector('[data-f="due"]');
-    if (!el) { log(false, 'T80a the due date field exists', 'missing'); return; }
-    const box = el.closest('.dtwrap').querySelector('.dttext');
-    const cs = x => w.getComputedStyle(x);
-    log(cs(el).opacity === '0' && box.textContent.trim() === '20/12/2026', 'T80a at rest the box reads dd/mm/yyyy and the native input is hidden', cs(el).opacity + ' / ' + box.textContent.trim());
-    el.focus(); await sleep(250);
-    log(cs(el).opacity === '1', 'T80b while editing the native input is visible, so the caret and the digits show', cs(el).opacity);
-    log(cs(box).visibility === 'hidden', 'T80c the dd/mm/yyyy box steps out of the way while editing', cs(box).visibility);
-    el.blur(); await sleep(250);
-    log(cs(el).opacity === '0' && cs(box).visibility !== 'hidden' && box.textContent.trim() === '20/12/2026', 'T80d at rest it is back to the dd/mm/yyyy box', cs(el).opacity + ' / ' + box.textContent.trim());
+    const cs = x => w.getComputedStyle(x), rect = x => x.getBoundingClientRect();
+    const grab = () => { const n = d.querySelector('[data-f="due"]'); return { n, w: n && n.closest('.dtwrap'), b: n && n.closest('.dtwrap').querySelector('.dttext'), c: n && n.closest('.dtwrap').querySelector('.dtcal') }; };
+    let g = grab();
+    if (!g.n) { log(false, 'T80a the due date field exists', 'missing'); return; }
+    log(g.b && g.b.tagName === 'INPUT' && g.b.type === 'text' && g.b.value === '20/12/2026', 'T80a the field he sees is his own dd/mm/yyyy text box', g.b ? g.b.tagName + '/' + g.b.type + ' "' + g.b.value + '"' : 'missing');
+    // The device's own date input is still there, holding ISO and opening the picker, but it is one pixel and never
+    // drawn. That is what stops the en-US leak: 12/24/2026 is a format the native field draws, and the native field is
+    // never on screen, in any locale.
+    const nr = rect(g.n);
+    log(g.n.type === 'date' && cs(g.n).opacity === '0' && nr.width <= 2 && nr.height <= 2 && cs(g.n).pointerEvents === 'none', 'T80b the native date input is never drawn, so no device date format can show', g.n.type + ' ' + Math.round(nr.width) + 'x' + Math.round(nr.height) + ' opacity ' + cs(g.n).opacity);
+    log(!!g.c, 'T80c there is a calendar button beside the box', g.c ? 'yes' : 'missing');
+    g.b.focus(); await sleep(150);
+    log(d.activeElement === g.b, 'T80d his box takes the caret itself', d.activeElement === g.b ? 'focused' : String(d.activeElement && d.activeElement.tagName));
+    g.b.value = ''; g.b.dispatchEvent(new w.Event('input', { bubbles: true }));
+    for (const ch of '15122026') { g.b.value += ch; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); }
+    await sleep(120);
+    log(g.b.value === '15/12/2026', 'T80e the slashes go in as he types and the digits stay visible', '"' + g.b.value + '"');
+    log(cs(g.n).opacity === '0' && cs(g.b).visibility !== 'hidden', 'T80f nothing native appears while he is typing', cs(g.n).opacity + ' / ' + cs(g.b).visibility);
+    g.b.blur(); await sleep(700);
+    log(w.__app.state.items[0].due === '2026-12-15', 'T80g leaving the field stores the ISO date', String(w.__app.state.items[0].due));
+    // Both ways of typing the same date land on the same stored ISO date, and a half-typed one is not saved at all.
+    g = grab();
+    if (g.b) {
+      g.b.focus(); await sleep(120);
+      g.b.value = '03/12'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(400);
+      log(w.__app.state.items[0].due === '2026-12-15', 'T80h a half-typed date is not saved while he is still in the field', String(w.__app.state.items[0].due));
+      g.b.value = '03122026'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(120);
+      const shown = g.b.value;
+      g.b.blur(); await sleep(700);
+      log(shown === '03/12/2026' && w.__app.state.items[0].due === '2026-12-03', 'T80i digits with no slashes resolve to the same date as dd/mm/yyyy', shown + ' -> ' + String(w.__app.state.items[0].due));
+    }
+    // The picker path, driven through the button he actually presses: the button asks the date input for the device
+    // picker, and the date it returns lands in the box as dd/mm/yyyy.
+    g = grab();
+    if (!g.c || !g.n) {
+      log(false, 'T80j the calendar button opens the picker and its date lands in the box as dd/mm/yyyy', 'no calendar button');
+      log(false, 'T80k the picked date is stored as ISO', 'no calendar button');
+    } else {
+      const origP = w.HTMLInputElement.prototype.showPicker;
+      w.HTMLInputElement.prototype.showPicker = function () {
+        const setv = Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set;
+        setv.call(this, '2027-01-09');
+        this.dispatchEvent(new w.Event('input', { bubbles: true }));
+        this.dispatchEvent(new w.Event('change', { bubbles: true }));
+      };
+      g.c.click(); await sleep(700);
+      if (origP) w.HTMLInputElement.prototype.showPicker = origP; else delete w.HTMLInputElement.prototype.showPicker;
+      const g2 = grab();
+      log(g2.b && g2.b.value === '09/01/2027', 'T80j the calendar button opens the picker and its date lands in the box as dd/mm/yyyy', g2.b ? '"' + g2.b.value + '"' : 'missing');
+      log(w.__app.state.items[0].due === '2027-01-09', 'T80k the picked date is stored as ISO', String(w.__app.state.items[0].due));
+    }
+    // A date he stopped typing halfway is not a date: 151220 must not be read as 2020 and replace what is saved.
+    g = grab();
+    if (g.b) {
+      const before = w.__app.state.items[0].due;
+      g.b.focus(); await sleep(120);
+      g.b.value = '151220'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(120);
+      g.b.blur(); await sleep(700);
+      const g2 = grab();
+      log(w.__app.state.items[0].due === before && g2.b && g2.b.value === '09/01/2027', 'T80l a date he stopped halfway is not saved and the box goes back', String(w.__app.state.items[0].due) + ' / ' + (g2.b ? g2.b.value : '-'));
+    }
+    // The calendar button is reachable by keyboard, and it is what asks the date input for the device picker.
+    g = grab();
+    if (!g.c || !g.n) {
+      log(false, 'T80m the calendar button is in the tab order and it opens the device picker', 'no calendar button');
+    } else {
+      const calls = [], orig = w.HTMLInputElement.prototype.showPicker;
+      w.HTMLInputElement.prototype.showPicker = function () { calls.push(this.type); };
+      // In the tab order, not just focusable by script: a tabindex of -1 would still take focus() and would still let
+      // the picker open, but the keyboard could never reach it.
+      const reachable = g.c.tabIndex === 0 && g.c.getAttribute('tabindex') === null;
+      g.c.focus();
+      g.c.click(); await sleep(200);
+      if (orig) w.HTMLInputElement.prototype.showPicker = orig; else delete w.HTMLInputElement.prototype.showPicker;
+      log(reachable && calls.length === 1 && calls[0] === 'date', 'T80m the calendar button is in the tab order and it opens the device picker', (reachable ? 'tab order' : 'tabIndex ' + g.c.getAttribute('tabindex')) + ' calls=' + calls.join(','));
+    }
+    // A typed date has to reach the purchase draft, not only the box: the draft is what Save writes.
+    w.__app.go('#/money'); await sleep(900);
+    const buy2 = d.querySelector('[data-mx="buyadd"]'); if (buy2) buy2.click();
+    await sleep(500);
+    const md = d.getElementById('mxb2-d'), mb = md && md.closest('.dtwrap') ? md.closest('.dtwrap').querySelector('.dttext') : null;
+    if (mb) {
+      const amt = d.getElementById('mxb2-a'); if (amt) amt.value = '77';
+      mb.focus(); await sleep(100);
+      mb.value = '15122026'; mb.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      mb.blur(); await sleep(600);
+      const sv = d.querySelector('[data-mx="bsave2"]'); if (sv) sv.click();
+      await sleep(800);
+      const tx = w.__app.state.exp.tx || [];
+      log(tx.length === 1 && tx[0].d === '2026-12-15', 'T80n a typed date reaches the purchase draft and is what gets saved', JSON.stringify(tx.map(t => t.d)));
+    }
+    // Arabic-Indic digits are the digits he types on an Arabic keyboard, and text that is not a date must never read
+    // as him clearing the field.
+    w.__app.go('#/item/a'); await sleep(900);
+    g = grab();
+    if (g.b) {
+      const before = w.__app.state.items[0].due;
+      g.b.focus(); await sleep(120);
+      g.b.value = '\u0661\u0665\u0661\u0662\u0662\u0660\u0662\u0666'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      const shownAr = g.b.value;
+      g.b.blur(); await sleep(700);
+      log(shownAr === '15/12/2026' && w.__app.state.items[0].due === '2026-12-15', 'T80o Arabic-Indic digits type the same date', shownAr + ' -> ' + String(w.__app.state.items[0].due));
+      g = grab();
+      g.b.focus(); await sleep(120);
+      g.b.value = 'نص مش تاريخ'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      const shownBad = g.b.value;
+      g.b.blur(); await sleep(700);
+      log(shownBad === '15/12/2026' && w.__app.state.items[0].due === '2026-12-15', 'T80p text that is not a date leaves the saved date and the box alone', shownBad + ' / ' + String(w.__app.state.items[0].due));
+      g = grab();
+      g.b.focus(); await sleep(120);
+      g.b.value = ' '; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      const shownSpace = g.b.value;
+      g.b.blur(); await sleep(700);
+      log(shownSpace === '15/12/2026' && w.__app.state.items[0].due === '2026-12-15', 'T80q a single space is not him clearing the date', JSON.stringify(shownSpace) + ' / ' + String(w.__app.state.items[0].due));
+    }
+    // The tap that matters: a changed, valid date is still sitting in the box, and the calendar button is the first
+    // thing he presses. The picker has to open on that first tap, and the date he typed has to be committed once.
+    w.__app.go('#/item/a'); await sleep(900);
+    g = grab();
+    if (!g.c || !g.b || !g.n) {
+      log(false, 'T80r the first tap on the calendar button opens the picker', 'no calendar button');
+      log(false, 'T80s and the date he typed is committed once', 'no calendar button');
+    } else try {
+      const calls = [], origP = w.HTMLInputElement.prototype.showPicker;
+      w.HTMLInputElement.prototype.showPicker = function () { calls.push(this.value); };
+      g.b.focus(); await sleep(120);
+      g.b.value = '03122026'; g.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(120);
+      const typed = g.b.value;
+      // A tap: pointerdown reaches the button before focus moves, which is the whole point of the fix. MouseEvent with
+      // the pointerdown type fires the same listener without depending on PointerEvent being exposed in this frame.
+      g.c.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      await sleep(600);
+      const c2 = d.querySelector('.dtwrap .dtcal');
+      if (c2) c2.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      await sleep(300);
+      if (origP) w.HTMLInputElement.prototype.showPicker = origP; else delete w.HTMLInputElement.prototype.showPicker;
+      log(calls.length === 1, 'T80r the first tap on the calendar button opens the picker', 'showPicker calls=' + calls.length);
+      log(typed === '03/12/2026' && w.__app.state.items[0].due === '2026-12-03', 'T80s and the date he typed is committed once', typed + ' -> ' + String(w.__app.state.items[0].due));
+    } catch (err) {
+      log(false, 'T80r the first tap on the calendar button opens the picker', 'threw: ' + err);
+      log(false, 'T80s and the date he typed is committed once', 'threw: ' + err);
+    }
+    // A touch tap must not open the picker on pointerdown: a touch pointerdown grants no user activation for
+    // showPicker, and committing there would replace the button before its click arrives. The click opens it.
+    w.__app.go('#/item/a'); await sleep(800);
+    g = grab();
+    if (!g.c || !g.n) {
+      log(false, 'T80u a touch tap opens the picker on the click, not on pointerdown', 'no calendar button');
+    } else try {
+      const calls = [], origP = w.HTMLInputElement.prototype.showPicker;
+      w.HTMLInputElement.prototype.showPicker = function () { calls.push('open'); };
+      const PE = w.PointerEvent || w.MouseEvent;
+      g.c.dispatchEvent(new PE('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch' }));
+      await sleep(200);
+      const afterDown = calls.length;
+      g.c.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+      await sleep(200);
+      if (origP) w.HTMLInputElement.prototype.showPicker = origP; else delete w.HTMLInputElement.prototype.showPicker;
+      log(afterDown === 0 && calls.length === 1, 'T80u a touch tap opens the picker on the click, not on pointerdown', 'pointerdown=' + afterDown + ' total=' + calls.length);
+    } catch (err) {
+      log(false, 'T80u a touch tap opens the picker on the click, not on pointerdown', 'threw: ' + err);
+    }
+    // A mouse press dragged off the button gives no click. The next keyboard activation must still open the picker.
+    w.__app.go('#/item/a'); await sleep(800);
+    g = grab();
+    if (!g.c) { log(false, 'T80w a mouse press with no click does not swallow the next keyboard activation', 'no calendar button'); }
+    else try {
+      const calls = [], origP = w.HTMLInputElement.prototype.showPicker;
+      w.HTMLInputElement.prototype.showPicker = function () { calls.push('open'); };
+      g.c.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      await sleep(100);
+      g.c.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+      await sleep(200);
+      if (origP) w.HTMLInputElement.prototype.showPicker = origP; else delete w.HTMLInputElement.prototype.showPicker;
+      log(calls.length === 2, 'T80w a mouse press with no click does not swallow the next keyboard activation', 'opens=' + calls.length);
+    } catch (err) { log(false, 'T80w a mouse press with no click does not swallow the next keyboard activation', 'threw: ' + err); }
+    // The detail page and the new-task sheet both hold a due date. The button in the sheet must drive the sheet's own
+    // field, never the one behind it.
+    w.__app.go('#/item/a'); await sleep(900);
+    const addBtn = d.getElementById('topadd');
+    if (!addBtn) {
+      log(false, 'T80v the calendar button in a sheet leaves the date field behind it alone', 'no add button');
+    } else try {
+      addBtn.click(); await sleep(500);
+      const tBtn = d.querySelector('#sheet [data-act="add"][data-t="task"]');
+      if (tBtn) { tBtn.click(); await sleep(700); }
+      const sheetDate = d.querySelector('#sheet input[type=date]');
+      const sb = sheetDate && sheetDate.closest('.dtwrap') ? sheetDate.closest('.dtwrap').querySelector('.dttext') : null;
+      if (!sb) {
+        log(false, 'T80v the calendar button in a sheet leaves the date field behind it alone', 'no date field in the sheet');
+      } else {
+        const beforeDue = w.__app.state.items[0].due;
+        const calls = [], origP = w.HTMLInputElement.prototype.showPicker;
+        w.HTMLInputElement.prototype.showPicker = function () { calls.push(this.isConnected && this.closest('#sheet') ? 'sheet' : 'elsewhere'); };
+        sb.focus(); await sleep(120);
+        sb.value = '24032027'; sb.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(120);
+        const sb2 = d.querySelector('#sheet .dtcal');
+        if (sb2) sb2.dispatchEvent(new w.MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+        await sleep(500);
+        if (origP) w.HTMLInputElement.prototype.showPicker = origP; else delete w.HTMLInputElement.prototype.showPicker;
+        log(w.__app.state.items[0].due === beforeDue && calls.join(',') === 'sheet', 'T80v the calendar button in a sheet leaves the date field behind it alone', String(w.__app.state.items[0].due) + ' was ' + beforeDue + ', picker on ' + calls.join(','));
+      }
+    } catch (err) {
+      log(false, 'T80v the calendar button in a sheet leaves the date field behind it alone', 'threw: ' + err);
+    }
   });
 
   
