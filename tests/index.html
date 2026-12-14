@@ -2283,7 +2283,7 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
     } else { log(false, 'T80aa the field has a clear control', 'no field'); }
     // A record's own date is required, so it has no clear control and Save refuses an empty one rather than moving the
     // record to today. Checked on the three record types: income, purchase, loan.
-    const openSheet = async (act) => { w.__app.go('#/money'); await sleep(800); const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel && sel.selectedIndex !== 0) { sel.selectedIndex = 0; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(500); } const b = d.querySelector('[data-mx="' + act + '"]'); if (b) b.click(); await sleep(500); };
+    const openSheet = async (act) => { w.__app.go('#/money'); await sleep(350); const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel && sel.selectedIndex !== 0) { sel.selectedIndex = 0; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(250); } const b = d.querySelector('[data-mx="' + act + '"]'); if (b) b.click(); await sleep(250); };
     const emptyField = (n) => { const wr = n.closest('.dtwrap'), bx = wr.querySelector('.dttext'); bx.value = ''; bx.classList.add('ph'); setv.call(n, ''); n.dispatchEvent(new w.Event('input', { bubbles: true })); };
     await openSheet('incadd');
     let gi = d.getElementById('mxi-d');
@@ -2293,7 +2293,7 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       emptyField(gi);
       const amt = d.getElementById('mxi-a'); if (amt) amt.value = '500';
       const sv = d.querySelector('[data-mx="isave"]'); if (sv) sv.click();
-      await sleep(600);
+      await sleep(300);
       const after = (w.__app.state.exp.inc || []).length;
       const todayIso = new Date().toISOString().slice(0, 10);
       const moved = (w.__app.state.exp.inc || []).some(x => x.d === todayIso && x.amt === 500);
@@ -2308,7 +2308,7 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       emptyField(gb);
       const amtB = d.getElementById('mxb2-a'); if (amtB) amtB.value = '90';
       const svB = d.querySelector('[data-mx="bsave2"]'); if (svB) svB.click();
-      await sleep(600);
+      await sleep(300);
       const afterB = (w.__app.state.exp.tx || []).length;
       log(noClearB && afterB === beforeB, 'T80ah a purchase with no date is refused, not moved to today', 'clear ' + (noClearB ? 'absent' : 'present') + ', records ' + beforeB + ' -> ' + afterB);
       // And a historical date stays historical.
@@ -2318,15 +2318,15 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       setB.blur(); await sleep(400);
       const amtB2 = d.getElementById('mxb2-a'); if (amtB2) amtB2.value = '91';
       const svB2 = d.querySelector('[data-mx="bsave2"]'); if (svB2) svB2.click();
-      await sleep(700);
+      await sleep(350);
       const txB = w.__app.state.exp.tx || [];
       const lastB = txB.length ? txB[txB.length - 1].d : null;
       log(lastB === '2025-03-04', 'T80ai a historical purchase keeps its own date', String(lastB));
       const cs3 = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cs3) cs3.click(); await sleep(300);
     } else { log(false, 'T80ah a purchase with no date is refused, not moved to today', 'no purchase sheet'); }
-    w.__app.go('#/money'); await sleep(800);
-    { const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel) { sel.value = 'loans'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(600); } }
-    { const b = d.querySelector('[data-mx="ladd"]'); if (b) b.click(); await sleep(500); }
+    w.__app.go('#/money'); await sleep(350);
+    { const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel) { sel.value = 'loans'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(300); } }
+    { const b = d.querySelector('[data-mx="ladd"]'); if (b) b.click(); await sleep(250); }
     let gl = d.getElementById('mxl-d');
     if (gl) {
       const noClearL = !gl.closest('.dtwrap').querySelector('.dtclear');
@@ -2335,26 +2335,26 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       const who = d.getElementById('mxl-who'); if (who) who.value = 'اختبار';
       const amtL = d.getElementById('mxl-a'); if (amtL) amtL.value = '300';
       const svL = d.querySelector('[data-mx="lsave"]'); if (svL) svL.click();
-      await sleep(600);
+      await sleep(300);
       const afterL = (w.__app.state.exp.loans || []).length;
       log(noClearL && afterL === beforeL, 'T80aj a loan with no date is refused, not moved to today', 'clear ' + (noClearL ? 'absent' : 'present') + ', records ' + beforeL + ' -> ' + afterL);
       const cs4 = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cs4) cs4.click(); await sleep(300);
     } else { log(false, 'T80aj a loan with no date is refused, not moved to today', 'no loan sheet'); }
     // A loan repayment with a valid date still saves (the guard once read the wrong variable and threw).
-    w.__app.go('#/money'); await sleep(700);
-    { const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel) { sel.value = 'loans'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(600); } }
-    { const b = d.querySelector('[data-mx="ladd"]'); if (b) b.click(); await sleep(500); }
+    w.__app.go('#/money'); await sleep(350);
+    { const sel = d.querySelector('[data-fsel="mxtab"]'); if (sel) { sel.value = 'loans'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(300); } }
+    { const b = d.querySelector('[data-mx="ladd"]'); if (b) b.click(); await sleep(250); }
     {
       const who = d.getElementById('mxl-who'); if (who) who.value = 'سلفة تجريبية';
       const amt = d.getElementById('mxl-a'); if (amt) amt.value = '400';
-      const sv = d.querySelector('[data-mx="lsave"]'); if (sv) sv.click(); await sleep(700);
+      const sv = d.querySelector('[data-mx="lsave"]'); if (sv) sv.click(); await sleep(350);
       const loans = w.__app.state.exp.loans || [];
       const payBtn = d.querySelector('[data-mx="pay"]');
       let saved = null;
       if (payBtn) {
-        payBtn.click(); await sleep(500);
+        payBtn.click(); await sleep(250);
         const pAmt = d.getElementById('mxp-a'); if (pAmt) pAmt.value = '100';
-        const pSv = d.querySelector('[data-mx="psave"]'); if (pSv) pSv.click(); await sleep(700);
+        const pSv = d.querySelector('[data-mx="psave"]'); if (pSv) pSv.click(); await sleep(350);
         const l2 = (w.__app.state.exp.loans || [])[0];
         saved = l2 && l2.pays ? l2.pays.length : null;
       }
@@ -2375,13 +2375,13 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
     }
     // The Day screen's date is the day the screen works on, not a record date: it has no clear, and the action it drives
     // still uses the day the box shows.
-    w.__app.go('#/day'); await sleep(900);
+    w.__app.go('#/day'); await sleep(400);
     const dayN = d.getElementById('day-date');
     if (dayN) {
       const dayWrap = dayN.closest('.dtwrap');
       const noClearDay = !dayWrap.querySelector('.dtclear');
       const dayIso = dayN.value;
-      const addBtn = d.querySelector('[data-act="dayAddTask"]'); if (addBtn) addBtn.click(); await sleep(500);
+      const addBtn = d.querySelector('[data-act="dayAddTask"]'); if (addBtn) addBtn.click(); await sleep(250);
       const dueField = d.querySelector('#sheet [data-f="due"]');
       const shownDue = dueField ? dueField.value : null;
       log(noClearDay && !!shownDue && shownDue === dayIso, 'T80ak the Day screen has no clear and the task it adds uses the day the box shows', 'clear ' + (noClearDay ? 'absent' : 'present') + ', day ' + dayIso + ', new task due ' + shownDue);
@@ -2389,7 +2389,7 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
     } else { log(false, 'T80ak the Day screen has no clear and the task it adds uses the day the box shows', 'no day field'); }
     // The box is put back in step with the device input when the field loses focus, so the date on screen is always the
     // date Save will write, whatever the interaction reported on the way.
-    w.__app.go('#/item/a'); await sleep(900);
+    w.__app.go('#/item/a'); await sleep(400);
     let gE = grab();
     if (gE.n && gE.b) {
       setv.call(gE.n, '2026-12-09'); gE.n.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
