@@ -2991,6 +2991,19 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
       log(ltrT.width >= ltrR.width * 0.45 && ltrActs.length === 2 && ltrActs.every(q => q.left >= ltrR.left - 1 && q.right <= ltrR.right + 1), 'T91L10 the same row laid out left to right keeps the name wide and the buttons inside it', Math.round(ltrT.width) + ' of ' + Math.round(ltrR.width) + 'px');
       ltrRow.removeAttribute('dir'); await sleep(80);
     } else { log(false, 'T91L10 the same row laid out left to right keeps the name wide and the buttons inside it', 'no row'); }
+    // His Dec 14 report: the habit squares were a rolling seven days, so a tick made today landed on the first
+    // square. They are the current week now, Saturday first, and a completion is drawn on its own day.
+    const wsD = new Date(day.getTime()); wsD.setDate(wsD.getDate() - ((wsD.getDay() + 1) % 7));
+    const wsIso = iso(wsD), prevIso = iso(new Date(wsD.getTime() - 864e5)), todayIso = iso(day);
+    w.__app.state.items.push(Object.assign(item('wk1', 'اختبار أسبوع'), { type: 'habit', cat: 'Test', done: { [todayIso]: true, [wsIso]: true, [prevIso]: true } }));
+    w.location.hash = '#/habits'; w.__app.render(); await sleep(900);
+    const wkRow = [...d.querySelectorAll('#view .box.list .row')].find(r => /اختبار أسبوع/.test(r.textContent));
+    const sq = wkRow ? [...wkRow.querySelectorAll('.h7 i')] : [];
+    log(sq.length === 7 && sq[0].dataset.d === wsIso, 'T91W1 the habit squares start on Saturday', sq.length + ' squares, first ' + (sq[0] ? sq[0].dataset.d : 'none') + ', week starts ' + wsIso);
+    log(!!sq.find(i => i.dataset.d === todayIso && i.classList.contains('on')), 'T91W2 a completion made today is drawn on today', 'on: ' + sq.filter(i => i.classList.contains('on')).map(i => i.dataset.d).join(',') + ', today ' + todayIso);
+    log(!sq.some(i => i.dataset.d === prevIso), 'T91W3 a day before this week is not in the strip', 'dates: ' + sq.map(i => i.dataset.d).join(','));
+    const onDates = sq.filter(i => i.classList.contains('on')).length;
+    log(onDates === (wsIso === todayIso ? 1 : 2), 'T91W4 only the completions inside this week are drawn', onDates + ' drawn, expected ' + (wsIso === todayIso ? 1 : 2));
     w.location.hash = '#/tasks'; w.__app.render(); await sleep(400);
     // The Home habits card, measured on the drawn page with React on and off. Folded in here so the CI slices, which
     // stop at the last block, still run it.
