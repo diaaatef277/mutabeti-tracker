@@ -2753,12 +2753,9 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
       ltrRow.removeAttribute('dir'); await sleep(80);
     } else { log(false, 'T91L10 the same row laid out left to right keeps the name wide and the buttons inside it', 'no row'); }
     w.location.hash = '#/tasks'; w.__app.render(); await sleep(400);
-  });
-
-  // His Dec 14 follow-up: the Habits tab was fixed by #30 but the Home habits card kept the old row, so the name
-  // stacked over several lines and the week squares crowded beside it. The Home card now carries the same list
-  // marker as the Habits tab, so the two have to measure the same. Measured on the drawn page, React on and off.
-  await T('T93 the Home habits card measures like the Habits tab', async () => {
+    // The Home habits card, measured on the drawn page with React on and off. Folded in here so the CI slices, which
+    // stop at the last block, still run it.
+    await (async () => {
     const now = new Date();
     const iso = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
     const shift = n => { const x = new Date(now.getTime()); x.setDate(x.getDate() + n); return iso(x); };
@@ -2841,7 +2838,13 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     log(!!oldHome && oldHome.marked && oldHome.wrap === 'wrap' && oldHome.name >= oldHome.row * 0.45 && oldHome.ownLine === true, 'T93k with React missing the old Home template draws the same habits card', oldHome ? Math.round(oldHome.name) + ' of ' + Math.round(oldHome.row) + 'px, ' + oldHome.wrap + ', own line ' + oldHome.ownLine : 'no row');
     log(!!oldTask && oldTask.marked && oldTask.wrap === 'wrap' && oldTask.name >= oldTask.row * 0.45, 'T93l with React missing the old Home template draws the same tasks card', oldTask ? Math.round(oldTask.name) + ' of ' + Math.round(oldTask.row) + 'px, ' + oldTask.wrap : 'no row');
     log(!!oldLate && oldLate.marked && oldLate.wrap === 'wrap' && oldLate.name >= oldLate.row * 0.45, 'T93n with React missing the old Home template draws the same overdue card', oldLate ? Math.round(oldLate.name) + ' of ' + Math.round(oldLate.row) + 'px, ' + oldLate.wrap : 'no row');
+  })();
+
   });
+
+  // His Dec 14 follow-up: the Habits tab was fixed by #30 but the Home habits card kept the old row, so the name
+  // stacked over several lines and the week squares crowded beside it. The Home card now carries the same list
+  // marker as the Habits tab, so the two have to measure the same. Measured on the drawn page, React on and off.
 
     // A filter that names a block that does not exist must not look like a green run.
   const missed = only.filter(o => !ran.has(o));
