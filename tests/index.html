@@ -2411,6 +2411,49 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       gG.n.style.webkitAppearance = ''; gG.n.style.appearance = '';
       log(hBefore === hAfter && centreG === gG.n, 'T80af the date input looks and measures the same with and without its appearance rule', hBefore + ' -> ' + hAfter + ', tap ' + (centreG ? centreG.tagName + '/' + centreG.type : 'none'));
     } else { log(false, 'T80af the date input looks and measures the same with and without its appearance rule', 'no field'); }
+    // The same Day screen on the old template, with React missing: no clear control there either, and the task it adds
+    // still lands on the day the box shows.
+    {
+      const R1 = w.React, RD1 = w.ReactDOM, H1 = w.htm;
+      try {
+        w.React = undefined; w.ReactDOM = undefined; w.htm = undefined;
+        w.__app.go('#/day'); await sleep(600);
+        const oldDay = d.getElementById('day-date');
+        if (oldDay) {
+          const noClearOld = !oldDay.closest('.dtwrap').querySelector('.dtclear');
+          const oldIso = oldDay.value;
+          const addOld = d.querySelector('[data-act="dayAddTask"]'); if (addOld) addOld.click(); await sleep(400);
+          const dueOld = d.querySelector('#sheet [data-f="due"]');
+          const shownOld = dueOld ? dueOld.value : null;
+          log(noClearOld && !!shownOld && shownOld === oldIso, 'T80an the old-template Day screen has no clear and its task uses the day the box shows', 'clear ' + (noClearOld ? 'absent' : 'present') + ', day ' + oldIso + ', new task due ' + shownOld);
+          const cl = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cl) cl.click(); await sleep(200);
+        } else { log(false, 'T80an the old-template Day screen has no clear and its task uses the day the box shows', 'no day field'); }
+      } finally { w.React = R1; w.ReactDOM = RD1; w.htm = H1; }
+    }
+    // The money draft: emptying its date clears the draft's date, so Save refuses instead of writing the old one.
+    w.__app.go('#/money'); await sleep(500);
+    {
+      const row = d.querySelector('[data-mx="txedit"]');
+      if (row) {
+        const editId = row.getAttribute('data-a');
+        row.click(); await sleep(400);
+        console.log('DBG sheet:', !!d.getElementById('sheet'), 'dsave:', !!d.querySelector('[data-mx="dsave"]'), 'id:', editId);
+        const dn = d.querySelector('#sheet input[type=date]');
+        const db = dn ? dn.closest('.dtwrap').querySelector('.dttext') : null;
+        if (dn && db) {
+          const before = dn.value;
+          db.value = ''; db.dispatchEvent(new w.Event('input', { bubbles: true }));
+          dn.value = ''; dn.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(200);
+          const sv = d.querySelector('[data-mx="dsave"]'); if (sv) sv.click(); await sleep(400);
+          const toastEl = d.querySelector('.toast');
+          const msg = toastEl ? toastEl.textContent.trim() : '';
+          const txNow = (w.__app.state.exp.tx || []).find(x => x.id === editId) || (w.__app.state.exp.tx || [])[0];
+          const sheetOpen = !!d.getElementById('sheet');
+          log(!!before && !!txNow && txNow.d === before && sheetOpen, 'T80ao an emptied money-draft date leaves the sheet open and the record date unchanged', 'was ' + before + ', saved ' + (txNow ? txNow.d : '?') + ', sheet still open ' + sheetOpen + ', message ' + JSON.stringify(msg));
+          const cl2 = d.querySelector('#sheet [data-act="closesheet"], #sheet .sheet-x'); if (cl2) cl2.click(); await sleep(200);
+        } else { log(false, 'T80ao an emptied money-draft date is refused instead of saving the old date', 'no draft date field'); }
+      } else { log(false, 'T80ao an emptied money-draft date is refused instead of saving the old date', 'no transaction to edit'); }
+    }
     // Arabic-Indic digits are the digits he types on an Arabic keyboard, and text that is not a date must never read
     // as him clearing the field.
     w.__app.go('#/item/a'); await sleep(900);
