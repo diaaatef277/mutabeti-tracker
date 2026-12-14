@@ -250,7 +250,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const tickDay = lab => (lab ? `<span class="ckday" title="${lab}">${lab}</span>` : '');
   const taskRow = (t, d, lab) => {
     const done = C.isDone(t, d), st = C.streak(t, d);
-    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button>${tickDay(lab)}<div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
+    return `<div class="row trow ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button>${tickDay(lab)}<div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
   };
 
   // ---------- views ----------
@@ -659,7 +659,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const done = C.isDone(h, d), st = C.streak(h, d);
     const last7 = h.freq === 'daily' ? `<span class="h7">${[6, 5, 4, 3, 2, 1, 0].map(n => `<i class="${C.isDone(h, C.addDays(d, -n)) ? 'on' : ''}"></i>`).join('')}</span>` : '';
     const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
-    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${h.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${h.id}">${esc(h.title)}</a><span class="muted">${esc(fl)}${h.cat ? ' · ' + esc(h.cat) : ''}${st ? ' · 🔥 سلسلة ' + st : ''}</span></div>${last7}${rowActs(h.id)}</div>`;
+    return `<div class="row hrow ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${h.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${h.id}">${esc(h.title)}</a><span class="muted">${esc(fl)}${h.cat ? ' · ' + esc(h.cat) : ''}${st ? ' · 🔥 سلسلة ' + st : ''}</span></div>${last7}${rowActs(h.id)}</div>`;
   };
 
   let qhFreq = 'daily';

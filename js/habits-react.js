@@ -6,7 +6,7 @@ const habSel = el => { if (el) el.setAttribute('selected', ''); };
 
 function HabitRow(props) {
   const h = props.h;
-  return habH`<div class=${'row' + (h.done ? ' done' : '')}><button class=${'ck' + (h.done ? ' on' : '')} data-act="tick" data-id=${h.id} aria-label="تم">${h.done ? '✓' : ''}</button><div class="t"><a href=${'#/item/' + h.id}>${h.title}</a><span class="muted">${h.muted}</span></div>${h.last7 ? habH`<span class="h7">${h.last7.map((on, i) => habH`<i key=${i} class=${on ? 'on' : ''}></i>`)}</span>` : ''}<span class="ra"><button class="ib2" data-act="redit" data-id=${h.id} aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id=${h.id} aria-label="حذف">🗑</button></span></div>`;
+  return habH`<div class=${'row hrow' + (h.done ? ' done' : '')}><button class=${'ck' + (h.done ? ' on' : '')} data-act="tick" data-id=${h.id} aria-label="تم">${h.done ? '✓' : ''}</button><div class="t"><a href=${'#/item/' + h.id}>${h.title}</a><span class="muted">${h.muted}</span></div>${h.last7 ? habH`<span class="h7">${h.last7.map((on, i) => habH`<i key=${i} class=${on ? 'on' : ''}></i>`)}</span>` : ''}<span class="ra"><button class="ib2" data-act="redit" data-id=${h.id} aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id=${h.id} aria-label="حذف">🗑</button></span></div>`;
 }
 
 function HabitsScreen(props) {

@@ -2492,6 +2492,36 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     setv3.call(di3, shift(29)); di3.dispatchEvent(new w.Event('input', { bubbles: true }));
     const pAfter = pager();
     log(pAfter !== pBefore && /من 14/.test(pAfter), 'T91q the list follows the picked date at once, so a tick cannot land on the day before', pBefore + ' -> ' + pAfter);
+    // His Dec 14 report: on a phone the tick, the day chip, the progress, the streak and the two buttons shared one
+    // line with the name, which left the name a few characters wide and stacked it over four lines. The name has to
+    // read across. This measures the row as it is drawn, not the stylesheet.
+    const oneLine = el => { const c = el.cloneNode(false); c.textContent = 'ا'; c.style.cssText = 'position:absolute;visibility:hidden;width:auto;white-space:nowrap'; el.parentNode.appendChild(c); const h = c.getBoundingClientRect().height; c.remove(); return h || 1; };
+    w.__app.state.items.push(mk('wide', 'تحديث السيرة الذاتية', { freq: 'monthly', cat: 'Personal', due: shift(0), todos: [{ t: 'a', d: true }, { t: 'b', d: false }], done: { [shift(-1)]: true } }));
+    w.__app.state.items.push(Object.assign(item('hab1', 'قراءة قبل النوم كل يوم قبل ما أنام'), { type: 'habit', cat: 'Reading', done: { [shift(-1)]: true } }));
+    w.__app.render(); await sleep(600);
+    d.querySelector('[data-act="tday"][data-v="all"]').click(); await sleep(700);
+    const findRow = async (list, re) => { for (let i = 0; i < 6; i++) { const hit = list().find(r => re.test(r.textContent)); if (hit) return hit; const nb = d.querySelector('[data-act="tpage"][data-v="next"]'); if (!nb || nb.disabled) break; nb.click(); await sleep(400); } return null; };
+    const wideRow = await findRow(rows, /تحديث السيرة الذاتية/);
+    const wa = wideRow && wideRow.querySelector('.t a');
+    const wr = wideRow && wideRow.getBoundingClientRect();
+    const wt = wa && wa.getBoundingClientRect();
+    const wl = wa ? oneLine(wa) : 1;
+    log(!!wt && wt.width >= wr.width * 0.45, 'T91L1 a phone-width task name gets the width of the row, not a narrow column', wt ? Math.round(wt.width) + ' of ' + Math.round(wr.width) + 'px' : 'no row');
+    log(!!wt && Math.round(wt.height / wl) <= 2, 'T91L2 a long task name reads in at most two lines at phone width', wt ? Math.round(wt.height / wl) + ' line(s), one line is ' + Math.round(wl) + 'px' : 'no row');
+    log(!!wr && wr.height <= 140, 'T91L3 the row is not taller than the name and its chips need', wr ? Math.round(wr.height) + 'px' : 'no row');
+    const acts = wideRow ? [...wideRow.querySelectorAll('.ra .ib2')] : [];
+    log(acts.length === 2 && acts.every(b => { const q = b.getBoundingClientRect(); return q.width >= 36 && q.height >= 36 && q.left >= wr.left - 1 && q.right <= wr.right + 1; }), 'T91L4 the edit and delete buttons stay whole and inside the row', acts.map(b => Math.round(b.getBoundingClientRect().width) + 'x' + Math.round(b.getBoundingClientRect().height)).join(' '));
+    log(!!wideRow && wideRow.scrollWidth <= wideRow.clientWidth + 1, 'T91L5 the row does not overflow sideways', wideRow ? wideRow.scrollWidth + ' vs ' + wideRow.clientWidth : 'no row');
+    // The same row shape on the habits screen, where the last seven days sit beside the name.
+    w.location.hash = '#/habits'; w.__app.render(); await sleep(900);
+    const hRows = () => [...d.querySelectorAll('#view .box.list .row')];
+    const hRow = hRows().find(r => /قراءة قبل النوم كل يوم/.test(r.textContent)) || null;
+    const ha = hRow && hRow.querySelector('.t a');
+    const hr = hRow && hRow.getBoundingClientRect();
+    const hw = ha && ha.getBoundingClientRect();
+    const hl = ha ? oneLine(ha) : 1;
+    log(!!hw && hw.width >= hr.width * 0.45 && Math.round(hw.height / hl) <= 2, 'T91L6 a phone-width habit name reads across, with its dots and buttons beside it', hw ? Math.round(hw.width) + ' of ' + Math.round(hr.width) + 'px, ' + Math.round(hw.height / hl) + ' line(s)' : 'no row');
+    w.location.hash = '#/tasks'; w.__app.render(); await sleep(400);
   });
 
     // A filter that names a block that does not exist must not look like a green run.

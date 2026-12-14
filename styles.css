@@ -300,6 +300,15 @@ body.menu{overflow:hidden}
  h2{margin-top:22px}
  .shelf .card{width:128px}
 }
+/* A task or habit row at phone width used to put the tick, the day chip, the progress, the streak and the two
+   buttons on the same line as the name, which left the name a few characters wide and stacked it over four lines.
+   Under this width the chips drop to their own line under the name, so a long name reads across. */
+@media(max-width:560px){
+ .row.trow,.row.hrow{flex-wrap:wrap;align-items:flex-start;column-gap:10px;row-gap:4px}
+ .row.trow>.t,.row.hrow>.t{flex:1 1 120px}
+ .row.trow>.ra,.row.hrow>.ra{order:1;margin-inline-start:0}
+ .row.trow>.ckday,.row.trow>.sp,.row.trow>.chip,.row.hrow>.chip,.row.hrow>.h7{order:2}
+}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 
