@@ -2190,6 +2190,19 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
     await sleep(150); if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(700);
     const g7 = grab();
     log(!!g7.b && g7.b.value === '30/12/2026' && due() === '2026-12-30', 'T80q a date that comes back from the picker wins over the typed one', (g7.b ? '"' + g7.b.value + '"' : 'missing') + ' stored ' + String(due()));
+    // Picking the date the field already held is still a pick: it wins over the typed date, which a plain value
+    // comparison cannot tell apart from a cancelled picker.
+    let g8 = grab();
+    if (g8.n && g8.b) {
+      const baseVal = g8.n.value;
+      g8.b.focus(); g8.b.value = '05122026'; g8.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      tapField(g8); await sleep(150);
+      const n8 = grab().n;
+      if (n8) { setv.call(n8, baseVal); n8.dispatchEvent(new w.Event('input', { bubbles: true })); n8.dispatchEvent(new w.Event('change', { bubbles: true })); }
+      await sleep(150); if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(700);
+      const g9 = grab();
+      log(!!g9.b && g9.b.value === '30/12/2026' && due() === '2026-12-30', 'T80x picking the date the field already held wins over the typed one', (g9.b ? '"' + g9.b.value + '"' : 'missing') + ' stored ' + String(due()));
+    } else { log(false, 'T80x picking the date the field already held wins over the typed one', 'no field'); }
     // A date typed into the purchase sheet's field reaches the draft, which is what Save writes.
     const itemDue = due();
     w.__app.go('#/money'); await sleep(900);
@@ -2222,11 +2235,13 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       b3.focus(); b3.value = '28122026'; b3.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
       tapField({ wr: w3 }); await sleep(150);
       if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(400);
+      // What he sees in the box at the moment he presses Save, not only what the state holds afterwards.
+      const shown3 = d.querySelector('#sheet .dttext') ? d.querySelector('#sheet .dttext').value : null;
       const sv3 = d.querySelector('[data-mx="bsave2"]'); if (sv3) sv3.click();
       await sleep(800);
       const tx3 = w.__app.state.exp.tx || [];
       const last3 = tx3.length ? tx3[tx3.length - 1].d : null;
-      log(last3 === '2026-12-28', 'T80w a date left pending by a cancelled picker is still what Save writes', String(last3));
+      log(last3 === '2026-12-28' && shown3 === '28/12/2026', 'T80w a date left pending by a cancelled picker is what he sees in the box and what Save writes', 'shown ' + String(shown3) + ' stored ' + String(last3));
     } else { log(false, 'T80w a date left pending by a cancelled picker is still what Save writes', 'no sheet date field'); }
     // Arabic-Indic digits are the digits he types on an Arabic keyboard, and text that is not a date must never read
     // as him clearing the field.

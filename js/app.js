@@ -2141,6 +2141,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const el = e.target;
     if (!el || !el.matches || !el.matches('.dtwrap input[type=date]')) return;
     dtSync(el);
+    // The input's own value moved, so a date came back from the picker and it wins over anything typed before the tap.
+    // Without this, picking the date the field already held would be read as a cancelled picker and the typed date
+    // would overwrite the pick.
+    el.__dtPending = '';
     if (ev === 'change' && el === document.activeElement) { e.stopPropagation(); el.__dtHeld = true; }
   }, true));
   document.addEventListener('focusout', e => {
