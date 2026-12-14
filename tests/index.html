@@ -2526,13 +2526,17 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     const R0 = w.React, RD0 = w.ReactDOM, H0 = w.htm;
     const allRows = () => [...d.querySelectorAll('.row')];
     const wrapOf = r => d.defaultView.getComputedStyle(r).flexWrap;
-    let oldTasks = null, homeMarked = -1, homeRows = 0, homeWrapped = 0; const strays = [];
+    let oldTasks = null, oldHabits = null, homeMarked = -1, homeRows = 0, homeWrapped = 0; const strays = [];
     try {
       w.React = null; w.ReactDOM = null; w.htm = null;
       w.location.hash = '#/tasks'; w.__app.render(); await sleep(800);
       const lr = allRows().find(r => /تحديث السيرة الذاتية/.test(r.textContent));
       const ltw = lr && lr.querySelector('.t');
       oldTasks = lr && ltw ? { w: ltw.getBoundingClientRect().width, row: lr.getBoundingClientRect().width, wrap: wrapOf(lr) } : null;
+      w.location.hash = '#/habits'; w.__app.render(); await sleep(800);
+      const oh = allRows().find(r => /قراءة قبل النوم كل يوم/.test(r.textContent));
+      const oha = oh && oh.querySelector('.t a');
+      oldHabits = oh && oha ? { w: oha.getBoundingClientRect().width, row: oh.getBoundingClientRect().width, wrap: wrapOf(oh), lines: Math.round(oha.getBoundingClientRect().height / oneLine(oha)) } : null;
       w.location.hash = '#/'; w.__app.render(); await sleep(800);
       homeMarked = d.querySelectorAll('.mobrow').length;
       homeRows = allRows().length;
@@ -2546,6 +2550,7 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
       }
     } finally { w.React = R0; w.ReactDOM = RD0; w.htm = H0; }
     log(!!oldTasks && oldTasks.wrap === 'wrap' && oldTasks.w >= oldTasks.row * 0.45, 'T91L7 with React missing the old template gives the Tasks row the same room', oldTasks ? Math.round(oldTasks.w) + ' of ' + Math.round(oldTasks.row) + 'px, ' + oldTasks.wrap : 'no row');
+    log(!!oldHabits && oldHabits.wrap === 'wrap' && oldHabits.w >= oldHabits.row * 0.45 && oldHabits.lines <= 2, 'T91L11 with React missing the old template gives the Habits row the same room', oldHabits ? Math.round(oldHabits.w) + ' of ' + Math.round(oldHabits.row) + 'px, ' + oldHabits.wrap + ', ' + oldHabits.lines + ' line(s)' : 'no row');
     log(homeMarked === 0 && homeRows > 0 && homeWrapped === 0, 'T91L8 with React missing the Home card keeps its old row', homeMarked + ' marked list(s), ' + homeWrapped + ' wrapped row(s) of ' + homeRows);
     log(strays.length === 0, 'T91L9 with React missing no other screen picks up the mobile row', strays.join(',') || 'twelve other routes, none marked');
     // The same row laid out left to right, because the rule uses logical sides.
