@@ -187,11 +187,31 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
     return y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0');
   };
-  // A date field is a visible dd/mm/yyyy box with the device's own date input laid over it, invisible. Tapping
-  // anywhere on the box opens the phone's calendar picker, which is what he uses; the box always reads dd/mm/yyyy
-  // and the input holds ISO, so nothing that is not a real date can be typed or displayed.
-  const dmyField = (attr, iso) => `<span class="dtwrap"><span class="dttext${iso ? '' : ' empty'}" aria-hidden="true">${esc(dmyOf(iso) || 'dd/mm/yyyy')}</span><input ${attr} type="date" value="${esc(iso || '')}"></span>`;
-  const dtSync = el => { const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return; const v = dmyOf(el.value); t.textContent = v || 'dd/mm/yyyy'; t.classList.toggle('empty', !v); };
+  // A date field is his own dd/mm/yyyy text box with a small calendar button beside it. He types digits and the
+  // slashes come in as he types; the button opens the device's own date picker, and a date chosen there lands in the
+  // same box as dd/mm/yyyy. The date input under the box is never drawn, so no device or locale can put 12/24/2026
+  // on the screen, and it still holds the ISO value everything else reads and saves. The date is committed when he
+  // leaves the field, never while he is typing.
+  // The placeholder is marked with its own class. It used to be "empty", which is the class the app's empty states use,
+  // and their padding made an empty date field twice as tall as the inputs beside it until a date was picked.
+  const CAL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>';
+  // The field is his dd/mm/yyyy box with the device's own date input over it, transparent and tappable, so the OS opens its picker
+  // with no script in the path. The typed field beside it keeps working; the input is never drawn, so no device
+  // format can show through.
+  const dmyField = (attr, iso) => `<span class="dtwrap"><input class="dttext${iso ? '' : ' ph'}" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="dd/mm/yyyy" aria-label="dd/mm/yyyy" value="${esc(dmyOf(iso))}"><span class="dtcalico" aria-hidden="true">${CAL_ICON}</span><input ${attr} type="date" class="dtnative" value="${esc(iso || '')}" aria-label="dd/mm/yyyy"></span>`;
+  const dtSync = el => {
+    const w = el && el.closest ? el.closest('.dtwrap') : null, t = w ? w.querySelector('.dttext') : null; if (!t) return;
+    const v = dmyOf(el.value); t.value = v; t.classList.toggle('ph', !v);
+  };
+  // Digits in, slashes out: 15122026 and 15/12/2026 both come out as 15/12/2026. Arabic-Indic and Persian digits are
+  // the same digits, so an Arabic keyboard or a pasted date types the same way instead of losing its digits.
+  const dmyDigits = s => String(s == null ? '' : s)
+    .replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, c => String(c.charCodeAt(0) - 0x06F0));
+  const dmyMask = s => {
+    const n = dmyDigits(s).replace(/\D/g, '').slice(0, 8);
+    return n.length <= 2 ? n : n.length <= 4 ? n.slice(0, 2) + '/' + n.slice(2) : n.slice(0, 2) + '/' + n.slice(2, 4) + '/' + n.slice(4);
+  };
   // A native date input holds '' or yyyy-mm-dd, and goes empty with validity.badInput set when one segment is
   // half-typed or deleted. That is not the user clearing the date, so it returns null (a bad date the caller
   // refuses) and never '' (which callers read as a deliberate clear and would save over the stored date).
@@ -2126,9 +2146,68 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   document.addEventListener('focusout', e => {
     const el = e.target;
     if (!el || !el.matches || !el.matches('.dtwrap input[type=date]')) return;
-    dtSync(el);
+    // The picker can come back with nothing. dtSync would put the last saved date back in the box and the
+    // typed date the tap interrupted would be gone, so the typed date is put back when the input's own value did not
+    // move. A date that came back from the picker changes that value, and then the pick wins.
     if (el.__dtHeld) { el.__dtHeld = false; el.dispatchEvent(new Event('change', { bubbles: true })); }
   }, true);
+  // His dd/mm/yyyy box itself. Digits only, the slashes go in as he types, and the ISO value reaches the date input
+  // when he leaves the field: a half-typed date is never committed, and a date that is not a real date is refused and
+  // the field goes back to the last one that was.
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (!t || !t.matches || !t.matches('.dtwrap .dttext')) return;
+    const m = dmyMask(t.value);
+    // Text with no digits at all is not a date he is typing, so it never becomes an empty field: an empty field means
+    // he cleared the date, and only deleting the value can say that. Not even a single space counts as a clear, and a
+    // paste of something that is not a date puts back the date the field holds.
+    if (!m && String(t.value) !== '') {
+      const n = t.closest('.dtwrap') ? t.closest('.dtwrap').querySelector('input[type=date]') : null;
+      t.value = n ? dmyOf(n.value) : '';
+      t.classList.toggle('ph', !t.value); return;
+    }
+    if (t.value !== m) t.value = m;
+    t.classList.toggle('ph', !m);
+  }, true);
+  // What leaving the field does, and what the calendar button does first: hand a finished dd/mm/yyyy to the date input
+  // as ISO. Only a complete dd/mm/yyyy counts. A two-digit year is what he has if he stopped halfway (15/12/20), and
+  // reading that as 2020 would quietly replace a saved date, so a half-typed value commits nothing and the box goes
+  // back to the date that is saved.
+  const dtCommit = t => {
+    const w = t && t.closest ? t.closest('.dtwrap') : null, n = w ? w.querySelector('input[type=date]') : null; if (!n) return;
+    const raw = String(t.value || '').trim();
+    if (raw && !/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) { dtSync(n); return; }
+    const iso = raw ? isoOfDmy(raw) : '';
+    if (iso === null) { badDate(); dtSync(n); return; }
+    if (String(n.value || '') !== iso) {
+      n.value = iso;
+      // input first: the money draft (mx.draft.d) and the other draft keepers only listen for input, and a change on
+      // its own left them holding the old date while the box showed the new one.
+      n.dispatchEvent(new Event('input', { bubbles: true }));
+      n.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    dtSync(n);
+  };
+  // A tap on the field is a tap on the device's date input under his box, and that input is what opens the picker. The
+  // typed date is committed here, before the picker opens, so the picker opens on the date he typed: confirming it needs
+  // no event because it is already the saved date, choosing another date fires change and wins, and cancelling leaves
+  // the typed date saved rather than pending. A tap that commits and then redraws still lands on the new date input at
+  // the same spot, which is why the picker is not lost to the redraw.
+  document.addEventListener('pointerdown', e => {
+    const el = e.target;
+    if (el && el.matches && el.matches('.dtwrap input[type=date]')) {
+      const w = el.closest('.dtwrap'), bx = w ? w.querySelector('.dttext') : null;
+      if (bx && bx.value && dmyOf(el.value) !== bx.value) dtCommit(bx);
+    }
+  }, true);
+  document.addEventListener('focusout', e => {
+    const t = e.target;
+    if (!t || !t.matches) return;
+    if (!t.matches('.dtwrap .dttext')) return;
+    dtCommit(t);
+  }, true);
+  // No picker script at all: the date input over the whole field is the tap target, so the OS opens
+  // its own picker and the typed field never has to commit before the tap lands.
   document.addEventListener('input', e => {
     const el = e.target, k = el.dataset && el.dataset.mxi;
     if (k === 'rvg' || k === 'rvh' || k === 'rvn') { rv[k === 'rvg' ? 'good' : k === 'rvh' ? 'hard' : 'next'] = el.value; return; }
