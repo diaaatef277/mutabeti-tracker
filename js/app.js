@@ -250,7 +250,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   const tickDay = lab => (lab ? `<span class="ckday" title="${lab}">${lab}</span>` : '');
   const taskRow = (t, d, lab) => {
     const done = C.isDone(t, d), st = C.streak(t, d);
-    return `<div class="row trow ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button>${tickDay(lab)}<div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
+    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${t.id}" aria-label="تم">${done ? '✓' : ''}</button>${tickDay(lab)}<div class="t"><a href="#/item/${t.id}"><i class="pd p-${prioOf(t)}" title="${prioOf(t)}"></i>${esc(t.title)}</a><span class="muted">${esc((FREQ.find(f => f[0] === t.freq) || FREQ[0])[1])}${t.cat ? ' · ' + esc(t.cat) : ''}${t.freq === 'once' && t.due ? ' · ' + dfmt(t.due) : ''}</span></div>${subChip(t)}${subtaskChip(t)}${st ? `<span class="chip warn">🔥 ${st}</span>` : ''}${rowActs(t.id)}</div>`;
   };
 
   // ---------- views ----------
@@ -497,7 +497,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const groups = FREQ.map(([f, l]) => {
       const g = pg.rows.filter(t => t.freq === f); if (!g.length) return '';
       const dn = tally[f].dn, len = tally[f].len;
-      return `<h2>${l} <small class="muted">${dn}/${len} (${Math.round(dn / len * 100)}%)</small></h2><div class="box list">${g.map(t => taskRow(t, d, lab)).join('')}</div>`;
+      return `<h2>${l} <small class="muted">${dn}/${len} (${Math.round(dn / len * 100)}%)</small></h2><div class="box list mobrow">${g.map(t => taskRow(t, d, lab)).join('')}</div>`;
     }).join('') + tPagerHtml(pg);
     return `${phHtml(tasksHead())}
     <div class="qa"><input id="qat" placeholder="＋ اكتب مهمة جديدة واضغط Enter" maxlength="200"><select id="qaf" aria-label="التكرار">${FREQ.map(([f, l]) => `<option value="${f}" ${f === qaFreq ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="qadd">إضافة</button></div>
@@ -659,7 +659,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const done = C.isDone(h, d), st = C.streak(h, d);
     const last7 = h.freq === 'daily' ? `<span class="h7">${[6, 5, 4, 3, 2, 1, 0].map(n => `<i class="${C.isDone(h, C.addDays(d, -n)) ? 'on' : ''}"></i>`).join('')}</span>` : '';
     const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
-    return `<div class="row hrow ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${h.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${h.id}">${esc(h.title)}</a><span class="muted">${esc(fl)}${h.cat ? ' · ' + esc(h.cat) : ''}${st ? ' · 🔥 سلسلة ' + st : ''}</span></div>${last7}${rowActs(h.id)}</div>`;
+    return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${h.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${h.id}">${esc(h.title)}</a><span class="muted">${esc(fl)}${h.cat ? ' · ' + esc(h.cat) : ''}${st ? ' · 🔥 سلسلة ' + st : ''}</span></div>${last7}${rowActs(h.id)}</div>`;
   };
 
   let qhFreq = 'daily';
@@ -683,7 +683,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const groups = HFREQ.map(([f, l]) => {
       const g = all.filter(h => h.freq === f); if (!g.length) return '';
       const dn = g.filter(h => C.isDone(h, d)).length;
-      return `<h2>${l} <small class="muted">${dn}/${g.length}</small></h2><div class="box list">${g.map(h => habitRow(h, d)).join('')}</div>`;
+      return `<h2>${l} <small class="muted">${dn}/${g.length}</small></h2><div class="box list mobrow">${g.map(h => habitRow(h, d)).join('')}</div>`;
     }).join('');
     return `${phHtml(habitsHead())}
     <div class="qa"><input id="qah" placeholder="＋ اكتب عادة جديدة واضغط Enter" maxlength="200"><select id="qahf" aria-label="التكرار">${HFREQ.map(([f, l]) => `<option value="${f}" ${f === qhFreq ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn pri" data-act="qhadd">إضافة</button></div>

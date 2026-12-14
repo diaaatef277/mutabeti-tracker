@@ -2521,6 +2521,44 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     const hw = ha && ha.getBoundingClientRect();
     const hl = ha ? oneLine(ha) : 1;
     log(!!hw && hw.width >= hr.width * 0.45 && Math.round(hw.height / hl) <= 2, 'T91L6 a phone-width habit name reads across, with its dots and buttons beside it', hw ? Math.round(hw.width) + ' of ' + Math.round(hr.width) + 'px, ' + Math.round(hw.height / hl) + ' line(s)' : 'no row');
+    // The marker sits on the list, not on the row, so a screen nobody asked for cannot pick it up. Both halves are
+    // checked with React switched off, which is the path that draws these rows from the old templates.
+    const R0 = w.React, RD0 = w.ReactDOM, H0 = w.htm;
+    const allRows = () => [...d.querySelectorAll('.row')];
+    const wrapOf = r => d.defaultView.getComputedStyle(r).flexWrap;
+    let oldTasks = null, homeMarked = -1, homeRows = 0, homeWrapped = 0; const strays = [];
+    try {
+      w.React = null; w.ReactDOM = null; w.htm = null;
+      w.location.hash = '#/tasks'; w.__app.render(); await sleep(800);
+      const lr = allRows().find(r => /تحديث السيرة الذاتية/.test(r.textContent));
+      const ltw = lr && lr.querySelector('.t');
+      oldTasks = lr && ltw ? { w: ltw.getBoundingClientRect().width, row: lr.getBoundingClientRect().width, wrap: wrapOf(lr) } : null;
+      w.location.hash = '#/'; w.__app.render(); await sleep(800);
+      homeMarked = d.querySelectorAll('.mobrow').length;
+      homeRows = allRows().length;
+      homeWrapped = allRows().filter(r => wrapOf(r) === 'wrap').length;
+      // Every other screen has to be free of the marker, whatever its rows look like.
+      for (const rt of ['#/report', '#/week', '#/day', '#/yearplan', '#/money', '#/books', '#/learning', '#/calendar', '#/inbox', '#/goals', '#/more', '#/settings']) {
+        w.location.hash = rt; w.__app.render(); await sleep(320);
+        const n = d.querySelectorAll('.mobrow').length;
+        const wrapped = allRows().filter(r => wrapOf(r) === 'wrap').length;
+        if (n || wrapped) strays.push(rt + ' ' + n + ' marked, ' + wrapped + ' wrapped');
+      }
+    } finally { w.React = R0; w.ReactDOM = RD0; w.htm = H0; }
+    log(!!oldTasks && oldTasks.wrap === 'wrap' && oldTasks.w >= oldTasks.row * 0.45, 'T91L7 with React missing the old template gives the Tasks row the same room', oldTasks ? Math.round(oldTasks.w) + ' of ' + Math.round(oldTasks.row) + 'px, ' + oldTasks.wrap : 'no row');
+    log(homeMarked === 0 && homeRows > 0 && homeWrapped === 0, 'T91L8 with React missing the Home card keeps its old row', homeMarked + ' marked list(s), ' + homeWrapped + ' wrapped row(s) of ' + homeRows);
+    log(strays.length === 0, 'T91L9 with React missing no other screen picks up the mobile row', strays.join(',') || 'twelve other routes, none marked');
+    // The same row laid out left to right, because the rule uses logical sides.
+    w.location.hash = '#/tasks'; w.__app.render(); await sleep(800);
+    const ltrRow = rows().find(r => /تحديث السيرة الذاتية/.test(r.textContent));
+    if (ltrRow) {
+      ltrRow.setAttribute('dir', 'ltr'); await sleep(150);
+      const ltrT = ltrRow.querySelector('.t').getBoundingClientRect();
+      const ltrR = ltrRow.getBoundingClientRect();
+      const ltrActs = [...ltrRow.querySelectorAll('.ra .ib2')].map(b => b.getBoundingClientRect());
+      log(ltrT.width >= ltrR.width * 0.45 && ltrActs.length === 2 && ltrActs.every(q => q.left >= ltrR.left - 1 && q.right <= ltrR.right + 1), 'T91L10 the same row laid out left to right keeps the name wide and the buttons inside it', Math.round(ltrT.width) + ' of ' + Math.round(ltrR.width) + 'px');
+      ltrRow.removeAttribute('dir'); await sleep(80);
+    } else { log(false, 'T91L10 the same row laid out left to right keeps the name wide and the buttons inside it', 'no row'); }
     w.location.hash = '#/tasks'; w.__app.render(); await sleep(400);
   });
 
