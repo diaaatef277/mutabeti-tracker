@@ -2152,8 +2152,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const pending = el.__dtPending || '', base = el.__dtBase;
     dtSync(el);
     if (pending && el.value === base) {
+      // The picker came back with nothing, and the field is being left now: the date he typed is committed here, so
+      // whatever he presses next (Save included) writes the date he can see rather than the one it replaced.
       const w = el.closest('.dtwrap'), t = w ? w.querySelector('.dttext') : null;
-      if (t) { t.value = pending; t.classList.remove('ph'); }
+      if (t) { t.value = pending; dtCommit(t); }
     }
     el.__dtPending = ''; el.__dtBase = undefined;
     if (el.__dtHeld) { el.__dtHeld = false; el.dispatchEvent(new Event('change', { bubbles: true })); }

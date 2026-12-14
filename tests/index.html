@@ -2180,9 +2180,7 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
     // The picker comes back with nothing: the typed date is still his, in the box and not saved yet.
     d.activeElement.blur(); await sleep(400);
     const g5 = grab();
-    log(!!g5.b && g5.b.value === '28/12/2026' && due() === before, 'T80o cancelling the picker keeps the typed date in the box and out of the save', (g5.b ? '"' + g5.b.value + '"' : 'missing') + ' stored ' + String(due()));
-    g5.b.focus(); await sleep(80); g5.b.blur(); await sleep(700);
-    log(due() === '2026-12-28', 'T80p the next time he leaves the field that date is what gets saved', String(due()));
+    log(!!g5.b && g5.b.value === '28/12/2026' && due() === '2026-12-28', 'T80o cancelling the picker keeps the typed date in the box and makes it the saved date', (g5.b ? '"' + g5.b.value + '"' : 'missing') + ' stored ' + String(due()));
     // A date that does come back from the picker wins over the typed one.
     let g6 = grab();
     g6.b.focus(); g6.b.value = '01122026'; g6.b.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
@@ -2206,7 +2204,7 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       tapField({ wr: swrap }); await sleep(150);
       if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(400);
       const sw2 = md.closest('.dtwrap'), sb2 = sw2 && sw2.querySelector('.dttext'), sn2 = d.getElementById('mxb2-d');
-      log(!!sb2 && sb2.value === '07/12/2026' && sn2 === md && sn2.value === sBase && due() === itemDue, 'T80r a tap inside the sheet only touches the sheet field', (sb2 ? '"' + sb2.value + '"' : 'missing') + ' sheet input kept ' + (sn2 === md) + ' native ' + (sn2 ? sn2.value : '?') + ' item still ' + String(due()));
+      log(!!sb2 && sb2.value === '07/12/2026' && sn2 === md && sn2.value === '2026-12-07' && due() === itemDue, 'T80r a tap inside the sheet only touches the sheet field', (sb2 ? '"' + sb2.value + '"' : 'missing') + ' sheet input kept ' + (sn2 === md) + ' sheet date ' + (sn2 ? sn2.value : '?') + ' item still ' + String(due()));
       const amt = d.getElementById('mxb2-a'); if (amt) amt.value = '77';
       const sb3 = d.querySelector('#sheet .dttext'); if (sb3) { sb3.focus(); sb3.value = '15122026'; sb3.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150); sb3.blur(); await sleep(600); }
       const sv = d.querySelector('[data-mx="bsave2"]'); if (sv) sv.click();
@@ -2214,6 +2212,22 @@ await T('T80 the date field is his own dd/mm/yyyy box with the device picker und
       const tx = w.__app.state.exp.tx || [];
       log(tx.length === 1 && tx[0].d === '2026-12-15', 'T80s a typed date reaches the purchase draft and is what gets saved', JSON.stringify(tx.map(t => t.d)));
     }
+    // A date typed and left pending by a cancelled picker, then Save pressed without touching the box again: Save has
+    // to write the date he can see, not the one it replaced.
+    w.__app.go('#/money'); await sleep(900);
+    const buy3 = d.querySelector('[data-mx="buyadd"]'); if (buy3) buy3.click(); await sleep(600);
+    const d3 = d.getElementById('mxb2-d'), w3 = d3 && d3.closest('.dtwrap'), b3 = w3 && w3.querySelector('.dttext');
+    if (b3) {
+      const amt3 = d.getElementById('mxb2-a'); if (amt3) amt3.value = '88';
+      b3.focus(); b3.value = '28122026'; b3.dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(150);
+      tapField({ wr: w3 }); await sleep(150);
+      if (d.activeElement && d.activeElement.blur) d.activeElement.blur(); await sleep(400);
+      const sv3 = d.querySelector('[data-mx="bsave2"]'); if (sv3) sv3.click();
+      await sleep(800);
+      const tx3 = w.__app.state.exp.tx || [];
+      const last3 = tx3.length ? tx3[tx3.length - 1].d : null;
+      log(last3 === '2026-12-28', 'T80w a date left pending by a cancelled picker is still what Save writes', String(last3));
+    } else { log(false, 'T80w a date left pending by a cancelled picker is still what Save writes', 'no sheet date field'); }
     // Arabic-Indic digits are the digits he types on an Arabic keyboard, and text that is not a date must never read
     // as him clearing the field.
     w.__app.go('#/item/a'); await sleep(900);
