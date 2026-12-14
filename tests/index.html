@@ -2706,7 +2706,7 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     const R0 = w.React, RD0 = w.ReactDOM, H0 = w.htm;
     const allRows = () => [...d.querySelectorAll('.row')];
     const wrapOf = r => d.defaultView.getComputedStyle(r).flexWrap;
-    let oldTasks = null, oldHabits = null, homeMarked = -1, homeRows = 0, homeWrapped = 0; const strays = [];
+    let oldTasks = null, oldHabits = null, homeMarked = -1, homeRows = 0, homeWrapped = 0, homeHabit = null, homeTask = null; const strays = [];
     try {
       w.React = null; w.ReactDOM = null; w.htm = null;
       w.location.hash = '#/tasks'; w.__app.render(); await sleep(800);
@@ -2721,6 +2721,14 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
       homeMarked = d.querySelectorAll('.mobrow').length;
       homeRows = allRows().length;
       homeWrapped = allRows().filter(r => wrapOf(r) === 'wrap').length;
+      // The Home habits card takes the marker; the Home tasks card does not, and keeps the row it had.
+      const hh = allRows().find(r => /قراءة قبل النوم كل يوم/.test(r.textContent));
+      const hha = hh && hh.querySelector('.t a');
+      homeHabit = hh && hha ? { wrap: wrapOf(hh), w: hha.getBoundingClientRect().width, row: hh.getBoundingClientRect().width, lines: Math.round(hha.getBoundingClientRect().height / oneLine(hha)) } : null;
+      // Every other card on Home is unmarked, and none of its rows may take the wrapped layout.
+      const unmarked = [...d.querySelectorAll('#view .box.list')].filter(c => !c.classList.contains('mobrow'));
+      const unmarkedRows = unmarked.flatMap(c => [...c.querySelectorAll(':scope > .row')]);
+      homeTask = { cards: unmarked.length, rows: unmarkedRows.length, wrapped: unmarkedRows.filter(r => wrapOf(r) === 'wrap').length };
       // Every other screen has to be free of the marker, whatever its rows look like.
       for (const rt of ['#/report', '#/week', '#/day', '#/yearplan', '#/money', '#/books', '#/learning', '#/calendar', '#/inbox', '#/goals', '#/more', '#/settings']) {
         w.location.hash = rt; w.__app.render(); await sleep(320);
@@ -2731,7 +2739,7 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     } finally { w.React = R0; w.ReactDOM = RD0; w.htm = H0; }
     log(!!oldTasks && oldTasks.wrap === 'wrap' && oldTasks.w >= oldTasks.row * 0.45, 'T91L7 with React missing the old template gives the Tasks row the same room', oldTasks ? Math.round(oldTasks.w) + ' of ' + Math.round(oldTasks.row) + 'px, ' + oldTasks.wrap : 'no row');
     log(!!oldHabits && oldHabits.wrap === 'wrap' && oldHabits.w >= oldHabits.row * 0.45 && oldHabits.lines <= 2, 'T91L11 with React missing the old template gives the Habits row the same room', oldHabits ? Math.round(oldHabits.w) + ' of ' + Math.round(oldHabits.row) + 'px, ' + oldHabits.wrap + ', ' + oldHabits.lines + ' line(s)' : 'no row');
-    log(homeMarked === 0 && homeRows > 0 && homeWrapped === 0, 'T91L8 with React missing the Home card keeps its old row', homeMarked + ' marked list(s), ' + homeWrapped + ' wrapped row(s) of ' + homeRows);
+    log(homeMarked >= 2 && homeRows > 0 && homeHabit && homeHabit.wrap === 'wrap' && homeHabit.w >= homeHabit.row * 0.45 && homeHabit.lines <= 2 && homeTask && homeTask.cards >= 1 && homeTask.wrapped === 0, 'T91L8 with React missing the Home task and habit cards get the room and no other Home card moves', homeMarked + ' marked list(s), habit ' + (homeHabit ? Math.round(homeHabit.w) + ' of ' + Math.round(homeHabit.row) + 'px ' + homeHabit.wrap + ', ' + homeHabit.lines + ' line(s)' : 'no row') + ', other cards ' + (homeTask ? homeTask.cards + ' with ' + homeTask.wrapped + ' wrapped row(s) of ' + homeTask.rows : 'none'));
     log(strays.length === 0, 'T91L9 with React missing no other screen picks up the mobile row', strays.join(',') || 'twelve other routes, none marked');
     // The same row laid out left to right, because the rule uses logical sides.
     w.location.hash = '#/tasks'; w.__app.render(); await sleep(800);
@@ -2747,6 +2755,93 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     w.location.hash = '#/tasks'; w.__app.render(); await sleep(400);
   });
 
+  // His Dec 14 follow-up: the Habits tab was fixed by #30 but the Home habits card kept the old row, so the name
+  // stacked over several lines and the week squares crowded beside it. The Home card now carries the same list
+  // marker as the Habits tab, so the two have to measure the same. Measured on the drawn page, React on and off.
+  await T('T93 the Home habits card measures like the Habits tab', async () => {
+    const now = new Date();
+    const iso = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+    const shift = n => { const x = new Date(now.getTime()); x.setDate(x.getDate() + n); return iso(x); };
+    const longHabit = 'قراءة قبل النوم كل يوم قبل ما أنام';
+    const mk = (id, title, extra) => Object.assign(item(id, title), extra);
+    const items = [
+      mk('t1', 'تحديث السيرة الذاتية', { freq: 'daily', todos: [{ t: 'a', d: true }, { t: 'b', d: false }] }),
+      mk('t2', 'مراجعة درس الإنجليزي', { freq: 'daily' }),
+      mk('h1', longHabit, { type: 'habit', freq: 'daily', done: { [shift(-1)]: true, [shift(-2)]: true } }),
+      mk('h2', 'مشي نص ساعة في الصبح', { type: 'habit', freq: 'daily', done: { [shift(0)]: true } }),
+      mk('h3', 'مذاكرة الكورس الجديد', { type: 'habit', freq: 'daily' }),
+      // One task left over from yesterday, so the Home overdue card is drawn and measured too.
+      mk('o1', 'مراجعة الفاتورة القديمة', { freq: 'once', due: shift(-1), todos: [{ t: 'أ', d: true }, { t: 'ب', d: false }] })
+    ];
+    const { w, d } = await boot({ mutabeti_v2: j(baseState(items)), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const oneLine = el => { const c = el.cloneNode(false); c.textContent = 'ا'; c.style.cssText = 'position:absolute;visibility:hidden;width:auto;white-space:nowrap'; el.parentNode.appendChild(c); const h = c.getBoundingClientRect().height; c.remove(); return h || 1; };
+    const wrapOf = r => d.defaultView.getComputedStyle(r).flexWrap;
+    const cards = () => [...d.querySelectorAll('#view .box.list')];
+    const cardWith = re => cards().find(l => re.test(l.textContent));
+    const rowIn = (card, re) => card ? [...card.querySelectorAll(':scope > .row')].find(r => re.test(r.textContent)) : null;
+    const cardAfter = re => { const h = [...d.querySelectorAll('#view h2')].find(x => re.test(x.textContent)); return h ? h.nextElementSibling : null; };
+    const geo = row => {
+      if (!row) return null;
+      const a = row.querySelector('.t a'), h7 = row.querySelector('.h7'), ra = row.querySelector('.ra');
+      const rr = row.getBoundingClientRect(), ar = a.getBoundingClientRect(), hr = h7 ? h7.getBoundingClientRect() : null, rar = ra ? ra.getBoundingClientRect() : null;
+      const overlap = hr ? Math.max(0, Math.min(hr.right, ar.right) - Math.max(hr.left, ar.left)) * Math.max(0, Math.min(hr.bottom, ar.bottom) - Math.max(hr.top, ar.top)) : 0;
+      return { rowW: Math.round(rr.width), rowH: Math.round(rr.height), name: Math.round(ar.width), lines: Math.round(ar.height / oneLine(a)),
+        wrap: wrapOf(row), squares: !!hr, ownLine: hr ? hr.top >= ar.bottom - 1 : null, overlap: Math.round(overlap),
+        ovx: row.scrollWidth - row.clientWidth, raIn: rar ? (rar.right <= rr.right + 1 && rar.left >= rr.left - 1) : null };
+    };
+    w.__app.go('#/'); await sleep(1000);
+    const homeHabits = cards().find(l => l.querySelector('.h7')) || null;
+    const homeTaskCard = cardWith(/تحديث السيرة الذاتية/);
+    const hg = geo(rowIn(homeHabits, new RegExp(longHabit)));
+    log(!!homeHabits && homeHabits.classList.contains('mobrow'), 'T93a the Home habits card carries the same list marker as the Habits tab', homeHabits ? homeHabits.className : 'no habits card');
+    log(!!hg && hg.name >= hg.rowW * 0.45 && hg.lines <= 2, 'T93b a Home habit name reads across instead of stacking', hg ? hg.name + ' of ' + hg.rowW + 'px, ' + hg.lines + ' line(s)' : 'no row');
+    log(!!hg && hg.squares && hg.ownLine && hg.overlap === 0, 'T93c the week squares take their own line and never cross the name', hg ? 'own line ' + hg.ownLine + ', overlap ' + hg.overlap + 'px2' : 'no row');
+    log(!!hg && hg.ovx <= 1 && hg.raIn === true, 'T93d the Home habit row stays inside the card, buttons included', hg ? hg.ovx + 'px over, buttons inside ' + hg.raIn : 'no row');
+    // The Home tasks card, measured while Home is on screen.
+    const taskCard = cardAfter(/مهام النهارده/);
+    const tk = geo(rowIn(taskCard, /تحديث السيرة الذاتية/));
+    log(!!taskCard && taskCard.classList.contains('mobrow') && !!tk && tk.name >= tk.rowW * 0.45 && tk.lines <= 2, 'T93f the Home tasks card gives the task name the row', tk ? tk.name + ' of ' + tk.rowW + 'px, ' + tk.lines + ' line(s)' : 'no row');
+    log(!!tk && tk.ovx <= 1 && tk.raIn === true, 'T93g the Home task row stays inside the card, buttons included', tk ? tk.ovx + 'px over, buttons inside ' + tk.raIn : 'no row');
+    // The marker is a list class, so nothing else on Home may take it, and no unmarked card's rows may move.
+    const marked = cards().filter(l => l.classList.contains('mobrow'));
+    const unmarkedWrapped = cards().filter(l => !l.classList.contains('mobrow')).flatMap(l => [...l.querySelectorAll(':scope > .row')]).filter(r => wrapOf(r) === 'wrap').length;
+    log(marked.length === 3 && unmarkedWrapped === 0, 'T93h only the task, overdue and habits cards on Home carry the marker', marked.map(l => l.className).join(' | ') + '; wrapped rows in the other cards ' + unmarkedWrapped);
+    // The overdue card on Home is a third list of the same rows, drawn only when something is late.
+    const lateRow = [...d.querySelectorAll('#view .row')].find(r => /مراجعة الفاتورة القديمة/.test(r.textContent)) || null;
+    const lg0 = geo(lateRow);
+    log(!!lateRow && !!lateRow.closest('.mobrow') && !!lg0 && lg0.name >= lg0.rowW * 0.45 && lg0.lines <= 2 && lg0.raIn === true, 'T93m the Home overdue card gives its task the same room', lg0 ? lg0.name + ' of ' + lg0.rowW + 'px, ' + lg0.lines + ' line(s), buttons inside ' + lg0.raIn : 'no row');
+    w.__app.go('#/habits'); await sleep(1000);
+    const tabHabits = cards().find(l => l.querySelector('.h7')) || null;
+    const tg = geo(rowIn(tabHabits, new RegExp(longHabit)));
+    log(!!hg && !!tg && hg.rowW === tg.rowW && hg.rowH === tg.rowH && hg.name === tg.name && hg.lines === tg.lines && hg.ownLine === tg.ownLine, 'T93e the Home strip measures exactly like the Habits tab', hg && tg ? 'home ' + hg.name + '/' + hg.rowH + ' vs tab ' + tg.name + '/' + tg.rowH : 'no row');
+    // The Tasks tab gives its rows the same room, so Home and the tab have to agree.
+    w.__app.go('#/tasks'); await sleep(1000);
+    const tt = geo(rowIn([...d.querySelectorAll('#task-results .box.list')][0], /تحديث السيرة الذاتية/));
+    log(!!tk && !!tt && tk.name === tt.name && tk.lines === tt.lines, 'T93i the Home task row gives the name the same room as the Tasks tab', tk && tt ? 'home ' + tk.name + 'px vs tab ' + tt.name + 'px' : 'no row');
+    // English reads left to right: the same row, with the squares still under the name and the buttons inside.
+    w.__app.go('#/'); await sleep(800);
+    d.documentElement.dir = 'ltr'; await sleep(300);
+    const lg = geo(rowIn(cards().find(l => l.querySelector('.h7')), new RegExp(longHabit)));
+    d.documentElement.dir = 'rtl'; await sleep(200);
+    log(!!lg && lg.name >= lg.rowW * 0.45 && lg.ownLine === true && lg.ovx <= 1 && lg.raIn === true, 'T93j laid out left to right the Home habit row reads the same way', lg ? lg.name + ' of ' + lg.rowW + 'px, own line ' + lg.ownLine : 'no row');
+    // And with React missing, the old Home template draws the same card.
+    const R1 = w.React, RD1 = w.ReactDOM, H1 = w.htm;
+    let oldHome = null, oldTask = null, oldLate = null;
+    try {
+      w.React = null; w.ReactDOM = null; w.htm = null;
+      w.__app.go('#/'); await sleep(900);
+      const oh = cards().find(l => l.querySelector('.h7')) || null;
+      const or = rowIn(oh, new RegExp(longHabit));
+      const olr = [...d.querySelectorAll('#view .row')].find(r => /مراجعة الفاتورة القديمة/.test(r.textContent)) || null;
+      oldLate = olr ? { marked: !!olr.closest('.mobrow'), wrap: wrapOf(olr), name: olr.querySelector('.t a').getBoundingClientRect().width, row: olr.getBoundingClientRect().width } : null;
+      const otr = [...d.querySelectorAll('#view .row')].find(r => /تحديث السيرة الذاتية/.test(r.textContent)) || null;
+      oldTask = otr ? { marked: !!otr.closest('.mobrow'), wrap: wrapOf(otr), name: otr.querySelector('.t a').getBoundingClientRect().width, row: otr.getBoundingClientRect().width } : null;
+      oldHome = or ? { marked: !!oh.classList.contains('mobrow'), wrap: wrapOf(or), name: or.querySelector('.t a').getBoundingClientRect().width, row: or.getBoundingClientRect().width, ownLine: (() => { const a = or.querySelector('.t a').getBoundingClientRect(), h7 = or.querySelector('.h7'); return h7 ? h7.getBoundingClientRect().top >= a.bottom - 1 : null; })() } : null;
+    } finally { w.React = R1; w.ReactDOM = RD1; w.htm = H1; }
+    log(!!oldHome && oldHome.marked && oldHome.wrap === 'wrap' && oldHome.name >= oldHome.row * 0.45 && oldHome.ownLine === true, 'T93k with React missing the old Home template draws the same habits card', oldHome ? Math.round(oldHome.name) + ' of ' + Math.round(oldHome.row) + 'px, ' + oldHome.wrap + ', own line ' + oldHome.ownLine : 'no row');
+    log(!!oldTask && oldTask.marked && oldTask.wrap === 'wrap' && oldTask.name >= oldTask.row * 0.45, 'T93l with React missing the old Home template draws the same tasks card', oldTask ? Math.round(oldTask.name) + ' of ' + Math.round(oldTask.row) + 'px, ' + oldTask.wrap : 'no row');
+    log(!!oldLate && oldLate.marked && oldLate.wrap === 'wrap' && oldLate.name >= oldLate.row * 0.45, 'T93n with React missing the old Home template draws the same overdue card', oldLate ? Math.round(oldLate.name) + ' of ' + Math.round(oldLate.row) + 'px, ' + oldLate.wrap : 'no row');
+  });
 
     // A filter that names a block that does not exist must not look like a green run.
   const missed = only.filter(o => !ran.has(o));

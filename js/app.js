@@ -384,10 +384,10 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
      <div class="box stat"><div class="emo">🔥</div><div><div class="n" id="st-streak">${C.maxStreak(state, d)}</div><div class="muted">${X('أطول سلسلة التزام', 'Longest streak')}</div></div></div>
      <div class="box stat"><div class="emo">🎓</div><div><div class="n" id="st-exam">${near ? C.daysLeft(near.date, d) : '—'}</div><div class="muted">${near ? X('يوم على ','days until ') + esc(near.code || near.title) : X('مفيش امتحان قريب','No exam coming up')}</div></div></div>
     </div>` : ''}
-    ${over.length ? `<h2>⚠️ ${X('مهام متأخرة', 'Overdue tasks')}</h2><div class="box warn-b list">${over.map(t => taskRow(t, d)).join('')}</div>` : ''}
+    ${over.length ? `<h2>⚠️ ${X('مهام متأخرة', 'Overdue tasks')}</h2><div class="box warn-b list mobrow">${over.map(t => taskRow(t, d)).join('')}</div>` : ''}
     ${isDay ? `<h2>✅ ${X('مهام النهارده', 'Today\'s tasks')} <small><a href="#/tasks">${X('الكل', 'All')}</a> · <a href="#/calendar">${X('التقويم', 'Calendar')}</a> · <a href="#/day">🕒 ${X('جدول اليوم', 'Day schedule')}</a></small></h2>
-    <div class="box list">${today.length ? today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskRow(t, d)).join('') : '<div class="empty"><b>🌿</b>' + X('مفيش مهام النهارده. أضف مهمة بزر +','No tasks today. Add one with the + button') + '</div>'}</div>` : `<p class="muted"><a href="#/tasks" style="color:var(--ac)">✅ ${X('كل المهام','All tasks')}</a></p>`}
-    ${dhabs.length ? `<h2>🔁 ${X('العادات', 'Habits')} <small><a href="#/habits">${X('الكل', 'All')}</a></small></h2><div class="box list">${dhabs.map(h => habitRow(h, d)).join('')}</div>` : ''}
+    <div class="box list mobrow">${today.length ? today.slice().sort((a, b) => C.isDone(a, d) - C.isDone(b, d)).slice(0, 10).map(t => taskRow(t, d)).join('') : '<div class="empty"><b>🌿</b>' + X('مفيش مهام النهارده. أضف مهمة بزر +','No tasks today. Add one with the + button') + '</div>'}</div>` : `<p class="muted"><a href="#/tasks" style="color:var(--ac)">✅ ${X('كل المهام','All tasks')}</a></p>`}
+    ${dhabs.length ? `<h2>🔁 ${X('العادات', 'Habits')} <small><a href="#/habits">${X('الكل', 'All')}</a></small></h2><div class="box list mobrow">${dhabs.map(h => habitRow(h, d)).join('')}</div>` : ''}
     ${goalsBox()}
     ${periodBox(d)}
     ${favs.length ? `<h2>⭐ ${X('المفضلة', 'Favorites')}</h2><div class="shelf">${favs.map(it => miniCard(it)).join('')}</div>` : ''}
