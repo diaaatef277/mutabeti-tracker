@@ -4,17 +4,23 @@ import { makePage, pageHead } from './reactpage.js';
 const habPg = makePage(), habH = habPg.h;
 const habSel = el => { if (el) el.setAttribute('selected', ''); };
 
-// The strip data arrives in two shapes, because a device can hold a new app.js beside an older cached renderer or an
-// older app.js beside a newer one: week carries the day details ({ d, t, on, fut }) and last7 the plain booleans the
-// older renderers read. This picks whichever arrived, so a day entry is never handed to a renderer that reads it as a
-// bare truthy value, which would draw a full green week from an empty one. Kept in this file, not imported, because
-// each module is cached on its own and a newer renderer can run beside an older util.js.
+// The strip data can arrive in three shapes, because a device can hold any mix of cached modules: week carries the
+// day details ({ d, t, on, fut }); last7 carries a day object for a marked day and false for a missed one; and an app
+// older than the Saturday-first week carries plain booleans. A renderer that reads an entry as a bare truthy value
+// draws every day green, and one that reads .on on a boolean draws nothing, so every entry is normalised here first.
+// Kept in this file, not imported: each module is cached on its own, and a newer renderer can sit beside an older
+// util.js.
+const habDay = x => {
+  if (x && typeof x === 'object') return x;
+  return { on: x === true };
+};
 const habCells = h => {
   const w = h && h.week;
-  if (w && w.length) return w;
+  if (w && w.length) return w.map(habDay);
   const b = h && h.last7;
-  return b ? b.map(on => ({ on: !!on })) : [];
+  return b ? b.map(habDay) : [];
 };
+if (typeof window !== 'undefined') window.__habCells = habCells;
 function HabitRow(props) {
   const h = props.h, cells = habCells(h);
   return habH`<div class=${'row' + (h.done ? ' done' : '')}><button class=${'ck' + (h.done ? ' on' : '')} data-act="tick" data-id=${h.id} aria-label="تم">${h.done ? '✓' : ''}</button><div class="t"><a href=${'#/item/' + h.id}>${h.title}</a><span class="muted">${h.muted}</span></div>${cells.length ? habH`<span class="h7">${cells.map((x, i) => habH`<i key=${i} data-d=${x.d || ''} title=${x.t || ''} class=${(x.on ? 'on' : '') + (x.fut ? ' fut' : '')}></i>`)}</span>` : ''}<span class="ra"><button class="ib2" data-act="redit" data-id=${h.id} aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id=${h.id} aria-label="حذف">🗑</button></span></div>`;

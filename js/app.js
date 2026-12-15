@@ -698,16 +698,21 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       return { d: y, t: dfmt(y), on: C.isDone(h, x), fut: y > today };
     });
   };
-// The strip data arrives in two shapes, because a device can hold a new app.js beside an older cached renderer or an
-// older app.js beside a newer one: week carries the day details ({ d, t, on, fut }) and last7 the plain booleans the
-// older renderers read. This picks whichever arrived, so a day entry is never handed to a renderer that reads it as a
-// bare truthy value, which would draw a full green week from an empty one. Kept in this file, not imported, because
-// each module is cached on its own and a newer renderer can run beside an older util.js.
+// The strip data can arrive in three shapes, because a device can hold any mix of cached modules: week carries the
+// day details ({ d, t, on, fut }); last7 carries a day object for a marked day and false for a missed one; and an app
+// older than the Saturday-first week carries plain booleans. A renderer that reads an entry as a bare truthy value
+// draws every day green, and one that reads .on on a boolean draws nothing, so every entry is normalised here first.
+// Kept in this file, not imported: each module is cached on its own, and a newer renderer can sit beside an older
+// util.js.
+const habitDay = x => {
+  if (x && typeof x === 'object') return x;
+  return { on: x === true };
+};
 const habitCells = h => {
   const w = h && h.week;
-  if (w && w.length) return w;
+  if (w && w.length) return w.map(habitDay);
   const b = h && h.last7;
-  return b ? b.map(on => ({ on: !!on })) : [];
+  return b ? b.map(habitDay) : [];
 };
   const habitRow = (h, d) => {
     const done = C.isDone(h, d), st = C.streak(h, d);
@@ -721,11 +726,13 @@ const habitCells = h => {
   function habitVM(h, d) {
     const done = C.isDone(h, d), st = C.streak(h, d);
     const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
-    // Two shapes on purpose: last7 stays the plain booleans a renderer cached before this change already reads, so a
-    // new app.js beside an old cached habits-react.js or dashboard-react.js still draws the right squares; week
-    // carries the day details the current renderers draw. habitCells() in the renderers picks whichever arrived.
+    // Both shapes on purpose. week carries the day details for the current renderers. last7 is what a renderer from
+    // before the day details existed reads: it draws an entry as a bare truthy value, so a marked day is its day
+    // object (truthy, and still carrying .on for a renderer that reads the field) and a missed day is false. A
+    // renderer from the Saturday-first week that reads .on therefore sees true on marked days and undefined on the
+    // rest, instead of a boolean it would read as undefined everywhere.
     const wk = h.freq === 'daily' ? habitWeek(h, d) : null;
-    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), week: wk, last7: wk ? wk.map(x => x.on) : null };
+    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), week: wk, last7: wk ? wk.map(x => x.on ? x : false) : null };
   }
   function habitsData() {
     const d = now(); const all = ofType('habit');

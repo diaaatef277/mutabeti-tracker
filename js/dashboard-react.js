@@ -34,17 +34,23 @@ function DashTaskRow(props) {
   return dashH`<div class=${'row' + (t.done ? ' done' : '')}><button class=${'ck' + (t.done ? ' on' : '')} data-act="tick" data-id=${t.id} aria-label="تم">${t.done ? '✓' : ''}</button><div class="t"><a href=${'#/item/' + t.id}><i class=${'pd p-' + t.prio} title=${t.prio}></i>${t.title}</a><span class="muted">${t.muted}</span></div>${t.sub ? dashH`<span class="sp" title=${t.sub.p + '%'}><span class=${'chip ' + (t.sub.p >= 100 ? 'ok' : 'ac')}>${t.sub.text}</span><span class=${'bar' + (t.sub.p >= 100 ? ' ok' : '')}><i ref=${dashSt('width:' + t.sub.p + '%')}></i></span></span>` : ''}${t.subt ? dashH`<span class=${'chip ' + (t.subt.p === 100 ? 'ok' : 'ac')} title="المهام الفرعية المستقلة">${t.subt.text}</span>` : ''}${t.streak ? dashH`<span class="chip warn">${t.streak}</span>` : ''}<span class="ra"><button class="ib2" data-act="redit" data-id=${t.id} aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id=${t.id} aria-label="حذف">🗑</button></span></div>`;
 }
 
-// The strip data arrives in two shapes, because a device can hold a new app.js beside an older cached renderer or an
-// older app.js beside a newer one: week carries the day details ({ d, t, on, fut }) and last7 the plain booleans the
-// older renderers read. This picks whichever arrived, so a day entry is never handed to a renderer that reads it as a
-// bare truthy value, which would draw a full green week from an empty one. Kept in this file, not imported, because
-// each module is cached on its own and a newer renderer can run beside an older util.js.
+// The strip data can arrive in three shapes, because a device can hold any mix of cached modules: week carries the
+// day details ({ d, t, on, fut }); last7 carries a day object for a marked day and false for a missed one; and an app
+// older than the Saturday-first week carries plain booleans. A renderer that reads an entry as a bare truthy value
+// draws every day green, and one that reads .on on a boolean draws nothing, so every entry is normalised here first.
+// Kept in this file, not imported: each module is cached on its own, and a newer renderer can sit beside an older
+// util.js.
+const dashDay = x => {
+  if (x && typeof x === 'object') return x;
+  return { on: x === true };
+};
 const dashCells = h => {
   const w = h && h.week;
-  if (w && w.length) return w;
+  if (w && w.length) return w.map(dashDay);
   const b = h && h.last7;
-  return b ? b.map(on => ({ on: !!on })) : [];
+  return b ? b.map(dashDay) : [];
 };
+if (typeof window !== 'undefined') window.__dashCells = dashCells;
 function DashHabitRow(props) {
   const h = props.h, cells = dashCells(h);
   return dashH`<div class=${'row' + (h.done ? ' done' : '')}><button class=${'ck' + (h.done ? ' on' : '')} data-act="tick" data-id=${h.id} aria-label="تم">${h.done ? '✓' : ''}</button><div class="t"><a href=${'#/item/' + h.id}>${h.title}</a><span class="muted">${h.muted}</span></div>${cells.length ? dashH`<span class="h7">${cells.map((x, i) => dashH`<i key=${i} data-d=${x.d || ''} title=${x.t || ''} class=${(x.on ? 'on' : '') + (x.fut ? ' fut' : '')}></i>`)}</span>` : ''}<span class="ra"><button class="ib2" data-act="redit" data-id=${h.id} aria-label="تعديل">✏️</button><button class="ib2" data-act="rdel" data-id=${h.id} aria-label="حذف">🗑</button></span></div>`;

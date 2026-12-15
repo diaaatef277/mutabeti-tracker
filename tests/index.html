@@ -3004,20 +3004,26 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     log(!sq.some(i => i.dataset.d === prevIso), 'T91W3 a day before this week is not in the strip', 'dates: ' + sq.map(i => i.dataset.d).join(','));
     const onDates = sq.filter(i => i.classList.contains('on')).length;
     log(onDates === (wsIso === todayIso ? 1 : 2), 'T91W4 only the completions inside this week are drawn', onDates + ' drawn, expected ' + (wsIso === todayIso ? 1 : 2));
-    // A device can hold a new app.js beside an older cached renderer, or an older app.js beside a newer one, so the
-    // strip data carries both shapes and each renderer picks whichever arrived. A day object read as a bare truthy
-    // value drew a full green week, and a boolean read as an object drew an empty one.
+    // A device can hold any mix of cached modules, because sw.js fetches each one on its own: an app.js from before
+    // the Saturday-first week (plain booleans), the Saturday-first app.js (a day object per entry), and this one. A
+    // renderer that reads an entry as a bare truthy value draws every day green, and one that reads .on on a boolean
+    // draws nothing, so the data has to survive all of them.
     {
       const hb = (w.__app.state.items || []).find(x => x.id === 'wk1');
       const vm = hb && w.__app.habitVM ? w.__app.habitVM(hb, new Date(day.getTime())) : null;
-      const bools = vm && vm.last7, wk = vm && vm.week;
-      const wantBools = wsIso === todayIso ? 1 : 2;
-      log(!!vm && Array.isArray(bools) && bools.length === 7 && bools.every(x => typeof x === 'boolean') && bools.filter(Boolean).length === wantBools, 'T91W5 the older renderers still get plain booleans, true only on the marked days', bools ? JSON.stringify(bools) : 'no vm');
+      const entries = vm && vm.last7, wk = vm && vm.week;
+      const objEntries = entries ? entries.filter(x => x && typeof x === 'object') : [];
+      const wantMarked = wsIso === todayIso ? 1 : 2;
+      log(!!vm && Array.isArray(entries) && entries.length === 7 && entries.every(x => x === false || (x && typeof x === 'object' && x.on === true)) && objEntries.length === wantMarked, 'T91W5 a missed day is false and a marked one is a truthy day object, so an older renderer draws both right', entries ? JSON.stringify(entries.map(x => x === false ? 0 : 1)) : 'no vm');
       log(!!wk && wk.length === 7 && wk.every(x => x && typeof x === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && !!x.t && typeof x.on === 'boolean' && typeof x.fut === 'boolean'), 'T91W6 the newer renderers get the day details beside them', wk ? wk.map(x => x.d.slice(5) + (x.on ? '+' : '') + (x.fut ? '~' : '')).join(' ') : 'no week');
-      const fromBools = w.__app.habitCells ? w.__app.habitCells({ last7: [false, false, true, false, true, true, true] }) : null;
-      log(!!fromBools && fromBools.length === 7 && fromBools.filter(x => x.on).length === 4 && fromBools.every(x => x.d === undefined), 'T91W7 an older app.js hands the newer renderer only booleans and it still draws them as days', fromBools ? fromBools.map(x => (x.on ? 'on' : 'off')).join(',') : 'no helper');
-      const fromWeek = w.__app.habitCells ? w.__app.habitCells({ week: [{ d: '2026-12-12', t: 'x', on: true, fut: false }, { d: '2026-12-15', t: 'y', on: false, fut: true }] }) : null;
-      log(!!fromWeek && fromWeek.length === 2 && fromWeek[1].fut === true && fromWeek[1].d === '2026-12-15' && fromWeek[1].on === false, 'T91W8 a newer app.js keeps the day details for the newer renderer', fromWeek ? JSON.stringify(fromWeek) : 'no helper');
+      const oldShape = { last7: [false, false, true, false, true, true, true] };
+      const midShape = { last7: [false, { d: '2026-12-15', t: 'x', on: true, fut: false }, false, false, false, false, false] };
+      const picks = [['app', w.__app.habitCells], ['habits', w.__habCells], ['home', w.__dashCells]].filter(x => typeof x[1] === 'function');
+      const run = (fn, h) => { try { return fn(h); } catch (e) { return null; } };
+      const oldOk = picks.length === 3 && picks.every(([, fn]) => { const c = run(fn, oldShape); return c && c.length === 7 && c.filter(x => x.on).length === 4 && c.every(x => x.d === undefined); });
+      log(oldOk, 'T91W7 all three renderers draw an older app\'s plain booleans as days, four of seven marked', picks.map(([n, fn]) => n + ':' + (() => { const c = run(fn, oldShape); return c ? c.map(x => (x.on ? 'on' : 'off')).join('') : 'threw'; })()).join(' '));
+      const midOk = picks.length === 3 && picks.every(([, fn]) => { const c = run(fn, midShape); return c && c.length === 7 && c.filter(x => x.on).length === 1 && c[1] && c[1].d === '2026-12-15' && c.filter(x => x.fut).length === 0; });
+      log(midOk, 'T91W8 all three renderers keep the Saturday-first app\'s day objects instead of reading them as truthy', picks.map(([n, fn]) => n + ':' + (() => { const c = run(fn, midShape); return c ? c.filter(x => x.on).length + ' marked' : 'threw'; })()).join(' '));
     }
     {
       w.location.hash = '#/habits'; w.__app.render(); await sleep(700);
