@@ -876,7 +876,7 @@
     return { ok: true, bytes: file.size };
   };
 
-  await T('T34 a receipt photo is kept with the purchase', async () => {
+  await T('T34 a receipt photo is kept with the purchase, and a date typed while it saves survives the rebuild', async () => {
     const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     w.location.hash = '#/money'; w.__app.render(); await sleep(600);
     const sel = d.querySelector('select[data-fsel=mxtab]');
@@ -909,6 +909,56 @@
     if (del) { del.click(); const yes = await waitFor(() => d.querySelector('#cdel-y'), 3000); if (yes) yes.click(); await sleep(700); }
     const tx2 = (w.__app.state.exp.tx || [])[0];
     log(!!tx2 && !tx2.ph, 'T34j deleting the photo keeps the purchase itself', tx2 ? 'amt ' + tx2.amt : 'tx gone');
+
+    // CodeRabbit, PR #31 (Minor): a receipt date typed while the photo is still saving. photoAttach() re-renders, the
+    // React tree remounts under a new key, and the focused box is removed with the old field. Firefox and Safari fire
+    // no focusout for an element that is removed rather than left, so the typed date never reached mx.draft.d and Save
+    // wrote the older date. Chromium fires it during the removal, after the new field was already built from the older
+    // date, so the screen showed one date and Save wrote another.
+    const sel3 = d.querySelector('select[data-fsel=mxtab]'); sel3.value = 'scan'; sel3.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(500);
+    // The receipt text carries a date, so the draft starts on 20/12/2026 whatever today is. A draft left on today's
+    // date would pass this block on a day when today already is the date typed below, without the fix.
+    const paste = txt => { const ta = d.getElementById('mx-paste'); ta.value = txt; ta.dispatchEvent(new w.Event('input', { bubbles: true })); d.querySelector('[data-mx="parse"]').click(); };
+    paste('20/12/2026\nلبن 2 × 35\nرز - 48');
+    await waitFor(() => d.getElementById('mxdraft'), 4000);
+    const box = () => { const n = d.querySelector('#mxdraft [data-mxi="dd"]'); return n ? n.closest('.dtwrap').querySelector('.dttext') : null; };
+    if (box()) {
+      const before = box().value;
+      box().focus(); box().value = '28122026'; box().dispatchEvent(new w.Event('input', { bubbles: true }));
+      // Firefox and Safari fire no focusout when a focused element is removed. A capture listener on the window stands
+      // in for that here: it stops the removal-time focusout before the app's own listener on the document sees it.
+      let blocked = 0;
+      const noRemovalFocusout = e => { blocked++; e.stopPropagation(); };
+      w.addEventListener('focusout', noRemovalFocusout, true);
+      await attachPhoto(w, d);
+      await waitFor(() => d.querySelector('.phthumb'), 6000);
+      w.removeEventListener('focusout', noRemovalFocusout, true);
+      const after = box() ? box().value : '(no field)';
+      log(after === '28/12/2026', 'T34k a date typed while the photo was saving is still in the rebuilt field', JSON.stringify(before) + ' -> ' + JSON.stringify(after) + ', ' + blocked + ' removal focusout blocked');
+      // Dropping the photo rebuilds the screen once more, and it takes the picture out of IndexedDB, so this block
+      // leaves no pending upload behind for the photo tests that follow.
+      const drop2 = d.querySelector('[data-mx="phdrop"]');
+      if (drop2) { drop2.click(); await sleep(600); }
+      const kept = box() ? box().value : '(no field)';
+      log(kept === '28/12/2026', 'T34l the typed date survives the rebuild that follows the upload', JSON.stringify(kept));
+      d.querySelector('[data-mx="dsave"]').click(); await sleep(700);
+      const last = (w.__app.state.exp.tx || []).slice(-1)[0] || {};
+      log(last.d === '2026-12-28', 'T34m Save writes the date that is on the screen', String(last.d));
+      // A parse that lands while he is still in the box replaces the draft (newDraft) and re-renders. The date typed
+      // into the draft that was replaced belongs to that draft and must not be written into the new one. Clicking the
+      // button leaves the focus where it is, which is how an OCR result arriving mid-typing reaches the same path.
+      const sel4 = d.querySelector('select[data-fsel=mxtab]'); sel4.value = 'scan'; sel4.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(500);
+      paste('20/12/2026\nبيض 1 × 90');
+      await waitFor(() => d.getElementById('mxdraft'), 4000); await sleep(300);
+      box().focus(); box().value = '05122026'; box().dispatchEvent(new w.Event('input', { bubbles: true }));
+      paste('10/12/2026\nجبنة 2 × 55');
+      await sleep(800);
+      const replaced = box() ? box().value : '(no field)';
+      log(replaced === '10/12/2026', 'T34n a draft that replaces the one he was typing in keeps its own date', JSON.stringify(replaced));
+      d.querySelector('[data-mx="dcancel"]').click(); await sleep(400);
+    } else {
+      ['T34k a date typed while the photo was saving is still in the rebuilt field', 'T34l the typed date survives the rebuild that follows the upload', 'T34m Save writes the date that is on the screen', 'T34n a draft that replaces the one he was typing in keeps its own date'].forEach(n => log(false, n, 'no date field in the draft'));
+    }
   });
 
   await T('T35 a photo that cannot be stored never costs the expense', async () => {
@@ -927,6 +977,7 @@
     log(!!tx && tx.amt === 70, 'T35b the purchase is still saved with its amount', tx ? String(tx.amt) : 'no tx');
     log(!!tx && !tx.ph, 'T35c the purchase carries no photo reference', tx ? j(tx.ph || null) : '');
   });
+
 
   await T('T36 a photo upload that fails leaves everything on the device and retries', async () => {
     let storageOk = false; const storageCalls = [];
