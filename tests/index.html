@@ -3024,6 +3024,32 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
       log(oldOk, 'T91W7 all three renderers draw an older app\'s plain booleans as days, four of seven marked', picks.map(([n, fn]) => n + ':' + (() => { const c = run(fn, oldShape); return c ? c.map(x => (x.on ? 'on' : 'off')).join('') : 'threw'; })()).join(' '));
       const midOk = picks.length === 3 && picks.every(([, fn]) => { const c = run(fn, midShape); return c && c.length === 7 && c.filter(x => x.on).length === 1 && c[1] && c[1].d === '2026-12-15' && c.filter(x => x.fut).length === 0; });
       log(midOk, 'T91W8 all three renderers keep the Saturday-first app\'s day objects instead of reading them as truthy', picks.map(([n, fn]) => n + ':' + (() => { const c = run(fn, midShape); return c ? c.filter(x => x.on).length + ' marked' : 'threw'; })()).join(' '));
+      // Rendered, not just the picker: the two React rows are mounted with the data an older app.js produces, on the
+      // Habits tab's row and on the Home card's row, and the marks are counted in the DOM.
+      const host = d.createElement('div'); d.body.appendChild(host);
+      const mount = (comp, vm) => {
+        const el = d.createElement('div'); host.appendChild(el);
+        const root = w.ReactDOM.createRoot(el);
+        w.ReactDOM.flushSync(() => root.render(w.React.createElement(comp, { h: vm })));
+        return el;
+      };
+      const habComp = w.__habRow && w.__habRow(), dashComp = w.__dashRow && w.__dashRow();
+      const oldVm = { id: 'x', title: 'h', done: false, muted: '', last7: [false, false, true, false, true, true, true] };
+      const midVm = { id: 'y', title: 'h', done: false, muted: '', last7: [false, { d: '2026-12-15', t: 'x', on: true, fut: false }, false, false, false, false, false] };
+      let rendered = null;
+      if (habComp && dashComp && w.ReactDOM && w.ReactDOM.flushSync) {
+        const count = el => el.querySelectorAll('.h7 i.on').length;
+        rendered = { habOld: count(mount(habComp, oldVm)), dashOld: count(mount(dashComp, oldVm)), habMid: count(mount(habComp, midVm)), dashMid: count(mount(dashComp, midVm)) };
+      }
+      log(!!rendered && rendered.habOld === 4 && rendered.dashOld === 4 && rendered.habMid === 1 && rendered.dashMid === 1, 'T91W10 the drawn Habits row and Home card row mark only the days an older app.js marked', rendered ? JSON.stringify(rendered) : 'could not mount the rows');
+      // The other direction: the row shipped in #35 read x.on from each entry, so it is copied here and drawn with the
+      // data this app.js produces. Only the marked days may come out green.
+      const newVm = vm || { last7: [] };
+      const shippedRow = entries => '<span class="h7">' + entries.map(x => '<i class="' + (x && x.on ? 'on' : '') + '"></i>').join('') + '</span>';
+      const box2 = d.createElement('div'); box2.innerHTML = shippedRow(newVm.last7 || []); d.body.appendChild(box2);
+      const shippedOn = box2.querySelectorAll('.h7 i.on').length;
+      log((newVm.last7 || []).length === 7 && shippedOn === wantMarked, 'T91W11 the row shipped in #35 marks only the marked days when drawn with this app.js', shippedOn + ' of ' + (newVm.last7 || []).length + ' marked, expected ' + wantMarked);
+      host.remove(); box2.remove();
     }
     {
       w.location.hash = '#/habits'; w.__app.render(); await sleep(700);
