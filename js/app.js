@@ -698,9 +698,26 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       return { d: y, t: dfmt(y), on: C.isDone(h, x), fut: y > today };
     });
   };
+// The strip data can arrive in three shapes, because a device can hold any mix of cached modules: week carries the
+// day details ({ d, t, on, fut }); last7 carries a day object for a marked day and false for a missed one; and an app
+// older than the Saturday-first week carries plain booleans. A renderer that reads an entry as a bare truthy value
+// draws every day green, and one that reads .on on a boolean draws nothing, so every entry is normalised here first.
+// Kept in this file, not imported: each module is cached on its own, and a newer renderer can sit beside an older
+// util.js.
+const habitDay = x => {
+  if (x && typeof x === 'object') return x;
+  return { on: x === true };
+};
+const habitCells = h => {
+  const w = h && h.week;
+  if (w && w.length) return w.map(habitDay);
+  const b = h && h.last7;
+  return b ? b.map(habitDay) : [];
+};
   const habitRow = (h, d) => {
     const done = C.isDone(h, d), st = C.streak(h, d);
-    const last7 = h.freq === 'daily' ? `<span class="h7">${habitWeek(h, d).map(x => `<i data-d="${x.d}" title="${x.t}" class="${x.on ? 'on' : ''}${x.fut ? ' fut' : ''}"></i>`).join('')}</span>` : '';
+    const cells = h.freq === 'daily' ? habitCells({ week: habitWeek(h, d) }) : [];
+    const last7 = cells.length ? `<span class="h7">${cells.map(x => `<i data-d="${x.d || ''}" title="${x.t || ''}" class="${x.on ? 'on' : ''}${x.fut ? ' fut' : ''}"></i>`).join('')}</span>` : '';
     const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
     return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${h.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${h.id}">${esc(h.title)}</a><span class="muted">${esc(fl)}${h.cat ? ' · ' + esc(h.cat) : ''}${st ? ' · 🔥 سلسلة ' + st : ''}</span></div>${last7}${rowActs(h.id)}</div>`;
   };
@@ -709,7 +726,13 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function habitVM(h, d) {
     const done = C.isDone(h, d), st = C.streak(h, d);
     const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
-    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), last7: h.freq === 'daily' ? habitWeek(h, d) : null };
+    // Both shapes on purpose. week carries the day details for the current renderers. last7 is what a renderer from
+    // before the day details existed reads: it draws an entry as a bare truthy value, so a marked day is its day
+    // object (truthy, and still carrying .on for a renderer that reads the field) and a missed day is false. A
+    // renderer from the Saturday-first week that reads .on therefore sees true on marked days and undefined on the
+    // rest, instead of a boolean it would read as undefined everywhere.
+    const wk = h.freq === 'daily' ? habitWeek(h, d) : null;
+    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), week: wk, last7: wk ? wk.map(x => x.on ? x : false) : null };
   }
   function habitsData() {
     const d = now(); const all = ofType('habit');
@@ -2734,7 +2757,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // unmount sweep both read this table, so a screen is registered in one place instead of three.
   const MONEY_TABS = ['sum', 'buy', 'loans', 'lists', 'scan', 'items'];
   const SCREENS = [
-    { route: '#/', mount: () => mountDashboard($('#view'), dashboardData()), unmount: unmountDashboard, old: () => dashboard() + mxMini() },
+    { route: '#/', strip: 'home', mount: () => mountDashboard($('#view'), dashboardData()), unmount: unmountDashboard, old: () => dashboard() + mxMini() },
     { route: '#/report', mount: () => mountReport($('#view'), reportPageData()), unmount: unmountReport, old: () => reportPage() },
     { route: '#/inbox', mount: () => mountInbox($('#view'), inboxItems(), dfmt), unmount: unmountInbox, old: () => inboxPage() },
     { route: '#/more', mount: () => mountMore($('#view')), unmount: unmountMore, old: () => morePage() },
@@ -2745,7 +2768,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     { route: '#/plans', mount: () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), unmount: unmountCollection, old: () => collection(['plan'], 'الخطط والإجازات', '🗺️') },
     { route: '#/learning', mount: () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), unmount: unmountLearning, old: () => englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓') },
     { route: '#/tasks', mount: () => mountTasks($('#view'), tasksData()), unmount: unmountTasks, old: () => tasks() },
-    { route: '#/habits', mount: () => mountHabits($('#view'), habitsData()), unmount: unmountHabits, old: () => habits() },
+    { route: '#/habits', strip: 'habits', mount: () => mountHabits($('#view'), habitsData()), unmount: unmountHabits, old: () => habits() },
     { route: '#/week', mount: () => mountWeek($('#view'), weekData()), unmount: unmountWeek, old: () => week() },
     { route: '#/calendar', mount: () => mountCalendar($('#view'), calendarData()), unmount: unmountCalendar, old: () => calendar() },
     { route: '#/day', mount: () => mountDay($('#view'), dayData()), unmount: unmountDay, old: () => dayView() },
@@ -2762,6 +2785,12 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   // forceOld makes the next pass use the old string templates instead.
   let forceOld = false;
   const reactOK = () => !forceOld && !!(window.React && window.ReactDOM && window.htm);
+  // A device can hold a renderer module older than this app.js, because sw.js fetches each module on its own. The row
+  // shipped in #35 reads each last7 entry directly, so beside this app.js it would drop the date and the future flag
+  // from unmarked squares. Each strip renderer announces the strip version it can draw; when the copy that loaded is
+  // older, that screen is drawn by this file's own template, which still carries both.
+  const STRIP_VERSION = 2;
+  const stripOK = s => !s.strip || (s.strip === 'habits' ? window.__habStrip : window.__dashStrip) === STRIP_VERSION;
   // A React mount that throws falls back to the old templates, and that fallback used to leave nothing behind but a
   // console line: the screen looked fine, so nobody could tell a converted screen had stopped working. This keeps the
   // last 20 failures in memory, with which route, which renderer ended up on screen and the error, and exposes them as
@@ -2784,7 +2813,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     }
     const screen = hit || SCREENS[0];
     const cur = hit ? h : '#/';
-    const useReact = reactOK() && (!screen.react || screen.react());
+    const useReact = reactOK() && stripOK(screen) && (!screen.react || screen.react());
     const html = useReact ? null : screen.old(m);
     const reactFn = useReact ? () => screen.mount(m) : null;
     if (html === null) {
@@ -2799,7 +2828,8 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
         finally { forceOld = false; }
         return;
       }
-    } else { unmountReactPages(); $('#view').innerHTML = html; }
+      $('#view').dataset.renderer = 'react'; // which renderer drew this screen, so the mixed-version check can see it
+    } else { unmountReactPages(); $('#view').innerHTML = html; $('#view').dataset.renderer = 'old'; }
     if (h === '#/money') updDraft();
     if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review', '#/habits', '#/books', '#/movies', '#/learning', '#/plans', '#/calendar', '#/'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
@@ -3693,7 +3723,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
   window.__app = { get state() { return state; }, get saveFailed() { return saveFailed; }, get lastImportReport() { return lastImportReport; },
-    Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, render, go, photoFlush, sync: sbSync, importText: doImport,
+    Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, habitCells, habitVM, render, go, photoFlush, sync: sbSync, importText: doImport,
     screens: () => SCREENS.map(s => ({ route: s.route || String(s.pattern), mount: typeof s.mount, unmount: typeof s.unmount, old: typeof s.old })),
     renderDiag: () => renderDiag.slice() };
   render();

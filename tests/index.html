@@ -3004,6 +3004,61 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     log(!sq.some(i => i.dataset.d === prevIso), 'T91W3 a day before this week is not in the strip', 'dates: ' + sq.map(i => i.dataset.d).join(','));
     const onDates = sq.filter(i => i.classList.contains('on')).length;
     log(onDates === (wsIso === todayIso ? 1 : 2), 'T91W4 only the completions inside this week are drawn', onDates + ' drawn, expected ' + (wsIso === todayIso ? 1 : 2));
+    // A device can hold any mix of cached modules, because sw.js fetches each one on its own: an app.js from before
+    // the Saturday-first week (plain booleans), the Saturday-first app.js (a day object per entry), and this one. A
+    // renderer that reads an entry as a bare truthy value draws every day green, and one that reads .on on a boolean
+    // draws nothing, so the data has to survive all of them.
+    {
+      const hb = (w.__app.state.items || []).find(x => x.id === 'wk1');
+      const vm = hb && w.__app.habitVM ? w.__app.habitVM(hb, new Date(day.getTime())) : null;
+      const entries = vm && vm.last7, wk = vm && vm.week;
+      const objEntries = entries ? entries.filter(x => x && typeof x === 'object') : [];
+      const wantMarked = wsIso === todayIso ? 1 : 2;
+      log(!!vm && Array.isArray(entries) && entries.length === 7 && entries.every(x => x === false || (x && typeof x === 'object' && x.on === true)) && objEntries.length === wantMarked, 'T91W5 a missed day is false and a marked one is a truthy day object, so an older renderer draws both right', entries ? JSON.stringify(entries.map(x => x === false ? 0 : 1)) : 'no vm');
+      log(!!wk && wk.length === 7 && wk.every(x => x && typeof x === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && !!x.t && typeof x.on === 'boolean' && typeof x.fut === 'boolean'), 'T91W6 the newer renderers get the day details beside them', wk ? wk.map(x => x.d.slice(5) + (x.on ? '+' : '') + (x.fut ? '~' : '')).join(' ') : 'no week');
+      const oldShape = { last7: [false, false, true, false, true, true, true] };
+      const midShape = { last7: [false, { d: '2026-12-15', t: 'x', on: true, fut: false }, false, false, false, false, false] };
+      const picks = [['app', w.__app.habitCells], ['habits', w.__habCells], ['home', w.__dashCells]].filter(x => typeof x[1] === 'function');
+      const run = (fn, h) => { try { return fn(h); } catch (e) { return null; } };
+      const oldOk = picks.length === 3 && picks.every(([, fn]) => { const c = run(fn, oldShape); return c && c.length === 7 && c.filter(x => x.on).length === 4 && c.every(x => x.d === undefined); });
+      log(oldOk, 'T91W7 all three renderers draw an older app\'s plain booleans as days, four of seven marked', picks.map(([n, fn]) => n + ':' + (() => { const c = run(fn, oldShape); return c ? c.map(x => (x.on ? 'on' : 'off')).join('') : 'threw'; })()).join(' '));
+      const midOk = picks.length === 3 && picks.every(([, fn]) => { const c = run(fn, midShape); return c && c.length === 7 && c.filter(x => x.on).length === 1 && c[1] && c[1].d === '2026-12-15' && c.filter(x => x.fut).length === 0; });
+      log(midOk, 'T91W8 all three renderers keep the Saturday-first app\'s day objects instead of reading them as truthy', picks.map(([n, fn]) => n + ':' + (() => { const c = run(fn, midShape); return c ? c.filter(x => x.on).length + ' marked' : 'threw'; })()).join(' '));
+      // Rendered, not just the picker: the two React rows are mounted with the data an older app.js produces, on the
+      // Habits tab's row and on the Home card's row, and the marks are counted in the DOM.
+      const host = d.createElement('div'); d.body.appendChild(host);
+      const mount = (comp, vm) => {
+        const el = d.createElement('div'); host.appendChild(el);
+        const root = w.ReactDOM.createRoot(el);
+        w.ReactDOM.flushSync(() => root.render(w.React.createElement(comp, { h: vm })));
+        return el;
+      };
+      const habComp = w.__habRow && w.__habRow(), dashComp = w.__dashRow && w.__dashRow();
+      const oldVm = { id: 'x', title: 'h', done: false, muted: '', last7: [false, false, true, false, true, true, true] };
+      const midVm = { id: 'y', title: 'h', done: false, muted: '', last7: [false, { d: '2026-12-15', t: 'x', on: true, fut: false }, false, false, false, false, false] };
+      let rendered = null;
+      if (habComp && dashComp && w.ReactDOM && w.ReactDOM.flushSync) {
+        const count = el => el.querySelectorAll('.h7 i.on').length;
+        rendered = { habOld: count(mount(habComp, oldVm)), dashOld: count(mount(dashComp, oldVm)), habMid: count(mount(habComp, midVm)), dashMid: count(mount(dashComp, midVm)) };
+      }
+      log(!!rendered && rendered.habOld === 4 && rendered.dashOld === 4 && rendered.habMid === 1 && rendered.dashMid === 1, 'T91W10 the drawn Habits row and Home card row mark only the days an older app.js marked', rendered ? JSON.stringify(rendered) : 'could not mount the rows');
+      // The other direction: the row shipped in #35 read x.on from each entry, so it is copied here and drawn with the
+      // data this app.js produces. Only the marked days may come out green.
+      const newVm = vm || { last7: [] };
+      const shippedRow = entries => '<span class="h7">' + entries.map(x => '<i class="' + (x && x.on ? 'on' : '') + '"></i>').join('') + '</span>';
+      const box2 = d.createElement('div'); box2.innerHTML = shippedRow(newVm.last7 || []); d.body.appendChild(box2);
+      const shippedOn = box2.querySelectorAll('.h7 i.on').length;
+      log((newVm.last7 || []).length === 7 && shippedOn === wantMarked, 'T91W11 the row shipped in #35 marks only the marked days when drawn with this app.js', shippedOn + ' of ' + (newVm.last7 || []).length + ' marked, expected ' + wantMarked);
+      host.remove(); box2.remove();
+    }
+    {
+      w.location.hash = '#/habits'; w.__app.render(); await sleep(700);
+      const rowW2 = [...d.querySelectorAll('#view .box.list .row')].find(r => /اختبار أسبوع/.test(r.textContent));
+      const sq2 = rowW2 ? [...rowW2.querySelectorAll('.h7 i')] : [];
+      const futSq = sq2.filter(i => i.classList.contains('fut'));
+      const later = sq2.filter(i => i.dataset.d > todayIso);
+      log(sq2.length === 7 && sq2.every(i => !!i.getAttribute('title')) && futSq.length === later.length && futSq.every(i => i.dataset.d > todayIso), 'T91W9 every square carries its date and only the days after today are drawn as future', sq2.length + ' squares, titled ' + sq2.filter(i => !!i.getAttribute('title')).length + ', future ' + futSq.map(i => i.dataset.d.slice(5)).join(',') + ' of ' + later.length + ' after today');
+    }
     w.location.hash = '#/tasks'; w.__app.render(); await sleep(400);
     // The Home habits card, measured on the drawn page with React on and off. Folded in here so the CI slices, which
     // stop at the last block, still run it.
@@ -3091,6 +3146,47 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     log(!!oldTask && oldTask.marked && oldTask.wrap === 'wrap' && oldTask.name >= oldTask.row * 0.45, 'T93l with React missing the old Home template draws the same tasks card', oldTask ? Math.round(oldTask.name) + ' of ' + Math.round(oldTask.row) + 'px, ' + oldTask.wrap : 'no row');
     log(!!oldLate && oldLate.marked && oldLate.wrap === 'wrap' && oldLate.name >= oldLate.row * 0.45, 'T93n with React missing the old Home template draws the same overdue card', oldLate ? Math.round(oldLate.name) + ' of ' + Math.round(oldLate.row) + 'px, ' + oldLate.wrap : 'no row');
   })();
+    // A cached renderer module can be older than the app.js beside it, because sw.js fetches each module on its own.
+    // The row shipped in #35 reads each last7 entry directly, so beside this app.js it drops the date and the future
+    // flag from unmarked squares. A module from before this change announces no strip version, so the app must draw
+    // the strip itself then, with its own template, which still carries both. Checked on the drawn page with the
+    // announcement present and with it taken away, on the tab and on the Home card, against a habit whose week holds
+    // a known completion, so a fallback that drew no mark, or every mark, fails these too.
+    {
+      const frame = document.querySelector('iframe'), lw = frame && frame.contentWindow, ld = frame && frame.contentDocument;
+      const stripOf = (doc, re) => { const row = doc ? [...doc.querySelectorAll('#view .row')].find(r => re.test(r.textContent)) : null; return row ? [...row.querySelectorAll('.h7 i')] : []; };
+      const isoOf2 = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+      const nd = new Date(), todayIso2 = isoOf2(nd);
+      const wsD2 = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate()); wsD2.setDate(wsD2.getDate() - ((wsD2.getDay() + 1) % 7));
+      const wsIso2 = isoOf2(wsD2);
+      const daysAfter = 6 - Math.round((new Date(nd.getFullYear(), nd.getMonth(), nd.getDate()) - wsD2) / 864e5);
+      const wantMarked = wsIso2 === todayIso2 ? todayIso2 : wsIso2 + ',' + todayIso2;
+      const markedOf = sq => sq.filter(i => i.classList.contains('on')).map(i => i.dataset.d).join(',');
+      const whole = sq => sq.length === 7 && sq.every(i => /^\d{4}-\d{2}-\d{2}$/.test(i.dataset.d || '') && (i.getAttribute('title') || '') !== '')
+        && sq.filter(i => i.classList.contains('fut')).length === daysAfter && sq.every(i => !i.classList.contains('fut') || i.dataset.d > todayIso2)
+        && markedOf(sq) === wantMarked;
+      const why = (doc, sq) => (doc.getElementById('view').dataset.renderer || 'no renderer marker') + ', ' + sq.length + ' squares, titled ' + sq.filter(i => (i.getAttribute('title') || '') !== '').length + ', future ' + sq.filter(i => i.classList.contains('fut')).length + ' of ' + daysAfter + ', marked ' + (markedOf(sq) || 'none') + ' of ' + wantMarked;
+      if (!lw || !ld) { log(false, 'T91W12 a strip row that announces its version draws the Habits strip itself', 'no app frame'); }
+      else {
+        const saved = { hab: lw.__habStrip, dash: lw.__dashStrip };
+        try {
+          lw.__app.state.items.push(Object.assign(item('st1', 'عادة الأسبوع'), { type: 'habit', freq: 'daily', done: { [todayIso2]: true, [wsIso2]: true } }));
+          lw.__app.go('#/habits'); await sleep(700);
+          const sqOn = stripOf(ld, /عادة الأسبوع/);
+          log(ld.getElementById('view').dataset.renderer === 'react' && whole(sqOn), 'T91W12 a strip row that announces its version draws the Habits strip itself, with the week\'s completion marked', why(ld, sqOn));
+          delete lw.__habStrip; delete lw.__dashStrip;
+          lw.__app.go('#/habits'); await sleep(400);
+          const sqOff = stripOf(ld, /عادة الأسبوع/);
+          log(ld.getElementById('view').dataset.renderer === 'old' && whole(sqOff), 'T91W13 a cached row that announces nothing does not draw the strip: the app draws it with dates, titles, future flag and the week\'s completion marked', why(ld, sqOff));
+          lw.__app.go('#/'); await sleep(400);
+          const sqHome = stripOf(ld, /عادة الأسبوع/);
+          log(ld.getElementById('view').dataset.renderer === 'old' && whole(sqHome), 'T91W14 the Home card follows the same announcement and keeps its dates, future flag and the week\'s completion', why(ld, sqHome));
+        } finally {
+          if (saved.hab !== undefined) lw.__habStrip = saved.hab; else delete lw.__habStrip;
+          if (saved.dash !== undefined) lw.__dashStrip = saved.dash; else delete lw.__dashStrip;
+        }
+      }
+    }
 
   });
 

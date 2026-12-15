@@ -21,7 +21,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 //   node tests/runlog.mjs T1,T78        runs the blocks whose names start with those entries
 //   node tests/runlog.mjs --slice 1:13  runs blocks 1..13 in file order, by exact name, so slices cover
 //                                       the whole file between them and a block cannot be skipped by a prefix
-//   RUNLOG_MAX_POLLS (default 240) and RUNLOG_POLL_MS (default 500) bound how long we wait for the page.
+//   RUNLOG_MAX_POLLS (default 360) and RUNLOG_POLL_MS (default 500) bound how long we wait for the page. The
+//   last slice now runs 16 blocks and needed ~117s of the old 120s budget, so a green run must not hinge on a few
+//   hundred milliseconds.
 //   RUNLOG_COUNT_FILE, when set, receives the number of blocks this run selected.
 const args = process.argv.slice(2);
 const sliceArg = (() => { const i = args.indexOf('--slice'); if (i < 0) return null; const v = args[i + 1] || ''; args.splice(i, 2); return v; })();
@@ -64,7 +66,7 @@ const ws = new WebSocket(targets.webSocketDebuggerUrl); await new Promise(r => w
 let id = 0; const pending = new Map(); ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) pending.get(d.id)(d); };
 const ev = expr => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method: 'Runtime.evaluate', params: { expression: expr, returnByValue: true } })); });
 let title = ''; const pfs = await import('node:fs');
-const maxPolls = Number(process.env.RUNLOG_MAX_POLLS || 240), pollMs = Number(process.env.RUNLOG_POLL_MS || 500);
+const maxPolls = Number(process.env.RUNLOG_MAX_POLLS || 360), pollMs = Number(process.env.RUNLOG_POLL_MS || 500);
 for (let i = 0; i < maxPolls; i++) { title = (await ev('document.title')).result.result.value; try { const o = await ev('(document.getElementById("out")||{}).innerText||""'); pfs.writeFileSync('/tmp/progress.log', o.result.result.value || ''); } catch (e) {} if (/^(ALL PASSED|FAILED|SKIPPED)/.test(title)) break; await sleep(pollMs); }
 console.log((await ev('document.getElementById("out").innerText')).result.result.value);
 console.log(title);
