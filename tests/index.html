@@ -3146,6 +3146,41 @@ await T('T91 the tasks page pages ten at a time and filters by day', async () =>
     log(!!oldTask && oldTask.marked && oldTask.wrap === 'wrap' && oldTask.name >= oldTask.row * 0.45, 'T93l with React missing the old Home template draws the same tasks card', oldTask ? Math.round(oldTask.name) + ' of ' + Math.round(oldTask.row) + 'px, ' + oldTask.wrap : 'no row');
     log(!!oldLate && oldLate.marked && oldLate.wrap === 'wrap' && oldLate.name >= oldLate.row * 0.45, 'T93n with React missing the old Home template draws the same overdue card', oldLate ? Math.round(oldLate.name) + ' of ' + Math.round(oldLate.row) + 'px, ' + oldLate.wrap : 'no row');
   })();
+    // A cached renderer module can be older than the app.js beside it, because sw.js fetches each module on its own.
+    // The row shipped in #35 reads each last7 entry directly, so beside this app.js it drops the date and the future
+    // flag from unmarked squares. A module from before this change announces no strip version, so the app must draw
+    // the strip itself then, with its own template, which still carries both. Checked on the drawn page with the
+    // announcement present and with it taken away, on the tab and on the Home card.
+    {
+      const frame = document.querySelector('iframe'), lw = frame && frame.contentWindow, ld = frame && frame.contentDocument;
+      const stripOf = (doc, re) => { const row = doc ? [...doc.querySelectorAll('#view .row')].find(r => re.test(r.textContent)) : null; return row ? [...row.querySelectorAll('.h7 i')] : []; };
+      const nd = new Date(), todayIso2 = nd.getFullYear() + '-' + String(nd.getMonth() + 1).padStart(2, '0') + '-' + String(nd.getDate()).padStart(2, '0');
+      const wsD2 = new Date(nd.getFullYear(), nd.getMonth(), nd.getDate()); wsD2.setDate(wsD2.getDate() - ((wsD2.getDay() + 1) % 7));
+      const daysAfter = 6 - Math.round((new Date(nd.getFullYear(), nd.getMonth(), nd.getDate()) - wsD2) / 864e5);
+      const whole = sq => sq.length === 7 && sq.every(i => /^\d{4}-\d{2}-\d{2}$/.test(i.dataset.d || '') && (i.getAttribute('title') || '') !== '')
+        && sq.filter(i => i.classList.contains('fut')).length === daysAfter && sq.every(i => !i.classList.contains('fut') || i.dataset.d > todayIso2);
+      const marks = sq => sq.filter(i => i.classList.contains('on')).map(i => i.dataset.d).join(',');
+      const why = (doc, sq) => (doc.getElementById('view').dataset.renderer || 'no renderer marker') + ', ' + sq.length + ' squares, titled ' + sq.filter(i => (i.getAttribute('title') || '') !== '').length + ', future ' + sq.filter(i => i.classList.contains('fut')).length + ' of ' + daysAfter + ', marked ' + (marks(sq) || 'none');
+      if (!lw || !ld) { log(false, 'T91W12 a strip row that announces its version draws the Habits strip itself', 'no app frame'); }
+      else {
+        const saved = { hab: lw.__habStrip, dash: lw.__dashStrip };
+        try {
+          lw.__app.go('#/habits'); await sleep(700);
+          const sqOn = stripOf(ld, /قراءة قبل النوم/);
+          log(ld.getElementById('view').dataset.renderer === 'react' && whole(sqOn), 'T91W12 a strip row that announces its version draws the Habits strip itself', why(ld, sqOn));
+          delete lw.__habStrip; delete lw.__dashStrip;
+          lw.__app.go('#/habits'); await sleep(400);
+          const sqOff = stripOf(ld, /قراءة قبل النوم/);
+          log(ld.getElementById('view').dataset.renderer === 'old' && whole(sqOff) && marks(sqOff) === marks(sqOn), 'T91W13 a cached row that announces nothing does not draw the strip: the app draws it, dates, titles and future flag included', why(ld, sqOff));
+          lw.__app.go('#/'); await sleep(400);
+          const sqHome = stripOf(ld, /قراءة قبل النوم/);
+          log(ld.getElementById('view').dataset.renderer === 'old' && whole(sqHome), 'T91W14 the Home card follows the same announcement and keeps its dates and future flag', why(ld, sqHome));
+        } finally {
+          if (saved.hab !== undefined) lw.__habStrip = saved.hab; else delete lw.__habStrip;
+          if (saved.dash !== undefined) lw.__dashStrip = saved.dash; else delete lw.__dashStrip;
+        }
+      }
+    }
 
   });
 

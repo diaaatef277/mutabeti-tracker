@@ -3,6 +3,11 @@ import { makePage, pageHead } from './reactpage.js';
 
 const habPg = makePage(), habH = habPg.h;
 const habSel = el => { if (el) el.setAttribute('selected', ''); };
+// This file is cached on its own, so a newer app.js can sit beside an older copy of it. The marker says this row can
+// draw the week day details; without it app.js draws the strip with its own template instead of letting an older copy
+// drop the date and the future flag from unmarked squares.
+const HAB_STRIP_VERSION = 2;
+if (typeof window !== 'undefined') window.__habStrip = HAB_STRIP_VERSION;
 
 // The strip data can arrive in three shapes, because a device can hold any mix of cached modules: week carries the
 // day details ({ d, t, on, fut }); last7 carries a day object for a marked day and false for a missed one; and an app

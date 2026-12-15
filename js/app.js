@@ -2757,7 +2757,7 @@ const habitCells = h => {
   // unmount sweep both read this table, so a screen is registered in one place instead of three.
   const MONEY_TABS = ['sum', 'buy', 'loans', 'lists', 'scan', 'items'];
   const SCREENS = [
-    { route: '#/', mount: () => mountDashboard($('#view'), dashboardData()), unmount: unmountDashboard, old: () => dashboard() + mxMini() },
+    { route: '#/', strip: 'home', mount: () => mountDashboard($('#view'), dashboardData()), unmount: unmountDashboard, old: () => dashboard() + mxMini() },
     { route: '#/report', mount: () => mountReport($('#view'), reportPageData()), unmount: unmountReport, old: () => reportPage() },
     { route: '#/inbox', mount: () => mountInbox($('#view'), inboxItems(), dfmt), unmount: unmountInbox, old: () => inboxPage() },
     { route: '#/more', mount: () => mountMore($('#view')), unmount: unmountMore, old: () => morePage() },
@@ -2768,7 +2768,7 @@ const habitCells = h => {
     { route: '#/plans', mount: () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), unmount: unmountCollection, old: () => collection(['plan'], 'الخطط والإجازات', '🗺️') },
     { route: '#/learning', mount: () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), unmount: unmountLearning, old: () => englishPlanCard() + collection(['cert', 'playlist'], 'التعلّم', '🎓') },
     { route: '#/tasks', mount: () => mountTasks($('#view'), tasksData()), unmount: unmountTasks, old: () => tasks() },
-    { route: '#/habits', mount: () => mountHabits($('#view'), habitsData()), unmount: unmountHabits, old: () => habits() },
+    { route: '#/habits', strip: 'habits', mount: () => mountHabits($('#view'), habitsData()), unmount: unmountHabits, old: () => habits() },
     { route: '#/week', mount: () => mountWeek($('#view'), weekData()), unmount: unmountWeek, old: () => week() },
     { route: '#/calendar', mount: () => mountCalendar($('#view'), calendarData()), unmount: unmountCalendar, old: () => calendar() },
     { route: '#/day', mount: () => mountDay($('#view'), dayData()), unmount: unmountDay, old: () => dayView() },
@@ -2785,6 +2785,12 @@ const habitCells = h => {
   // forceOld makes the next pass use the old string templates instead.
   let forceOld = false;
   const reactOK = () => !forceOld && !!(window.React && window.ReactDOM && window.htm);
+  // A device can hold a renderer module older than this app.js, because sw.js fetches each module on its own. The row
+  // shipped in #35 reads each last7 entry directly, so beside this app.js it would drop the date and the future flag
+  // from unmarked squares. Each strip renderer announces the strip version it can draw; when the copy that loaded is
+  // older, that screen is drawn by this file's own template, which still carries both.
+  const STRIP_VERSION = 2;
+  const stripOK = s => !s.strip || (s.strip === 'habits' ? window.__habStrip : window.__dashStrip) === STRIP_VERSION;
   // A React mount that throws falls back to the old templates, and that fallback used to leave nothing behind but a
   // console line: the screen looked fine, so nobody could tell a converted screen had stopped working. This keeps the
   // last 20 failures in memory, with which route, which renderer ended up on screen and the error, and exposes them as
@@ -2807,7 +2813,7 @@ const habitCells = h => {
     }
     const screen = hit || SCREENS[0];
     const cur = hit ? h : '#/';
-    const useReact = reactOK() && (!screen.react || screen.react());
+    const useReact = reactOK() && stripOK(screen) && (!screen.react || screen.react());
     const html = useReact ? null : screen.old(m);
     const reactFn = useReact ? () => screen.mount(m) : null;
     if (html === null) {
@@ -2822,7 +2828,8 @@ const habitCells = h => {
         finally { forceOld = false; }
         return;
       }
-    } else { unmountReactPages(); $('#view').innerHTML = html; }
+      $('#view').dataset.renderer = 'react'; // which renderer drew this screen, so the mixed-version check can see it
+    } else { unmountReactPages(); $('#view').innerHTML = html; $('#view').dataset.renderer = 'old'; }
     if (h === '#/money') updDraft();
     if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review', '#/habits', '#/books', '#/movies', '#/learning', '#/plans', '#/calendar', '#/'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));

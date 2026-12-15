@@ -3,6 +3,11 @@ import { makePage } from './reactpage.js';
 
 const dashPg = makePage(), dashH = dashPg.h, dashSt = dashPg.st;
 const dashOnerr = el => { if (el) el.setAttribute('onerror', 'this.remove()'); };
+// This file is cached on its own, so a newer app.js can sit beside an older copy of it. The marker says this row can
+// draw the week day details; without it app.js draws the strip with its own template instead of letting an older copy
+// drop the date and the future flag from unmarked squares.
+const DASH_STRIP_VERSION = 2;
+if (typeof window !== 'undefined') window.__dashStrip = DASH_STRIP_VERSION;
 
 function DashCover(props) {
   const it = props.it, cls = props.cls || '';
