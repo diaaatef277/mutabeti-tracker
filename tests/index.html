@@ -916,8 +916,10 @@
     // wrote the older date. Chromium fires it during the removal, after the new field was already built from the older
     // date, so the screen showed one date and Save wrote another.
     const sel3 = d.querySelector('select[data-fsel=mxtab]'); sel3.value = 'scan'; sel3.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(500);
-    const ta3 = d.getElementById('mx-paste'); ta3.value = 'لبن 2 × 35\nرز - 48'; ta3.dispatchEvent(new w.Event('input', { bubbles: true }));
-    d.querySelector('[data-mx="parse"]').click();
+    // The receipt text carries a date, so the draft starts on 20/12/2026 whatever today is. A draft left on today's
+    // date would pass this block on a day when today already is the date typed below, without the fix.
+    const paste = txt => { const ta = d.getElementById('mx-paste'); ta.value = txt; ta.dispatchEvent(new w.Event('input', { bubbles: true })); d.querySelector('[data-mx="parse"]').click(); };
+    paste('20/12/2026\nلبن 2 × 35\nرز - 48');
     await waitFor(() => d.getElementById('mxdraft'), 4000);
     const box = () => { const n = d.querySelector('#mxdraft [data-mxi="dd"]'); return n ? n.closest('.dtwrap').querySelector('.dttext') : null; };
     if (box()) {
@@ -942,10 +944,20 @@
       d.querySelector('[data-mx="dsave"]').click(); await sleep(700);
       const last = (w.__app.state.exp.tx || []).slice(-1)[0] || {};
       log(last.d === '2026-12-28', 'T34m Save writes the date that is on the screen', String(last.d));
+      // A parse that lands while he is still in the box replaces the draft (newDraft) and re-renders. The date typed
+      // into the draft that was replaced belongs to that draft and must not be written into the new one. Clicking the
+      // button leaves the focus where it is, which is how an OCR result arriving mid-typing reaches the same path.
+      const sel4 = d.querySelector('select[data-fsel=mxtab]'); sel4.value = 'scan'; sel4.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(500);
+      paste('20/12/2026\nبيض 1 × 90');
+      await waitFor(() => d.getElementById('mxdraft'), 4000); await sleep(300);
+      box().focus(); box().value = '05122026'; box().dispatchEvent(new w.Event('input', { bubbles: true }));
+      paste('10/12/2026\nجبنة 2 × 55');
+      await sleep(800);
+      const replaced = box() ? box().value : '(no field)';
+      log(replaced === '10/12/2026', 'T34n a draft that replaces the one he was typing in keeps its own date', JSON.stringify(replaced));
+      d.querySelector('[data-mx="dcancel"]').click(); await sleep(400);
     } else {
-      log(false, 'T34k a date typed while the photo was saving is still in the rebuilt field', 'no date field in the draft');
-      log(false, 'T34l the typed date survives the rebuild that follows the upload', 'no date field in the draft');
-      log(false, 'T34m Save writes the date that is on the screen', 'no date field in the draft');
+      ['T34k a date typed while the photo was saving is still in the rebuilt field', 'T34l the typed date survives the rebuild that follows the upload', 'T34m Save writes the date that is on the screen', 'T34n a draft that replaces the one he was typing in keeps its own date'].forEach(n => log(false, n, 'no date field in the draft'));
     }
   });
 

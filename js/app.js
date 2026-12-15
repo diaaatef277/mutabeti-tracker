@@ -1577,7 +1577,7 @@ const habitCells = h => {
   }
   // View-model for the Money scan (receipt) tab: mirrors mxScan()/mxDraft() exactly.
   function mxScanData() {
-    const d = mx.draft;
+    const d = mx.draft; mx.draftAt = d; // the draft the date box on screen is drawn from, for dtDraftCommit
     return {
       title: X('قراءة فاتورة بالكاميرا (تجريبي)', 'Read a receipt photo (experimental)'),
       desc: X('بتحتاج إنترنت (بتنزّل محرك قراءة النصوص أول مرة، حوالي ٤٠ ميجا مع العربي) ودقتها مع الفواتير العربي مش مضمونة. هتراجع النتيجة قبل الحفظ.', 'Needs internet (downloads a text-recognition engine the first time, roughly 40 MB with Arabic) and accuracy on Arabic receipts is not guaranteed. You review the result before saving.'),
@@ -1831,7 +1831,7 @@ const habitCells = h => {
     setTimeout(() => { const el = $('#mxdraft'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }, 30);
   }
   function mxDraft() {
-    const d = mx.draft; if (!d) return '';
+    const d = mx.draft; if (!d) return ''; mx.draftAt = d;
     return `<div class="box" id="mxdraft" style="margin-top:12px;border-color:var(--ac)"><h3 style="margin-top:0">📝 ${X('راجع قبل الحفظ', 'Review before saving')}</h3><p class="muted">${d.src === 'ocr' ? X('القراءة الآلية ممكن تغلط، راجع كل اسم ورقم بعينك.', 'Automatic reading can be wrong. Check every name and number yourself.') : X('راجع الأصناف والأسعار وعدّلها لو لازم.', 'Check the items and prices and fix them if needed.')}</p>
     <div class="mxg2"><div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('data-mxi="dd"', d.d, true)}</div><div class="fld"><label>${X('المحل', 'Store')}</label><input data-mxi="ds" maxlength="80" value="${esc(d.store)}"></div></div>
     <div class="fld"><label>${X('التصنيف', 'Category')}</label><select data-mxi="dc">${catOpts(d.cat)}</select></div>
@@ -2262,9 +2262,15 @@ const habitCells = h => {
   // removal, after the new field was already built from the older date, so the screen showed one date and Save wrote
   // another. render() calls this before anything is unmounted, so the typed date is in the draft before the rebuild
   // reads it, and neither path depends on what the browser reports on removal.
+  // A box inside the receipt draft belongs to the draft that was on screen when it was drawn (mx.draftAt, set where
+  // the draft is drawn). A parse or an OCR result replaces mx.draft and then re-renders, so a date typed into the box
+  // of the draft that was just replaced belongs to a draft that is gone: neither the removal focusout nor the commit
+  // below may write it into the new draft.
+  const dtDraftStale = el => !!(el.closest && el.closest('#mxdraft') && (!mx.draft || mx.draft !== mx.draftAt));
   function dtDraftCommit() {
     const el = document.activeElement;
     if (!el || !el.matches || !el.matches('#mxdraft .dtwrap .dttext')) return;
+    if (dtDraftStale(el)) return;
     dtCommit(el);
   }
   // A tap on the field is a tap on the device's date input under his box, and that input is what opens the picker. The
@@ -2283,6 +2289,7 @@ const habitCells = h => {
     const t = e.target;
     if (!t || !t.matches) return;
     if (!t.matches('.dtwrap .dttext')) return;
+    if (dtDraftStale(t)) return;
     dtCommit(t);
   }, true);
   // No picker script at all: the date input over the whole field is the tap target, so the OS opens
