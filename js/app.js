@@ -2256,6 +2256,17 @@ const habitCells = h => {
     }
     dtSync(n);
   };
+  // A rebuild removes the focused box along with the rest of the money screen. Firefox and Safari fire no focusout
+  // for a field that is removed rather than left, so a receipt date typed while the photo was still saving never
+  // reached mx.draft.d: the rebuilt field and Save both fell back to the older date. Chromium fires it during the
+  // removal, after the new field was already built from the older date, so the screen showed one date and Save wrote
+  // another. render() calls this before anything is unmounted, so the typed date is in the draft before the rebuild
+  // reads it, and neither path depends on what the browser reports on removal.
+  function dtDraftCommit() {
+    const el = document.activeElement;
+    if (!el || !el.matches || !el.matches('#mxdraft .dtwrap .dttext')) return;
+    dtCommit(el);
+  }
   // A tap on the field is a tap on the device's date input under his box, and that input is what opens the picker. The
   // typed date is committed here, before the picker opens, so the picker opens on the date he typed: confirming it needs
   // no event because it is already the saved date, choosing another date fires change and wins, and cancelling leaves
@@ -2733,6 +2744,7 @@ const habitCells = h => {
     }
   }
   function render() {
+    dtDraftCommit(); // the receipt draft's date box is about to be removed; commit it while it is still here
     const y = window.scrollY, route = location.hash || '#/';
     try { renderInner(); } catch (err) { console.error(err); showCrash(err); }
     hydratePhotos();
