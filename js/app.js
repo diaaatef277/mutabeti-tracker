@@ -698,9 +698,21 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
       return { d: y, t: dfmt(y), on: C.isDone(h, x), fut: y > today };
     });
   };
+// The strip data arrives in two shapes, because a device can hold a new app.js beside an older cached renderer or an
+// older app.js beside a newer one: week carries the day details ({ d, t, on, fut }) and last7 the plain booleans the
+// older renderers read. This picks whichever arrived, so a day entry is never handed to a renderer that reads it as a
+// bare truthy value, which would draw a full green week from an empty one. Kept in this file, not imported, because
+// each module is cached on its own and a newer renderer can run beside an older util.js.
+const habitCells = h => {
+  const w = h && h.week;
+  if (w && w.length) return w;
+  const b = h && h.last7;
+  return b ? b.map(on => ({ on: !!on })) : [];
+};
   const habitRow = (h, d) => {
     const done = C.isDone(h, d), st = C.streak(h, d);
-    const last7 = h.freq === 'daily' ? `<span class="h7">${habitWeek(h, d).map(x => `<i data-d="${x.d}" title="${x.t}" class="${x.on ? 'on' : ''}${x.fut ? ' fut' : ''}"></i>`).join('')}</span>` : '';
+    const cells = h.freq === 'daily' ? habitCells({ week: habitWeek(h, d) }) : [];
+    const last7 = cells.length ? `<span class="h7">${cells.map(x => `<i data-d="${x.d || ''}" title="${x.t || ''}" class="${x.on ? 'on' : ''}${x.fut ? ' fut' : ''}"></i>`).join('')}</span>` : '';
     const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
     return `<div class="row ${done ? 'done' : ''}"><button class="ck ${done ? 'on' : ''}" data-act="tick" data-id="${h.id}" aria-label="تم">${done ? '✓' : ''}</button><div class="t"><a href="#/item/${h.id}">${esc(h.title)}</a><span class="muted">${esc(fl)}${h.cat ? ' · ' + esc(h.cat) : ''}${st ? ' · 🔥 سلسلة ' + st : ''}</span></div>${last7}${rowActs(h.id)}</div>`;
   };
@@ -709,7 +721,11 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   function habitVM(h, d) {
     const done = C.isDone(h, d), st = C.streak(h, d);
     const fl = (HFREQ.find(f => f[0] === h.freq) || ['', h.freq])[1];
-    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), last7: h.freq === 'daily' ? habitWeek(h, d) : null };
+    // Two shapes on purpose: last7 stays the plain booleans a renderer cached before this change already reads, so a
+    // new app.js beside an old cached habits-react.js or dashboard-react.js still draws the right squares; week
+    // carries the day details the current renderers draw. habitCells() in the renderers picks whichever arrived.
+    const wk = h.freq === 'daily' ? habitWeek(h, d) : null;
+    return { id: h.id, title: h.title, done, muted: fl + (h.cat ? ' · ' + h.cat : '') + (st ? ' · 🔥 سلسلة ' + st : ''), week: wk, last7: wk ? wk.map(x => x.on) : null };
   }
   function habitsData() {
     const d = now(); const all = ofType('habit');
@@ -3693,7 +3709,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
   window.__app = { get state() { return state; }, get saveFailed() { return saveFailed; }, get lastImportReport() { return lastImportReport; },
-    Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, render, go, photoFlush, sync: sbSync, importText: doImport,
+    Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, habitCells, habitVM, render, go, photoFlush, sync: sbSync, importText: doImport,
     screens: () => SCREENS.map(s => ({ route: s.route || String(s.pattern), mount: typeof s.mount, unmount: typeof s.unmount, old: typeof s.old })),
     renderDiag: () => renderDiag.slice() };
   render();
