@@ -2672,6 +2672,30 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  // Review item 64. The photo store kept the first refused IndexedDB open in a module variable, so one failure
+  // (a blocked store, another tab holding it, a transient error) refused every receipt photo until the page was
+  // reloaded. The assertion is that the store works again in the same session, not that the first error is hidden.
+  await T('T92 a photo store that refuses once is opened again, not remembered as broken', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const realOpen = w.indexedDB.open.bind(w.indexedDB);
+    let refuse = true;
+    w.indexedDB.open = (...a) => { if (refuse) throw new Error('no-idb'); return realOpen(...a); };
+    w.location.hash = '#/money'; w.__app.render(); await sleep(600);
+    const sel = d.querySelector('select[data-fsel=mxtab]'); sel.value = 'scan'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+    const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+    d.querySelector('[data-mx="parse"]').click();
+    await waitFor(() => d.getElementById('mxdraft'), 4000);
+    const first = await attachPhoto(w, d); await sleep(900);
+    log(first.ok && !d.querySelector('.phthumb'), 'T92a the first photo fails while the store is refusing, and no thumbnail is drawn', first.ok ? '' : first.why);
+    refuse = false;
+    const second = await attachPhoto(w, d); await sleep(1400);
+    const thumb = d.querySelector('.phthumb');
+    log(!!second.ok && !!thumb, 'T92b the next photo is stored once the device allows it again', thumb ? 'thumbnail drawn' : 'no thumbnail: the refused open was remembered' + (second.ok ? '' : ' (' + second.why + ')'));
+    d.querySelector('[data-mx="dsave"]').click(); await sleep(700);
+    const tx = (w.__app.state.exp.tx || [])[0];
+    log(!!tx && !!tx.ph && typeof tx.ph.id === 'string', 'T92c the saved purchase carries the photo that was stored', tx ? j(tx.ph || null) : 'no tx');
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {

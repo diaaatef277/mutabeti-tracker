@@ -4,7 +4,7 @@ const PH_DB = 'sabeeli_photos', PH_STORE = 'photos', PH_VER = 1;
 let phDbP = null;
 function phOpen() {
   if (phDbP) return phDbP;
-  phDbP = new Promise((res, rej) => {
+  const p = phDbP = new Promise((res, rej) => {
     if (typeof indexedDB === 'undefined' || !indexedDB) { rej(new Error('no-idb')); return; }
     const rq = indexedDB.open(PH_DB, PH_VER);
     rq.onupgradeneeded = () => { const db = rq.result; if (!db.objectStoreNames.contains(PH_STORE)) db.createObjectStore(PH_STORE, { keyPath: 'id' }); };
@@ -12,7 +12,10 @@ function phOpen() {
     rq.onerror = () => rej(rq.error || new Error('idb'));
     rq.onblocked = () => rej(new Error('idb-blocked'));
   });
-  return phDbP;
+  // A refused open is not remembered. A device that blocks the store, or fails to open it while another tab holds
+  // it, would otherwise refuse every receipt photo for the rest of the session, with no way back short of a reload.
+  p.catch(() => { if (phDbP === p) phDbP = null; });
+  return p;
 }
 function phRun(mode, fn) {
   return phOpen().then(db => new Promise((res, rej) => {
