@@ -1577,7 +1577,7 @@ const habitCells = h => {
   }
   // View-model for the Money scan (receipt) tab: mirrors mxScan()/mxDraft() exactly.
   function mxScanData() {
-    const d = mx.draft; mx.draftAt = d; // the draft the date box on screen is drawn from, for dtDraftCommit
+    const d = mx.draft;
     return {
       title: X('قراءة فاتورة بالكاميرا (تجريبي)', 'Read a receipt photo (experimental)'),
       desc: X('بتحتاج إنترنت (بتنزّل محرك قراءة النصوص أول مرة، حوالي ٤٠ ميجا مع العربي) ودقتها مع الفواتير العربي مش مضمونة. هتراجع النتيجة قبل الحفظ.', 'Needs internet (downloads a text-recognition engine the first time, roughly 40 MB with Arabic) and accuracy on Arabic receipts is not guaranteed. You review the result before saving.'),
@@ -1831,7 +1831,7 @@ const habitCells = h => {
     setTimeout(() => { const el = $('#mxdraft'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' }); }, 30);
   }
   function mxDraft() {
-    const d = mx.draft; if (!d) return ''; mx.draftAt = d;
+    const d = mx.draft; if (!d) return '';
     return `<div class="box" id="mxdraft" style="margin-top:12px;border-color:var(--ac)"><h3 style="margin-top:0">📝 ${X('راجع قبل الحفظ', 'Review before saving')}</h3><p class="muted">${d.src === 'ocr' ? X('القراءة الآلية ممكن تغلط، راجع كل اسم ورقم بعينك.', 'Automatic reading can be wrong. Check every name and number yourself.') : X('راجع الأصناف والأسعار وعدّلها لو لازم.', 'Check the items and prices and fix them if needed.')}</p>
     <div class="mxg2"><div class="fld"><label>${X('التاريخ', 'Date')}</label>${dmyField('data-mxi="dd"', d.d, true)}</div><div class="fld"><label>${X('المحل', 'Store')}</label><input data-mxi="ds" maxlength="80" value="${esc(d.store)}"></div></div>
     <div class="fld"><label>${X('التصنيف', 'Category')}</label><select data-mxi="dc">${catOpts(d.cat)}</select></div>
@@ -2262,8 +2262,9 @@ const habitCells = h => {
   // removal, after the new field was already built from the older date, so the screen showed one date and Save wrote
   // another. render() calls this before anything is unmounted, so the typed date is in the draft before the rebuild
   // reads it, and neither path depends on what the browser reports on removal.
-  // A box inside the receipt draft belongs to the draft that was on screen when it was drawn (mx.draftAt, set where
-  // the draft is drawn). A parse or an OCR result replaces mx.draft and then re-renders, so a date typed into the box
+  // A box inside the receipt draft belongs to the draft that was on screen when it was drawn (mx.draftAt, claimed by
+  // renderInner once the new markup is in the page, never while that markup is still being built). A parse or an OCR
+  // result replaces mx.draft and then re-renders, so a date typed into the box
   // of the draft that was just replaced belongs to a draft that is gone: neither the removal focusout nor the commit
   // below may write it into the new draft.
   const dtDraftStale = el => !!(el.closest && el.closest('#mxdraft') && (!mx.draft || mx.draft !== mx.draftAt));
@@ -2849,7 +2850,13 @@ const habitCells = h => {
       }
       $('#view').dataset.renderer = 'react'; // which renderer drew this screen, so the mixed-version check can see it
     } else { unmountReactPages(); $('#view').innerHTML = html; $('#view').dataset.renderer = 'old'; }
-    if (h === '#/money') updDraft();
+    // The date box now in the page belongs to the draft that was just drawn, and that is the identity the removal
+    // focusout and dtDraftCommit compare against. It is claimed here, once the new markup is in the page, and never
+    // where the markup is built: the old template builds its markup while the old box is still in the page, so
+    // claiming the replacement draft there left a box that was removed rather than left (Chromium fires its focusout
+    // during the removal) with nothing to look stale against, and it wrote the date typed into the draft it replaced
+    // into the new one. A tab with no receipt draft on it draws no date box, so nothing there depends on the claim.
+    if (h === '#/money') { mx.draftAt = mx.draft; updDraft(); }
     if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review', '#/habits', '#/books', '#/movies', '#/learning', '#/plans', '#/calendar', '#/'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
     ensureButtonLabels();
