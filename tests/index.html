@@ -2696,6 +2696,19 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     log(!!tx && !!tx.ph && typeof tx.ph.id === 'string', 'T92c the saved purchase carries the photo that was stored', tx ? j(tx.ph || null) : 'no tx');
   });
 
+  // Review item 80. The service-worker script exists twice, in sw.js and in js/pwa.js, because the Settings button
+  // has to hand him a sw.js file even when the server does not have one, so the copy cannot simply fetch the file.
+  // It has already drifted once (a stray line at the end of sw.js), so this fails the moment the two differ again.
+  await T('T93 the sw.js on the server and the copy the app hands him are the same script', async () => {
+    const file = await (await fetch('../sw.js', { cache: 'no-store' })).text();
+    const src = await (await fetch('../js/pwa.js', { cache: 'no-store' })).text();
+    const m = /export const SWSRC = `([\s\S]*?)`;/.exec(src);
+    log(!!m, 'T93a the app still carries the service-worker source for the download button', m ? '' : 'no SWSRC in js/pwa.js');
+    const copy = m ? m[1] : '';
+    const same = !!m && copy.trim() === file.trim();
+    log(same, 'T93b the copy is the same script as sw.js, ignoring trailing whitespace', same ? '' : 'sw.js ' + file.trim().length + ' chars, copy ' + copy.trim().length + ' chars');
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {
