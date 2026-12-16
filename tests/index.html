@@ -956,6 +956,25 @@
       const replaced = box() ? box().value : '(no field)';
       log(replaced === '10/12/2026', 'T34n a draft that replaces the one he was typing in keeps its own date', JSON.stringify(replaced));
       d.querySelector('[data-mx="dcancel"]').click(); await sleep(400);
+      // Muse and CodeRabbit, PR #37: the same defect on the fallback template. Its markup is built while the old box is
+      // still in the page, and building it used to claim the replacement draft as the one on screen, so the focusout
+      // Chromium fires for the removed box wrote 05/12/2026 into a draft drawn as 10/12/2026. The assertion is on the
+      // date Save writes, not the date the field shows: the rebuilt field is built from the new draft before the
+      // removal, so it can show the right date while the purchase is saved on the old one.
+      const R2 = w.React, RD2 = w.ReactDOM, H2 = w.htm;
+      try {
+        w.React = null; w.ReactDOM = null; w.htm = null; w.__app.render(); await sleep(600);
+        const sel5 = d.querySelector('select[data-fsel=mxtab]'); sel5.value = 'scan'; sel5.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(500);
+        paste('20/12/2026\nلبن 2 × 35');
+        await waitFor(() => d.getElementById('mxdraft'), 4000); await sleep(200);
+        box().focus(); box().value = '05122026'; box().dispatchEvent(new w.Event('input', { bubbles: true }));
+        paste('10/12/2026\nجبنة 2 × 55');
+        await sleep(900);
+        const shownOld = box() ? box().value : '(no field)';
+        d.querySelector('[data-mx="dsave"]').click(); await sleep(800);
+        const lastOld = (w.__app.state.exp.tx || []).slice(-1)[0] || {};
+        log(d.querySelector('#view').dataset.renderer === 'old' && lastOld.d === '2026-12-10', 'T34o the old template saves the replacement draft\'s date, not the date typed in the draft it replaced', 'renderer ' + d.querySelector('#view').dataset.renderer + ', field showed ' + JSON.stringify(shownOld) + ', saved ' + String(lastOld.d));
+      } finally { w.React = R2; w.ReactDOM = RD2; w.htm = H2; }
     } else {
       ['T34k a date typed while the photo was saving is still in the rebuilt field', 'T34l the typed date survives the rebuild that follows the upload', 'T34m Save writes the date that is on the screen', 'T34n a draft that replaces the one he was typing in keeps its own date'].forEach(n => log(false, n, 'no date field in the draft'));
     }
