@@ -2672,6 +2672,25 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  // Item 145. The Settings footer used to say "سبيلي v8" no matter what was deployed, so it could not answer "which
+  // version is this device running". The release now comes from the service-worker cache name, which is the string
+  // that actually changes per deploy. Checked against the sw.js the server is serving, on both renderers.
+  await T('T96 Settings names the release the server is actually serving', async () => {
+    const sw = await (await fetch('../sw.js', { cache: 'no-store' })).text();
+    const m = /const C='([^']+)'/.exec(sw);
+    const want = m ? m[1].replace(/^mutabeti-?/, '') : '';
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'مهمة')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/settings'); await sleep(700);
+    const txt = () => (d.getElementById('view') || {}).textContent || '';
+    log(!!want && txt().indexOf('سبيلي ' + want) > -1, 'T96a the Settings footer names the release the service worker serves', 'sw cache ' + (m ? m[1] : 'none') + ', want ' + want + ', found ' + (txt().indexOf('سبيلي ' + want) > -1));
+    const R = w.React, RD = w.ReactDOM, H = w.htm;
+    try {
+      w.React = null; w.ReactDOM = null; w.htm = null; w.__app.render(); await sleep(600);
+      log(!!want && txt().indexOf('سبيلي ' + want) > -1, 'T96b the old template names the same release', 'found ' + (txt().indexOf('سبيلي ' + want) > -1));
+    } finally { w.React = R; w.ReactDOM = RD; w.htm = H; }
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {
