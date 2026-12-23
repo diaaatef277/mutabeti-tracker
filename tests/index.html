@@ -2672,6 +2672,39 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  // A6, first half: the Home card said "longest commitment streak 0" while the Habits screen showed a streak of 1,
+  // because maxStreak only walked tasks. Both screens read the same number, so the card has to follow a habit streak.
+  await T('T94 a habit streak counts as the longest streak on Home', async () => {
+    const iso = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+    const todayIso = iso(new Date());
+    const habit = Object.assign(item('h1', 'عادة متواصلة'), { type: 'habit', freq: 'daily', done: { [todayIso]: true } });
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([habit])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/'); await sleep(700);
+    const el = d.getElementById('st-streak');
+    log(!!el && el.textContent.trim() === '1', 'T94a Home shows 1 as the longest streak when only a habit has one', el ? 'card ' + el.textContent.trim() : 'no streak card');
+    w.__app.go('#/habits'); await sleep(500);
+    const row = [...d.querySelectorAll('#view .row')].find(r => /عادة متواصلة/.test(r.textContent));
+    log(!!row && /سلسلة\s*1/.test(row.textContent), 'T94b the Habits screen agrees, so the two numbers no longer disagree', row ? row.textContent.replace(/\s+/g, ' ').slice(0, 80) : 'no habit row');
+  });
+
+  // A6, second half: the "today's tasks" card on Home used to be right only after a reload. It is drawn from state on
+  // every render, so this locks the behaviour: the tick has to move the card itself, with no reload and no navigation.
+  await T('T95 ticking a task on Home moves the today card without a reload', async () => {
+    const tasks = [item('t1', 'مهمة أولى'), item('t2', 'مهمة تانية')];
+    const { w, d } = await boot({ mutabeti_v2: j(baseState(tasks)), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/'); await sleep(700);
+    const card = () => { const el = d.getElementById('st-today'); return el ? el.textContent.trim() : ''; };
+    const before = card();
+    const ck = d.querySelector('[data-act="tick"]');
+    log(!!ck && before === '0/2', 'T95a Home starts at 0/2 before the tick', 'card ' + before + (ck ? '' : ', no tick button'));
+    if (ck) ck.click(); await sleep(600);
+    log(card() === '1/2', 'T95b the card moves to 1/2 on the tick itself, with no reload', 'card ' + card());
+    const ck2 = d.querySelector('[data-act="tick"].on'); if (ck2) ck2.click(); await sleep(600);
+    log(card() === '0/2', 'T95c and it moves back when the tick is removed', 'card ' + card() + (ck2 ? '' : ', no ticked row to untick'));
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {

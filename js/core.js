@@ -91,7 +91,9 @@ const Core = (() => {
     if (dl == null || dl <= 0 || !left) return null;
     return Math.round(left / dl * 10) / 10;
   };
-  const maxStreak = (state, d) => state.items.filter(t => t.type === 'task').reduce((m, t) => Math.max(m, streak(t, d)), 0);
+  // The longest streak on Home is a streak of any commitment, task or habit. Counting tasks only made the card
+  // read 0 for someone whose only streak is a habit, while the Habits screen showed that same streak as 1.
+  const maxStreak = (state, d) => state.items.filter(t => t.type === 'task' || t.type === 'habit').reduce((m, t) => Math.max(m, streak(t, d)), 0);
   const activity = (state, d, days) => {
     const idx = {}; state.log.forEach(l => { if (l.k !== 'p' && l.k !== 'b') idx[l.d] = (idx[l.d] || 0) + 1; });
     const out = [];
