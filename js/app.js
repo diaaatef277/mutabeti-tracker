@@ -3,7 +3,7 @@ import { KEY, $, esc, now, uid, mn, r2 } from './util.js';
 import { parseText, parseJsonImport } from './parse.js';
 import { fm, lineTot, itemsSum, loanLeft } from './money.js';
 import { PINK, hex, hashPin, verifyPin, migratePin, pinRec } from './lock.js';
-import { SWSRC, PREFETCH } from './pwa.js';
+import { SWSRC, PREFETCH, RELEASE } from './pwa.js';
 import { createReport } from './report.js';
 import { createLockUI } from './lockui.js';
 import { createOcr } from './ocr.js';
@@ -1073,7 +1073,7 @@ const habitCells = h => {
     <div id="jsonbox"></div></div>
     <h2>🧪 بيانات</h2><div class="box"><div class="big-btns"><button class="btn" data-act="demo">إضافة بيانات تجريبية</button><button class="btn bad" data-act="wipe">${wipeSignedIn() ? 'مسح كل البيانات (والسحابة)' : 'مسح كل البيانات'}</button></div>${wipeSignedIn() ? '<p class="muted">أنت مسجل دخول: المسح هيمسح نسختك على السحابة وعلى كل أجهزتك كمان. لو غلطت تقدر ترجّع نسخة قديمة من الإعدادات (آخر 40 نسخة).</p>' : ''}</div>
     ${lockSettingsBox()}${installBox()}<p class="muted"><a class="btn" href="#/report">📈 التقرير الشهري</a></p>
-    <p class="muted" style="margin-top:20px">سبيلي v8 · ${state.items.length} عنصر</p>`;
+    <p class="muted" style="margin-top:20px">سبيلي ${RELEASE} · ${state.items.length} عنصر</p>`;
   }
 
   // View-model for the settings screen (js/settings-react.js): mirrors settings()/cloudBox()/lockSettingsBox()/installBox() exactly.
@@ -1126,7 +1126,7 @@ const habitCells = h => {
         st: sw, prompt: !!pw.prompt, install: '📲 ' + X('ثبّت التطبيق', 'Install app'), dl: '⬇️ ' + X('نزّل ملف sw.js', 'Download sw.js')
       },
       reportLink: '📈 التقرير الشهري',
-      version: 'سبيلي v8 · ' + state.items.length + ' عنصر'
+      version: 'سبيلي ' + RELEASE + ' · ' + state.items.length + ' عنصر'
     };
   }
   // ---------- quick capture, more menu and weekly reflection ----------
