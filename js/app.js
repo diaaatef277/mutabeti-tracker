@@ -2337,6 +2337,20 @@ const habitCells = h => {
   }
   // ---------- lock ----------
   const { showLock, lockSettingsBox, pinSet, pinOff, pinTouch, pinAway, pinScheduleLock } = createLockUI({ X: (a, e2) => X(a, e2), toast: m => toast(m), render: () => render() });
+  // The offline chip: the app keeps working on the device when the connection drops, but sync and the camera reading
+  // wait, and nothing said so. It sits outside #view so a re-render cannot take it away, and it is redrawn on a
+  // language switch through render().
+  const offChip = { on: typeof navigator !== 'undefined' && navigator.onLine === false };
+  function offChipDraw() {
+    const el = document.getElementById('offchip'); if (!el) return;
+    el.textContent = X('مفيش نت · التطبيق شغال على الجهاز، والمزامنة هتستنى', 'Offline · the app keeps working on this device, sync will wait');
+    el.hidden = !offChip.on;
+  }
+  function offChipInit() {
+    offChipDraw();
+    window.addEventListener('online', () => { offChip.on = false; offChipDraw(); });
+    window.addEventListener('offline', () => { offChip.on = true; offChipDraw(); });
+  }
   // ---------- install / offline ----------
   const pw = { prompt: null, sw: 'none' };
   function iconUrl(f) { return new URL(f, location.href).href; }
@@ -2756,6 +2770,7 @@ const habitCells = h => {
     const y = window.scrollY, route = location.hash || '#/';
     try { renderInner(); } catch (err) { console.error(err); showCrash(err); }
     hydratePhotos();
+    offChipDraw();
     try { window.scrollTo(0, route === lastRoute ? y : 0); } catch (e) { }
     lastRoute = route;
     qRestore();
@@ -3748,6 +3763,7 @@ const habitCells = h => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sbSync(); });
   setInterval(() => { if (!document.hidden) sbSync(); }, 60000);
   if (sbSess) { sbSent = sbMeta.dirty ? '' : sbJson(); setTimeout(sbSync, 400); }
+  offChipInit();
   window.__app = { get state() { return state; }, get saveFailed() { return saveFailed; }, get lastImportReport() { return lastImportReport; },
     Core: C, Money: { fm, lineTot, itemsSum, loanLeft, r2 }, habitCells, habitVM, render, go, photoFlush, sync: sbSync, importText: doImport,
     screens: () => SCREENS.map(s => ({ route: s.route || String(s.pattern), mount: typeof s.mount, unmount: typeof s.unmount, old: typeof s.old })),
