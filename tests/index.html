@@ -2672,6 +2672,28 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  // Item 67. createImageBitmap is missing in Safari before 15 and in some Android WebViews, and it can throw on a
+  // large photo. Either way a receipt photo has to keep saving, so the decode falls back to an <img>. This takes
+  // createImageBitmap away from the page, then checks the photo still lands in the store and on the purchase.
+  await T('T97 a receipt photo still saves where createImageBitmap is missing', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const real = w.createImageBitmap;
+    try {
+      w.createImageBitmap = undefined;
+      w.location.hash = '#/money'; w.__app.render(); await sleep(600);
+      const sel = d.querySelector('select[data-fsel=mxtab]'); sel.value = 'scan'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+      const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+      d.querySelector('[data-mx="parse"]').click();
+      await waitFor(() => d.getElementById('mxdraft'), 4000);
+      const att = await attachPhoto(w, d); await sleep(1400);
+      const thumb = d.querySelector('.phthumb');
+      log(!!att.ok && !!thumb, 'T97a the photo is decoded and drawn without createImageBitmap', thumb ? 'thumbnail drawn' : 'no thumbnail' + (att.ok ? '' : ' (' + att.why + ')'));
+      d.querySelector('[data-mx="dsave"]').click(); await sleep(800);
+      const tx = (w.__app.state.exp.tx || [])[0];
+      log(!!tx && !!tx.ph && Number(tx.ph.bytes) > 0, 'T97b the saved purchase carries the photo and its size', tx ? j(tx.ph || null) : 'no tx');
+    } finally { w.createImageBitmap = real; }
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {
