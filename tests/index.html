@@ -2672,6 +2672,47 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  // Item 53. The progress maths is the one number a lot of screens read, and the hand-written cases only cover the
+  // shapes we thought of. This walks a few hundred generated records, seeded so a failure reproduces, and holds the
+  // invariants instead: a finite value in 0..1, monotonic in pages read, 1 at the last page, and a certificate equal
+  // to the fraction of its topics that are done.
+  await T('T100 the progress maths holds for any record the app can hold', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const C = w.__app.Core;
+    let seed = 20261225; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const rint = n => Math.floor(rnd() * n);
+    const weird = () => [0, 1, 2, -1, 1e9, NaN, Infinity, '12', '', null, undefined, 3.5][rint(12)];
+    const types = ['book', 'playlist', 'cert', 'movie', 'plan', 'task'];
+    const range = [];
+    for (let i = 0; i < 400; i++) {
+      const type = types[rint(types.length)];
+      const it = { type, pages: weird(), read: weird(), total: weird(), watched: weird(), status: ['', 'done', 'reading', 'watched', 'passed'][rint(5)], todos: [] };
+      if (type === 'cert') it.todos = Array.from({ length: rint(6) }, () => ({ d: rnd() > 0.5 }));
+      const p = C.progress(it);
+      if (!Number.isFinite(p) || p < 0 || p > 1) range.push(type + ' ' + j(it) + ' -> ' + p);
+    }
+    log(range.length === 0, 'T100a progress is always a finite number between 0 and 1', range.slice(0, 2).join(' | '));
+    const mono = [];
+    for (let i = 0; i < 200; i++) {
+      const pages = 1 + rint(500), a = rint(pages), b = a + rint(pages - a + 1);
+      const p1 = C.progress({ type: 'book', pages, read: a }), p2 = C.progress({ type: 'book', pages, read: b });
+      if (!(p2 >= p1)) mono.push(pages + ' pages, ' + a + ' -> ' + b + ': ' + p1 + ' -> ' + p2);
+    }
+    log(mono.length === 0, 'T100b reading more never lowers a book\'s progress', mono.slice(0, 2).join(' | '));
+    const full = [];
+    for (let i = 0; i < 100; i++) { const pages = 1 + rint(300); const p = C.progress({ type: 'book', pages, read: pages }); if (p !== 1) full.push(pages + ' pages -> ' + p); }
+    log(full.length === 0, 'T100c a book read to its last page is at 1', full.slice(0, 2).join(' | '));
+    const certBad = [];
+    for (let i = 0; i < 100; i++) {
+      const n = 1 + rint(8), k = rint(n + 1);
+      const todos = Array.from({ length: n }, (_, x) => ({ d: x < k }));
+      const p = C.progress({ type: 'cert', todos });
+      if (Math.abs(p - k / n) > 1e-9) certBad.push(k + '/' + n + ' -> ' + p);
+    }
+    log(certBad.length === 0, 'T100d a certificate is the fraction of its topics that are done', certBad.slice(0, 2).join(' | '));
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {
