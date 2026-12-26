@@ -2672,6 +2672,22 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  // Item 84. Nothing told him when the device lost its connection, even though sync and the camera reading wait for
+  // it while the rest of the app keeps working on the device. The chip lives outside #view, so it has to survive a
+  // screen change too, and it has to go away when the connection comes back.
+  await T('T98 the app says when the device is offline', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'مهمة')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const chip = () => d.getElementById('offchip');
+    log(!!chip() && chip().hidden, 'T98a nothing is shown while the device is online', chip() ? 'hidden ' + chip().hidden : 'no chip');
+    w.dispatchEvent(new w.Event('offline')); await sleep(250);
+    log(!!chip() && !chip().hidden && /مفيش نت/.test(chip().textContent || ''), 'T98b the chip appears when the connection drops', chip() ? (chip().textContent || '').slice(0, 60) : 'no chip');
+    w.__app.go('#/tasks'); await sleep(500);
+    log(!!chip() && !chip().hidden, 'T98c it is still there after moving to another screen');
+    w.dispatchEvent(new w.Event('online')); await sleep(250);
+    log(!!chip() && chip().hidden, 'T98d it goes away when the connection is back');
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {

@@ -401,3 +401,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
    of the field. It is never drawn, so the device format cannot show through; the icon beside it is decorative. */
 .dtwrap .dtcalico{position:absolute;inset-inline-end:5px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:var(--tx2);pointer-events:none}
 .dtwrap .dtcalico svg{width:16px;height:16px;display:block}
+/* The offline chip. It sits in the page above the screen and outside #view, so a re-render cannot remove it and it
+   can never cover the header or a button. */
+.offchip{margin:8px 12px 0;background:var(--warn,#a15c00);color:#fff;font-size:12px;line-height:1.5;padding:6px 12px;border-radius:10px;text-align:center}
+.offchip[hidden]{display:none}
