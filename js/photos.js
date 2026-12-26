@@ -34,13 +34,24 @@ export const phPending = () => phAll().then(v => v.filter(r => r && r.blob && !r
 // A receipt only has to be readable, so it is shrunk to 1000 px on the long edge and stored as JPEG.
 // A 12-megapixel phone photo (3-5 MB) comes out around 90-150 KB.
 export const PH_MAX_EDGE = 1000, PH_QUALITY = 0.72;
+// Not every browser this app is opened in has createImageBitmap (Safari before 15, some Android WebViews), and a
+// receipt photo still has to be readable there. One decode, with an <img> behind it; the canvas draws either shape.
+export async function phDecode(file) {
+  if (typeof createImageBitmap === 'function') { try { return await createImageBitmap(file); } catch (e) { } }
+  return await new Promise((res, rej) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => { URL.revokeObjectURL(u); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('decode')); };
+    img.src = u;
+  });
+}
 export async function phShrink(file, max = PH_MAX_EDGE, q = PH_QUALITY) {
-  const bmp = await createImageBitmap(file);
+  const bmp = await phDecode(file);
   const sc = Math.min(1, max / Math.max(bmp.width || 1, bmp.height || 1));
   const w = Math.max(1, Math.round((bmp.width || max) * sc)), h = Math.max(1, Math.round((bmp.height || max) * sc));
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(bmp, 0, 0, w, h);
-  if (bmp.close) bmp.close();
+  if (typeof bmp.close === 'function') bmp.close();
   const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', q));
   if (!blob) throw new Error('encode');
   return { blob, w, h };

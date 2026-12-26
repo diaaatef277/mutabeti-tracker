@@ -1,13 +1,14 @@
 /* Receipt photo OCR via Tesseract.js (ES module). Network engine URL and SRI unchanged. */
 import { $ } from './util.js';
 import { parseText } from './parse.js';
+import { phDecode } from './photos.js';
 
 export function createOcr(D) {
   const { X, toast, render, newDraft, mx } = D;
   const TESS_SRI = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
   function loadScript(src) { return new Promise((res, rej) => { if (window.Tesseract) return res(); const s = document.createElement('script'); s.src = src; s.crossOrigin = 'anonymous'; if (TESS_SRI) s.integrity = TESS_SRI; s.onload = res; s.onerror = () => rej(new Error('load')); document.head.appendChild(s); }); }
   async function prepImage(file) {
-    const bmp = await createImageBitmap(file); const sc = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)); const w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc);
+    const bmp = await phDecode(file); const sc = Math.min(1, 2000 / Math.max(bmp.width, bmp.height)); const w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc);
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0, w, h);
     const id = cx.getImageData(0, 0, w, h), a = id.data; for (let i = 0; i < a.length; i += 4) { let g = a[i] * .3 + a[i + 1] * .59 + a[i + 2] * .11; g = Math.max(0, Math.min(255, (g - 128) * 1.4 + 128)); a[i] = a[i + 1] = a[i + 2] = g; } cx.putImageData(id, 0, 0);
     return new Promise(r => cv.toBlob(r, 'image/png'));

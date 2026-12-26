@@ -2672,6 +2672,94 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  // Item 67. createImageBitmap is missing in Safari before 15 and in some Android WebViews, and it can throw on a
+  // large photo. Either way a receipt photo has to keep saving, so the decode falls back to an <img>. This takes
+  // createImageBitmap away from the page, then checks the photo still lands in the store and on the purchase.
+  await T('T97 a receipt photo still saves where createImageBitmap is missing', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
+    const real = w.createImageBitmap;
+    // Read the stored photo back and look at it. A thumbnail element plus nonzero bytes is satisfied by a blank JPEG
+    // just as well as by the receipt, so the check has to be on the pixels: the fixture is a white sheet with dark
+    // lines of text, shrunk to 1000x750.
+    const storedPhoto = id => new Promise(res => {
+      const rq = w.indexedDB.open('sabeeli_photos', 1);
+      rq.onsuccess = () => { try { const g = rq.result.transaction('photos', 'readonly').objectStore('photos').get(id); g.onsuccess = () => res(g.result || null); g.onerror = () => res(null); } catch (e) { res(null); } };
+      rq.onerror = () => res(null);
+    });
+    const pixelsOf = blob => new Promise(res => {
+      if (!blob) return res(null);
+      const img = new w.Image(), u = w.URL.createObjectURL(blob);
+      img.onload = () => {
+        try {
+          const cv = w.document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+          const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
+          const px = cx.getImageData(0, 0, cv.width, cv.height).data;
+          let dark = 0, light = 0, n = 0;
+          for (let i = 0; i < px.length; i += 28) { const v = (px[i] + px[i + 1] + px[i + 2]) / 3; n++; if (v < 90) dark++; else if (v > 200) light++; }
+          w.URL.revokeObjectURL(u);
+          res({ w: cv.width, h: cv.height, dark: dark / n, light: light / n });
+        } catch (e) { w.URL.revokeObjectURL(u); res(null); }
+      };
+      img.onerror = () => { w.URL.revokeObjectURL(u); res(null); };
+      img.src = u;
+    });
+    const looksLikeTheFixture = px => !!px && px.w === 1000 && px.h === 750 && px.dark > 0.005 && px.dark < 0.5 && px.light > 0.5;
+    const why = px => px ? px.w + 'x' + px.h + ', dark ' + px.dark.toFixed(3) + ', light ' + px.light.toFixed(3) : 'no pixels';
+    try {
+      w.createImageBitmap = undefined;
+      w.location.hash = '#/money'; w.__app.render(); await sleep(600);
+      const sel = d.querySelector('select[data-fsel=mxtab]'); sel.value = 'scan'; sel.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400);
+      const ta = d.getElementById('mx-paste'); ta.value = 'لبن 2 × 35'; ta.dispatchEvent(new w.Event('input', { bubbles: true }));
+      d.querySelector('[data-mx="parse"]').click();
+      await waitFor(() => d.getElementById('mxdraft'), 4000);
+      const att = await attachPhoto(w, d); await sleep(1400);
+      const thumb = d.querySelector('.phthumb');
+      log(!!att.ok && !!thumb, 'T97a the photo is decoded and drawn without createImageBitmap', thumb ? 'thumbnail drawn' : 'no thumbnail' + (att.ok ? '' : ' (' + att.why + ')'));
+      d.querySelector('[data-mx="dsave"]').click(); await sleep(800);
+      const tx = (w.__app.state.exp.tx || [])[0];
+      log(!!tx && !!tx.ph && Number(tx.ph.bytes) > 0, 'T97b the saved purchase carries the photo and its size', tx ? j(tx.ph || null) : 'no tx');
+      const recA = tx && tx.ph ? await storedPhoto(tx.ph.id) : null;
+      const pxA = recA ? await pixelsOf(recA.blob) : null;
+      log(!!recA && recA.w === 1000 && recA.h === 750 && !!tx.ph && tx.ph.w === 1000 && tx.ph.h === 750, 'T97f the stored record and the purchase agree on 1000x750', recA ? recA.w + 'x' + recA.h + ' vs ' + (tx.ph ? tx.ph.w + 'x' + tx.ph.h : 'none') : 'no record');
+      log(looksLikeTheFixture(pxA), 'T97g what was stored is the receipt, not a blank frame', why(pxA));
+
+      // The second way this bites: createImageBitmap is there but refuses the file (a photo it cannot decode, a
+      // browser quirk). The fallback has to catch a rejection too, not only a missing function.
+      w.createImageBitmap = () => Promise.reject(new Error('decode'));
+      w.__app.go('#/money'); await sleep(600);
+      const sel2 = d.querySelector('select[data-fsel=mxtab]'); if (sel2) { sel2.value = 'scan'; sel2.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400); }
+      const ta2 = d.getElementById('mx-paste'); ta2.value = 'جبنة 1 × 60'; ta2.dispatchEvent(new w.Event('input', { bubbles: true }));
+      d.querySelector('[data-mx="parse"]').click();
+      await waitFor(() => d.getElementById('mxdraft'), 4000);
+      const att2 = await attachPhoto(w, d); await sleep(1400);
+      const thumb2 = d.querySelector('.phthumb');
+      log(!!att2.ok && !!thumb2, 'T97c a decode that rejects still keeps the photo', thumb2 ? 'thumbnail drawn' : 'no thumbnail' + (att2.ok ? '' : ' (' + att2.why + ')'));
+      d.querySelector('[data-mx="dsave"]').click(); await sleep(800);
+      const tx2 = (w.__app.state.exp.tx || []).slice(-1)[0];
+      log(!!tx2 && !!tx2.ph && Number(tx2.ph.bytes) > 0, 'T97d the purchase saved after a rejected decode carries its photo', tx2 ? j(tx2.ph || null) : 'no tx');
+      const recB = tx2 && tx2.ph ? await storedPhoto(tx2.ph.id) : null;
+      const pxB = recB ? await pixelsOf(recB.blob) : null;
+      log(looksLikeTheFixture(pxB), 'T97h the photo saved after a rejected decode is the receipt too, not a blank frame', why(pxB));
+
+      // And the camera reading path decodes the same way, so a browser without createImageBitmap has to reach the
+      // draft with the recognised items, not stop at "reading failed".
+      w.createImageBitmap = undefined;
+      w.Tesseract = { recognize: async () => ({ data: { text: 'لبن 2 × 35\nرز 1 × 48', confidence: 82 } }) };
+      w.__app.go('#/money'); await sleep(700);
+      const sel3 = d.querySelector('select[data-fsel=mxtab]'); if (sel3) { sel3.value = 'scan'; sel3.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400); }
+      const fileInp = d.getElementById('mx-file');
+      const blob3 = await makePhoto(w, d);
+      if (fileInp) {
+        const f3 = new w.File([blob3], 'receipt.jpg', { type: 'image/jpeg' });
+        const dt3 = new w.DataTransfer(); dt3.items.add(f3);
+        fileInp.files = dt3.files; fileInp.dispatchEvent(new w.Event('change', { bubbles: true }));
+      }
+      const ocrDraft = await waitFor(() => d.getElementById('mxdraft'), 12000);
+      const names = ocrDraft ? [...ocrDraft.querySelectorAll('input[data-mxi^="dn|"]')].map(i => i.value) : [];
+      log(!!ocrDraft && names.length === 2 && names.join().indexOf('لبن') > -1, 'T97e a camera reading without createImageBitmap reaches the draft with its items', ocrDraft ? names.join(' | ') : 'no draft' + (fileInp ? '' : ' (no file input)'));
+    } finally { w.createImageBitmap = real; }
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {
