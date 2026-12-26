@@ -2672,6 +2672,27 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  // Item 91. The More screen was one long list of twelve links. It is grouped by what he is doing now, and the group
+  // list lives in one place, so the old template and the React screen cannot drift apart. No link may be lost.
+  await T('T101 the More screen is grouped and no link is lost', async () => {
+    const want = ['#/movies', '#/learning', '#/plans', '#/calendar', '#/day', '#/week', '#/review', '#/report', '#/goals', '#/yearplan', '#/inbox', '#/settings'];
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'مهمة')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/more'); await sleep(700);
+    const view = () => d.getElementById('view');
+    const heads = () => [...view().querySelectorAll('h2')].map(h => h.textContent.trim());
+    const hrefs = () => [...view().querySelectorAll('a[href^="#/"]')].map(a => a.getAttribute('href'));
+    log(heads().length === 4, 'T101a the More screen is split into four groups', heads().join(' | '));
+    const got = hrefs();
+    log(got.length === want.length && want.every(h => got.includes(h)), 'T101b every link is still there, once', got.length + ': ' + got.join(','));
+    const R = w.React, RD = w.ReactDOM, H = w.htm;
+    try {
+      w.React = null; w.ReactDOM = null; w.htm = null; w.__app.render(); await sleep(700);
+      const g2 = hrefs();
+      log(heads().length === 4 && g2.length === want.length && want.every(h => g2.includes(h)), 'T101c the old template draws the same groups and the same links', heads().join(' | '));
+    } finally { w.React = R; w.ReactDOM = RD; w.htm = H; }
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {

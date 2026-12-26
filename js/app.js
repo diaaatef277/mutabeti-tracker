@@ -1131,9 +1131,19 @@ const habitCells = h => {
   }
   // ---------- quick capture, more menu and weekly reflection ----------
   function inboxItems() { state.settings.inbox = Array.isArray(state.settings.inbox) ? state.settings.inbox : []; return state.settings.inbox; }
+  // The More screen is grouped by what he is doing rather than one long list of twelve, and the groups are built here
+  // and handed to the React screen, which is the contract the other screens already follow: text and data in app.js,
+  // markup in js/more-react.js. One list, so the two renderers cannot drift apart.
+  function moreGroups() {
+    return [
+      { title: '📚 القراءة والتعلّم', links: [['#/movies', '🎬', 'الأفلام والمسلسلات'], ['#/learning', '🎓', 'التعلّم'], ['#/plans', '🗺️', 'الخطط']] },
+      { title: '🕒 الوقت', links: [['#/calendar', '📅', 'التقويم'], ['#/day', '🕒', 'جدول اليوم'], ['#/week', '📊', 'إحصائيات الأسبوع'], ['#/review', '📝', 'المراجعة الأسبوعية']] },
+      { title: '💰 المال والأهداف', links: [['#/report', '📈', 'التقرير الشهري'], ['#/goals', '🎯', 'أهداف السنة'], ['#/yearplan', '🧭', 'الخطة السنوية']] },
+      { title: '📥 حاجات تانية', links: [['#/inbox', '📥', 'صندوق الوارد'], ['#/settings', '⚙️', 'الإعدادات']] }
+    ];
+  }
   function morePage() {
-    const links = [['#/movies','🎬','الأفلام والمسلسلات'],['#/learning','🎓','التعلّم'],['#/plans','🗺️','الخطط'],['#/calendar','📅','التقويم'],['#/day','🕒','جدول اليوم'],['#/week','📊','إحصائيات الأسبوع'],['#/review','📝','المراجعة الأسبوعية'],['#/inbox','📥','صندوق الوارد'],['#/goals','🎯','أهداف السنة'],['#/report','📈','التقرير الشهري'],['#/yearplan','🧭','الخطة السنوية'],['#/settings','⚙️','الإعدادات']];
-    return `<div class="pg-head"><div class="pg-title"><h1>المزيد</h1></div></div><div class="box list">${links.map(x => `<a class="row" href="${x[0]}"><span style="font-size:22px">${x[1]}</span><b class="t">${x[2]}</b><span class="muted">‹</span></a>`).join('')}</div>`;
+    return `<div class="pg-head"><div class="pg-title"><h1>المزيد</h1></div></div>` + moreGroups().map(g => `<h2>${esc(g.title)}</h2><div class="box list">${g.links.map(x => `<a class="row" href="${x[0]}"><span style="font-size:22px">${x[1]}</span><b class="t">${x[2]}</b><span class="muted">‹</span></a>`).join('')}</div>`).join('');
   }
   function inboxPage() {
     const items = inboxItems();
@@ -2780,7 +2790,7 @@ const habitCells = h => {
     { route: '#/', strip: 'home', mount: () => mountDashboard($('#view'), dashboardData()), unmount: unmountDashboard, old: () => dashboard() + mxMini() },
     { route: '#/report', mount: () => mountReport($('#view'), reportPageData()), unmount: unmountReport, old: () => reportPage() },
     { route: '#/inbox', mount: () => mountInbox($('#view'), inboxItems(), dfmt), unmount: unmountInbox, old: () => inboxPage() },
-    { route: '#/more', mount: () => mountMore($('#view')), unmount: unmountMore, old: () => morePage() },
+    { route: '#/more', mount: () => mountMore($('#view'), moreGroups()), unmount: unmountMore, old: () => morePage() },
     { route: '#/review', mount: () => mountReview($('#view'), reviewData()), unmount: unmountReview, old: () => reviewPage() },
     { route: '#/goals', mount: () => mountGoals($('#view'), sortedGoals().map(goalRowData)), unmount: unmountGoals, old: () => goalsPage() },
     { route: '#/books', mount: () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), unmount: unmountCollection, old: () => collection(['book'], 'الكتب', '📚') },
@@ -2799,7 +2809,7 @@ const habitCells = h => {
     { pattern: /^#\/item\/(.+)$/, mount: m => mountDetail($('#view'), detailData(m[1])), unmount: unmountDetail, old: m => detail(m[1]) },
   ];
   const screenFor = h => SCREENS.find(s => (s.pattern ? s.pattern.test(h) : s.route === h));
-  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), { items: inboxItems(), dfmt }), '#/more': () => mountMore($('#view')), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()), '#/settings': () => mountSettings($('#view'), settingsData()) };
+  const REACT_MOUNT = { '#/': () => mountDashboard($('#view'), dashboardData()), '#/report': () => mountReport($('#view'), reportPageData()), '#/inbox': () => mountInbox($('#view'), { items: inboxItems(), dfmt }), '#/more': () => mountMore($('#view'), moreGroups()), '#/review': () => mountReview($('#view'), reviewData()), '#/goals': () => mountGoals($('#view'), sortedGoals().map(goalRowData)), '#/books': () => mountCollection($('#view'), collectionData(['book'], 'الكتب', '📚')), '#/movies': () => mountCollection($('#view'), collectionData(['movie'], 'الأفلام والمسلسلات', '🎬')), '#/plans': () => mountCollection($('#view'), collectionData(['plan'], 'الخطط والإجازات', '🗺️')), '#/learning': () => mountLearning($('#view'), englishPlanData(), collectionData(['cert', 'playlist'], 'التعلّم', '🎓')), '#/tasks': () => mountTasks($('#view'), tasksData()), '#/habits': () => mountHabits($('#view'), habitsData()), '#/week': () => mountWeek($('#view'), weekData()), '#/calendar': () => mountCalendar($('#view'), calendarData()), '#/day': () => mountDay($('#view'), dayData()), '#/yearplan': () => mountYearPlan($('#view'), yearPlanData()), '#/money': () => mountMoney($('#view'), moneyData()), '#/settings': () => mountSettings($('#view'), settingsData()) };
   function unmountReactPages() { unmountInbox(); unmountMore(); unmountReview(); unmountGoals(); unmountCollection(); unmountLearning(); unmountTasks(); unmountHabits(); unmountWeek(); unmountCalendar(); unmountDay(); unmountYearPlan(); unmountDashboard(); unmountReport(); unmountDetail(); unmountMoney(); unmountSettings(); }
   // A React mount that throws would leave the screen blank because the router renders nothing for this route.
   // forceOld makes the next pass use the old string templates instead.

@@ -3,14 +3,16 @@ import { makePage } from './reactpage.js';
 
 const morePg = makePage(), moreH = morePg.h;
 
-const MORE_LINKS = [['#/movies', '🎬', 'الأفلام والمسلسلات'], ['#/learning', '🎓', 'التعلّم'], ['#/plans', '🗺️', 'الخطط'], ['#/calendar', '📅', 'التقويم'], ['#/day', '🕒', 'جدول اليوم'], ['#/week', '📊', 'إحصائيات الأسبوع'], ['#/review', '📝', 'المراجعة الأسبوعية'], ['#/inbox', '📥', 'صندوق الوارد'], ['#/goals', '🎯', 'أهداف السنة'], ['#/report', '📈', 'التقرير الشهري'], ['#/yearplan', '🧭', 'الخطة السنوية'], ['#/settings', '⚙️', 'الإعدادات']];
-
-function MoreScreen() {
-  const rows = MORE_LINKS.map(x => moreH`<a class="row" href=${x[0]} key=${x[0]}><span style=${{ fontSize: '22px' }}>${x[1]}</span><b class="t">${x[2]}</b><span class="muted">‹</span></a>`);
+// The links and their grouping come from moreGroups() in app.js, so the old template and this screen read one list.
+function MoreScreen(props) {
+  const groups = props.groups || [];
   return [moreH`<div class="pg-head"><div class="pg-title"><h1>المزيد</h1></div></div>`,
-    moreH`<div class="box list">${rows}</div>`];
+    ...groups.map(g => moreH`<div key=${g.title}>
+      <h2>${g.title}</h2>
+      <div class="box list">${g.links.map(x => moreH`<a class="row" href=${x[0]} key=${x[0]}><span style=${{ fontSize: '22px' }}>${x[1]}</span><b class="t">${x[2]}</b><span class="muted">‹</span></a>`)}</div>
+    </div>`)];
 }
 
-export function mountMore(view) { morePg.mount(view, n => moreH`<${MoreScreen} key=${n} />`); }
+export function mountMore(view, groups) { morePg.mount(view, n => moreH`<${MoreScreen} key=${n} groups=${groups} />`); }
 
 export function unmountMore() { morePg.unmount(); }
