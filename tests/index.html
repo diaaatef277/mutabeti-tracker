@@ -2691,6 +2691,38 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
       d.querySelector('[data-mx="dsave"]').click(); await sleep(800);
       const tx = (w.__app.state.exp.tx || [])[0];
       log(!!tx && !!tx.ph && Number(tx.ph.bytes) > 0, 'T97b the saved purchase carries the photo and its size', tx ? j(tx.ph || null) : 'no tx');
+
+      // The second way this bites: createImageBitmap is there but refuses the file (a photo it cannot decode, a
+      // browser quirk). The fallback has to catch a rejection too, not only a missing function.
+      w.createImageBitmap = () => Promise.reject(new Error('decode'));
+      w.__app.go('#/money'); await sleep(600);
+      const sel2 = d.querySelector('select[data-fsel=mxtab]'); if (sel2) { sel2.value = 'scan'; sel2.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400); }
+      const ta2 = d.getElementById('mx-paste'); ta2.value = 'جبنة 1 × 60'; ta2.dispatchEvent(new w.Event('input', { bubbles: true }));
+      d.querySelector('[data-mx="parse"]').click();
+      await waitFor(() => d.getElementById('mxdraft'), 4000);
+      const att2 = await attachPhoto(w, d); await sleep(1400);
+      const thumb2 = d.querySelector('.phthumb');
+      log(!!att2.ok && !!thumb2, 'T97c a decode that rejects still keeps the photo', thumb2 ? 'thumbnail drawn' : 'no thumbnail' + (att2.ok ? '' : ' (' + att2.why + ')'));
+      d.querySelector('[data-mx="dsave"]').click(); await sleep(800);
+      const tx2 = (w.__app.state.exp.tx || []).slice(-1)[0];
+      log(!!tx2 && !!tx2.ph && Number(tx2.ph.bytes) > 0, 'T97d the purchase saved after a rejected decode carries its photo', tx2 ? j(tx2.ph || null) : 'no tx');
+
+      // And the camera reading path decodes the same way, so a browser without createImageBitmap has to reach the
+      // draft with the recognised items, not stop at "reading failed".
+      w.createImageBitmap = undefined;
+      w.Tesseract = { recognize: async () => ({ data: { text: 'لبن 2 × 35\nرز 1 × 48', confidence: 82 } }) };
+      w.__app.go('#/money'); await sleep(700);
+      const sel3 = d.querySelector('select[data-fsel=mxtab]'); if (sel3) { sel3.value = 'scan'; sel3.dispatchEvent(new w.Event('change', { bubbles: true })); await sleep(400); }
+      const fileInp = d.getElementById('mx-file');
+      const blob3 = await makePhoto(w, d);
+      if (fileInp) {
+        const f3 = new w.File([blob3], 'receipt.jpg', { type: 'image/jpeg' });
+        const dt3 = new w.DataTransfer(); dt3.items.add(f3);
+        fileInp.files = dt3.files; fileInp.dispatchEvent(new w.Event('change', { bubbles: true }));
+      }
+      const ocrDraft = await waitFor(() => d.getElementById('mxdraft'), 12000);
+      const names = ocrDraft ? [...ocrDraft.querySelectorAll('input[data-mxi^="dn|"]')].map(i => i.value) : [];
+      log(!!ocrDraft && names.length === 2 && names.join().indexOf('لبن') > -1, 'T97e a camera reading without createImageBitmap reaches the draft with its items', ocrDraft ? names.join(' | ') : 'no draft' + (fileInp ? '' : ' (no file input)'));
     } finally { w.createImageBitmap = real; }
   });
 
