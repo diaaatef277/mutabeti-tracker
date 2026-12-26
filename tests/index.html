@@ -2672,6 +2672,41 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  // Item 93, where it is cheap. Deleting a captured inbox item had no question and no way back, and a savings goal
+  // only had a question. Both now come back from the toast, in the place they were, and the delete marker goes with
+  // the undo so a second device does not keep the deletion.
+  await T('T102 an inbox item and a savings goal come back after a delete', async () => {
+    const st = baseState([item('a', 'مهمة')]);
+    st.settings.inbox = [{ id: 'i1', text: 'فكرة أولى', created: '2026-12-20' }, { id: 'i2', text: 'فكرة وسطانية', created: '2026-12-21' }, { id: 'i3', text: 'فكرة أخيرة', created: '2026-12-22' }];
+    st.exp = { inc: [], tx: [], loans: [], lists: [], fixed: [], errands: [], errTpl: [], savingsGoals: [{ id: 'g1', name: 'هدف أول', target: 1000, saved: 100, created: '2026-12-01' }, { id: 'g2', name: 'هدف تاني', target: 2000, saved: 0, created: '2026-12-02' }] };
+    const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const inbox = () => (w.__app.state.settings.inbox || []).map(x => x.id);
+    const goals = () => ((w.__app.state.exp || {}).savingsGoals || []).map(x => x.id);
+    const tombstones = () => (w.__app.state.settings._tombstones || []).filter(x => x.kind === 'inbox' || x.kind === 'savingsGoals').map(x => x.kind + ':' + x.id);
+    w.__app.go('#/inbox'); await sleep(600);
+    const del = d.querySelector('[data-act="inboxDel"][data-id="i2"]');
+    log(!!del, 'T102a the inbox row has its delete control');
+    if (del) del.click(); await sleep(500);
+    log(inbox().join() === 'i1,i3', 'T102b the item is gone at once', inbox().join());
+    log(tombstones().indexOf('inbox:i2') > -1, 'T102c the deletion is recorded for the other devices', tombstones().join());
+    const undo = d.querySelector('.toast button');
+    log(!!undo, 'T102d the toast offers the way back');
+    if (undo) undo.click(); await sleep(600);
+    log(inbox().join() === 'i1,i2,i3', 'T102e the item comes back where it was', inbox().join());
+    log(tombstones().indexOf('inbox:i2') < 0, 'T102f the deletion is dropped with the undo, so no device keeps it', tombstones().join());
+
+    w.__app.go('#/money'); await sleep(700);
+    const gdel = d.querySelector('[data-mx="sgdel"][data-a="g1"]');
+    log(!!gdel, 'T102g the savings goal has its delete control');
+    if (gdel) gdel.click(); await sleep(300);
+    const yes = d.querySelector('#cdel-y'); if (yes) yes.click(); await sleep(600);
+    log(goals().join() === 'g2', 'T102h the goal is gone after the question', goals().join());
+    const undo2 = d.querySelector('.toast button'); if (undo2) undo2.click(); await sleep(600);
+    log(goals().join() === 'g1,g2', 'T102i the goal comes back from the toast', goals().join());
+    log(tombstones().indexOf('savingsGoals:g1') < 0, 'T102j its delete marker goes with the undo too', tombstones().join());
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {
