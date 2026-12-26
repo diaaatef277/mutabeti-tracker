@@ -2672,6 +2672,25 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  // Item 95. Progress bars were divs with a width and no role, so a screen reader announced nothing. The value has
+  // to be the percentage actually drawn, and it has to be there on both renderers.
+  await T('T99 every progress bar says what it measures', async () => {
+    const book = { id: 'b1', type: 'book', title: 'كتاب قيد القراءة', pages: 200, read: 50, status: 'reading', author: '', notes: '', todos: [], done: {}, created: '2026-12-01' };
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([book])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/item/b1'); await sleep(800);
+    const barsOf = () => [...d.querySelectorAll('#view .bar')];
+    const okAll = bs => bs.length > 0 && bs.every(b => b.getAttribute('role') === 'progressbar' && b.getAttribute('aria-valuemin') === '0' && b.getAttribute('aria-valuemax') === '100' && /^\d+$/.test(b.getAttribute('aria-valuenow') || ''));
+    const vals = () => barsOf().map(b => b.getAttribute('aria-valuenow'));
+    log(okAll(barsOf()), 'T99a every bar on the book screen is a progressbar with a range and a value', barsOf().length + ' bars: ' + vals().join(','));
+    log(vals().indexOf('25') > -1, 'T99b the value is the percentage the bar is drawn at, 50 of 200 pages', vals().join(','));
+    const R = w.React, RD = w.ReactDOM, H = w.htm;
+    try {
+      w.React = null; w.ReactDOM = null; w.htm = null; w.__app.render(); await sleep(700);
+      log(okAll(barsOf()), 'T99c the old template marks its bars the same way', barsOf().length + ' bars: ' + vals().join(','));
+    } finally { w.React = R; w.ReactDOM = RD; w.htm = H; }
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {
