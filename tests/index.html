@@ -2691,6 +2691,12 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
       const g2 = hrefs();
       log(heads().length === 4 && g2.length === want.length && want.every(h => g2.includes(h)), 'T101c the old template draws the same groups and the same links', heads().join(' | '));
     } finally { w.React = R; w.ReactDOM = RD; w.htm = H; }
+    // The group headings and the link labels have to come from the same dictionary as the rest of the app: the first
+    // version of this screen hard-coded the Arabic, and English mode showed Arabic headings on #/more.
+    w.__app.state.settings.lang = 'en'; w.__app.render(); await sleep(700);
+    const en = heads();
+    log(en.length === 4 && en.every(t => !/[\u0600-\u06FF]/.test(t)), 'T101d English mode shows the groups in English, with no Arabic left', en.join(' | '));
+    w.__app.state.settings.lang = 'ar'; w.__app.render(); await sleep(400);
   });
 
   // A filter that names a block that does not exist must not look like a green run.

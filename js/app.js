@@ -1136,10 +1136,10 @@ const habitCells = h => {
   // markup in js/more-react.js. One list, so the two renderers cannot drift apart.
   function moreGroups() {
     return [
-      { title: '📚 القراءة والتعلّم', links: [['#/movies', '🎬', 'الأفلام والمسلسلات'], ['#/learning', '🎓', 'التعلّم'], ['#/plans', '🗺️', 'الخطط']] },
-      { title: '🕒 الوقت', links: [['#/calendar', '📅', 'التقويم'], ['#/day', '🕒', 'جدول اليوم'], ['#/week', '📊', 'إحصائيات الأسبوع'], ['#/review', '📝', 'المراجعة الأسبوعية']] },
-      { title: '💰 المال والأهداف', links: [['#/report', '📈', 'التقرير الشهري'], ['#/goals', '🎯', 'أهداف السنة'], ['#/yearplan', '🧭', 'الخطة السنوية']] },
-      { title: '📥 حاجات تانية', links: [['#/inbox', '📥', 'صندوق الوارد'], ['#/settings', '⚙️', 'الإعدادات']] }
+      { title: '📚 ' + X('القراءة والتعلّم', 'Reading and learning'), links: [['#/movies', '🎬', X('الأفلام والمسلسلات', 'Movies and series')], ['#/learning', '🎓', X('التعلّم', 'Learning')], ['#/plans', '🗺️', X('الخطط', 'Plans')]] },
+      { title: '🕒 ' + X('الوقت', 'Time'), links: [['#/calendar', '📅', X('التقويم', 'Calendar')], ['#/day', '🕒', X('جدول اليوم', 'Day schedule')], ['#/week', '📊', X('إحصائيات الأسبوع', 'Weekly stats')], ['#/review', '📝', X('المراجعة الأسبوعية', 'Weekly review')]] },
+      { title: '💰 ' + X('المال والأهداف', 'Money and goals'), links: [['#/report', '📈', X('التقرير الشهري', 'Monthly report')], ['#/goals', '🎯', X('أهداف السنة', 'Year goals')], ['#/yearplan', '🧭', X('الخطة السنوية', 'Year plan')]] },
+      { title: '📥 ' + X('حاجات تانية', 'Other things'), links: [['#/inbox', '📥', X('صندوق الوارد', 'Inbox')], ['#/settings', '⚙️', X('الإعدادات', 'Settings')]] }
     ];
   }
   function morePage() {
