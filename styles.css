@@ -402,6 +402,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .dtwrap .dtcalico{position:absolute;inset-inline-end:5px;top:50%;transform:translateY(-50%);width:28px;height:28px;display:flex;align-items:center;justify-content:center;color:var(--tx2);pointer-events:none}
 .dtwrap .dtcalico svg{width:16px;height:16px;display:block}
 /* The offline chip. It sits in the page above the screen and outside #view, so a re-render cannot remove it and it
-   can never cover the header or a button. */
-.offchip{margin:8px 12px 0;background:var(--warn,#a15c00);color:#fff;font-size:12px;line-height:1.5;padding:6px 12px;border-radius:10px;text-align:center}
+   can never cover the header or a button. The colours are set per theme, because white on the theme's own amber was
+   only 3.63:1 in the light theme and 1.90:1 in the dark one at 12px: a darkened amber with white text on light, and
+   the theme's amber with the dark page colour on top of it in the dark theme. Both clear 4.5:1, and T98 measures it. */
+.offchip{margin:8px 12px 0;background:var(--offchip-bg,#8a4b00);color:var(--offchip-fg,#fff);font-size:12px;line-height:1.5;padding:6px 12px;border-radius:10px;text-align:center}
 .offchip[hidden]{display:none}
+:root{--offchip-bg:#8a4b00;--offchip-fg:#ffffff}
+:root[data-theme=dark]{--offchip-bg:#e9b268;--offchip-fg:#111b18}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--offchip-bg:#e9b268;--offchip-fg:#111b18}}

@@ -2686,6 +2686,19 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     log(!!chip() && !chip().hidden, 'T98c it is still there after moving to another screen');
     w.dispatchEvent(new w.Event('online')); await sleep(250);
     log(!!chip() && chip().hidden, 'T98d it goes away when the connection is back');
+    // The message is 12px, so it needs 4.5:1 in both themes. The first version was white on the theme's amber, which
+    // is 1.90:1 in the dark theme and 3.63:1 in the light one. Measured from the rendered colours, never eyeballed.
+    const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+    const rgb = t => (t.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+    const ratioOf = el => { const cs = w.getComputedStyle(el); const a = lum(rgb(cs.color)), b = lum(rgb(cs.backgroundColor)); return Math.round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) * 100) / 100; };
+    for (const th of ['light', 'dark']) {
+      w.document.documentElement.setAttribute('data-theme', th); if (w.dsApply) w.dsApply();
+      w.dispatchEvent(new w.Event('offline')); await sleep(200);
+      const el = chip();
+      const r = el && !el.hidden ? ratioOf(el) : 0;
+      log(r >= 4.5, 'T98e the offline text clears 4.5:1 in the ' + th + ' theme', 'ratio ' + r);
+    }
+    w.document.documentElement.removeAttribute('data-theme'); if (w.dsApply) w.dsApply();
   });
 
   // A filter that names a block that does not exist must not look like a green run.
