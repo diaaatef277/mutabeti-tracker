@@ -2692,19 +2692,87 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     log(tombstones().indexOf('inbox:i2') > -1, 'T102c the deletion is recorded for the other devices', tombstones().join());
     const undo = d.querySelector('.toast button');
     log(!!undo, 'T102d the toast offers the way back');
+    const inboxRows = () => [...d.querySelectorAll('[data-act="inboxDel"]')].map(x => x.getAttribute('data-id'));
+    const inboxText = () => (w.__app.state.settings.inbox || []).map(x => x.text);
     if (undo) undo.click(); await sleep(600);
-    log(inbox().join() === 'i1,i2,i3', 'T102e the item comes back where it was', inbox().join());
-    log(tombstones().indexOf('inbox:i2') < 0, 'T102f the deletion is dropped with the undo, so no device keeps it', tombstones().join());
+    log(inboxText().join() === 'فكرة أولى,فكرة وسطانية,فكرة أخيرة', 'T102e the item comes back where it was', inboxText().join());
+    log(inboxRows().length === 3 && inboxRows()[1] === inbox()[1], 'T102f the restored row is drawn in its own place, not only put back in the data', 'rows ' + inboxRows().join() + ' / data ' + inbox().join());
+    log(inbox().filter(x => x === 'i2').length === 0 && (w.__app.state.settings.inbox || []).length === 3, 'T102g it comes back once, under a new id', inbox().join());
+    log(tombstones().indexOf('inbox:i2') > -1, 'T102h the delete marker stays: it has usually reached another device already, and the restored item is a new id no marker covers', tombstones().join());
+    // A restore in another tab can bring the same item back while the toast is still up. The undo must see that it is
+    // already there instead of adding a second copy.
+    const midId = inbox()[1];
+    const del2 = d.querySelector('[data-act="inboxDel"][data-id="' + midId + '"]');
+    if (del2) del2.click(); await sleep(500);
+    const back = JSON.parse(j(w.__app.state));
+    back.settings.inbox.splice(1, 0, { id: midId, text: 'فكرة وسطانية', created: '2026-12-21' });
+    w.dispatchEvent(new w.StorageEvent('storage', { key: 'mutabeti_v2', newValue: JSON.stringify(back) }));
+    await sleep(500);
+    const undoBack = d.querySelector('.toast button'); if (undoBack) undoBack.click(); await sleep(600);
+    log((w.__app.state.settings.inbox || []).filter(x => x.text === 'فكرة وسطانية').length === 1, 'T102i an item a restore already brought back is not added a second time', j((w.__app.state.settings.inbox || []).map(x => x.id)));
 
     w.__app.go('#/money'); await sleep(700);
+    const goalRows = () => [...d.querySelectorAll('[data-mx="sgdel"]')].map(x => x.getAttribute('data-a'));
     const gdel = d.querySelector('[data-mx="sgdel"][data-a="g1"]');
-    log(!!gdel, 'T102g the savings goal has its delete control');
+    log(!!gdel, 'T102j the savings goal has its delete control');
     if (gdel) gdel.click(); await sleep(300);
     const yes = d.querySelector('#cdel-y'); if (yes) yes.click(); await sleep(600);
-    log(goals().join() === 'g2', 'T102h the goal is gone after the question', goals().join());
+    log(goals().join() === 'g2', 'T102k the goal is gone after the question', goals().join());
     const undo2 = d.querySelector('.toast button'); if (undo2) undo2.click(); await sleep(600);
-    log(goals().join() === 'g1,g2', 'T102i the goal comes back from the toast', goals().join());
-    log(tombstones().indexOf('savingsGoals:g1') < 0, 'T102j its delete marker goes with the undo too', tombstones().join());
+    log((w.__app.state.exp.savingsGoals || []).map(x => x.name).join() === 'هدف أول,هدف تاني', 'T102l the goal comes back from the toast', j((w.__app.state.exp.savingsGoals || []).map(x => x.id)));
+    log(goalRows().length === 2 && goalRows()[0] === goals()[0], 'T102m the restored goal is drawn in its own place, first again', 'rows ' + goalRows().join() + ' / data ' + goals().join());
+    log(tombstones().indexOf('savingsGoals:g1') > -1, 'T102n its delete marker stays, for the same reason as the inbox item', tombstones().join());
+
+    // The delete and the tap are two moments, and the whole state can be replaced between them by a sync or another
+    // tab. The undo has to write into the state that is live when it is tapped, not into the copy the delete saw.
+    const firstGoal = w.__app.state.exp.savingsGoals[0].id;
+    const gdel2 = d.querySelector('[data-mx="sgdel"][data-a="' + firstGoal + '"]');
+    if (gdel2) gdel2.click(); await sleep(300);
+    const yes2 = d.querySelector('#cdel-y'); if (yes2) yes2.click(); await sleep(500);
+    w.dispatchEvent(new w.StorageEvent('storage', { key: 'mutabeti_v2', newValue: w.localStorage.getItem('mutabeti_v2') }));
+    await sleep(400);
+    const undo3 = d.querySelector('.toast button'); if (undo3) undo3.click(); await sleep(600);
+    log((w.__app.state.exp.savingsGoals || []).length === 2, 'T102o a replacement between the delete and the tap does not swallow the restore', j((w.__app.state.exp.savingsGoals || []).map(x => x.name)));
+    log(goalRows().length === 2, 'T102p the restored goal is on screen after that replacement too', 'rows ' + goalRows().join());
+
+    // Cross-device: the delete has already reached the cloud, so the marker is out on the other devices; one of them
+    // moves the cloud on with an unrelated edit and carries the marker with it. The undo here has to survive the
+    // merge that pulls that newer revision back, and the state the cloud ends up holding has to keep the goal too.
+    const goal9 = { id: 'g9', name: 'هدف السفر', target: 5000, saved: 250, created: '2026-12-05' };
+    const mk = () => Object.assign(baseState([item('a', 'مهمة')]), { exp: { inc: [], tx: [], loans: [], lists: [], fixed: [], errands: [], errTpl: [], savingsGoals: [Object.assign({}, goal9)] } });
+    let remote = mk(), rev = 3;
+    const handler = c => {
+      if (/app_state/.test(c.url) && c.method === 'GET') return { body: [{ data: remote, rev }] };
+      if (/app_state/.test(c.url) && c.method === 'PATCH') { remote = c.body.data; rev += 1; return { body: [{ rev }] }; }
+      return { status: 500 };
+    };
+    const r2 = await boot({ mutabeti_v2: j(mk()), mutabeti_v2_sb: j(SESS), mutabeti_v2_sbmeta: j(META(3, false)) }, handler);
+    const w2 = r2.w, d2 = r2.d;
+    await waitFor(() => d2.getElementById('topadd'));
+    await sleep(1500);
+    const baseRev = rev; // whatever the first sync settled at, the delete is measured from here
+    w2.__app.go('#/money'); await sleep(700);
+    const del9 = d2.querySelector('[data-mx="sgdel"][data-a="g9"]');
+    log(!!del9, 'T102q the synced goal has its delete control');
+    if (del9) del9.click(); await sleep(300);
+    const y9 = d2.querySelector('#cdel-y'); if (y9) y9.click();
+    await waitFor(() => rev === baseRev + 1, 8000);
+    const marked = !!remote && (remote.settings._tombstones || []).some(x => x.kind === 'savingsGoals' && x.id === 'g9');
+    log(rev === baseRev + 1 && marked && !(remote.exp.savingsGoals || []).some(x => x.id === 'g9'), 'T102r the deletion is in the cloud as a marker, and the goal is gone there', 'rev ' + rev + ' / markers ' + j(((remote || {}).settings || {})._tombstones || []));
+    // the other device, which already has that marker, adds an unrelated entry: the cloud moves on with the marker
+    const other = JSON.parse(j(remote));
+    other.exp.tx = [{ id: 'tx9', d: '2026-12-20', amt: 40, cat: 'other', note: 'من التاني' }];
+    const otherMarked = (other.settings._tombstones || []).some(x => x.id === 'g9');
+    log(otherMarked, 'T102s the revision this device is about to pull still carries the delete marker', j((other.settings._tombstones || []).map(x => x.kind + ':' + x.id)));
+    remote = other; rev = baseRev + 2;
+    const u9 = d2.querySelector('.toast button'); if (u9) u9.click(); await sleep(500);
+    log(((w2.__app.state.exp || {}).savingsGoals || []).length === 1, 'T102t the undo brings the goal back here', j(((w2.__app.state.exp || {}).savingsGoals || []).map(x => x.id)));
+    await waitFor(() => rev === baseRev + 3, 12000);
+    const here = ((w2.__app.state.exp || {}).savingsGoals || []).map(x => x.name);
+    const there = remote && remote.exp && remote.exp.savingsGoals ? remote.exp.savingsGoals.map(x => x.name) : [];
+    log(here.join() === 'هدف السفر', 'T102u it survives the newer revision that still carries the marker', j(here) + ' / rev ' + rev);
+    log(there.join() === 'هدف السفر', 'T102v and the cloud holds the restored goal, not just this device', j(there));
+    log(!!remote && (remote.settings._tombstones || []).some(x => x.id === 'g9'), 'T102w the old marker is left alone rather than cancelled, so the device that holds it cannot put the deletion back', j(((remote || {}).settings || {})._tombstones || []));
   });
 
   // A filter that names a block that does not exist must not look like a green run.

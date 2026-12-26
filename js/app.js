@@ -2117,10 +2117,24 @@ const habitCells = h => {
       case 'sgadd': { (async () => { const name = await askText({ title: X('هدف ادخار جديد', 'New savings goal'), label: X('اسم هدف الادخار', 'Savings goal name'), ok: X('التالي', 'Next') }); if (!name || !name.trim()) return; const t = await askText({ title: X('هدف ادخار جديد', 'New savings goal'), label: X('المبلغ المستهدف بالجنيه', 'Target amount in EGP'), value: '1000', type: 'number' }); const target = mn(t); if (!(target > 0)) { toast('اكتب مبلغًا صحيحًا'); return; } e.savingsGoals = Array.isArray(e.savingsGoals) ? e.savingsGoals : []; e.savingsGoals.push({ id: uid(), name: name.trim().slice(0,80), target, saved: 0, created: today() }); save(); render(); })(); break; }
       case 'sgaddfund': { (async () => { const g = (e.savingsGoals || []).find(x => x.id === v); if (!g) return; const amt = mn(await askText({ title: esc(g.name), label: X('المبلغ المضاف للادخار', 'Amount added to savings'), type: 'number', ok: X('أضف', 'Add') })); if (!(amt > 0)) return; g.saved = r2(mn(g.saved) + amt); save(); render(); })(); break; }
       case 'sgdel': {
-        const list = e.savingsGoals || []; const ix = list.findIndex(x => x.id === v); const snap = ix >= 0 ? list[ix] : null;
+        const list = e.savingsGoals || []; const ix = list.findIndex(x => x.id === v); const snap = ix >= 0 ? Object.assign({}, list[ix]) : null;
         ask(X('تحذف هدف الادخار؟', 'Delete savings goal?'), () => {
-          addTombstone('savingsGoals', v); e.savingsGoals = list.filter(x => x.id !== v); save(); render();
-          if (snap) toastUndo(X('اتشال الهدف', 'Goal removed'), () => { e.savingsGoals = e.savingsGoals || []; e.savingsGoals.splice(Math.min(ix, e.savingsGoals.length), 0, snap); state.settings._tombstones = tombstones().filter(x => !(x.kind === 'savingsGoals' && x.id === v)); save(); render(); });
+          addTombstone('savingsGoals', v);
+          const live = ex(); live.savingsGoals = (live.savingsGoals || []).filter(x => x.id !== v);
+          save(); render();
+          if (!snap) return;
+          toastUndo(X('اتشال الهدف', 'Goal removed'), () => {
+            // Read the live state at the moment of the undo: a sync or another tab can replace state between the
+            // delete and the tap, and a captured object would take the restore into a copy nobody sees.
+            const cur = ex();
+            const goals = Array.isArray(cur.savingsGoals) ? cur.savingsGoals : (cur.savingsGoals = []);
+            if (goals.some(x => x.id === snap.id || (x.name === snap.name && Number(x.target) === Number(snap.target) && x.created === snap.created))) return;
+            // The delete marker stays and the goal comes back under a new id. The marker has usually reached the
+            // cloud already, and a device holding it would put the deletion back on the next merge; a new id is not
+            // covered by any marker, so the restore survives every device, including ones already out there.
+            goals.splice(Math.min(ix, goals.length), 0, Object.assign({}, snap, { id: uid() }));
+            save(); render();
+          });
         });
         break;
       }
@@ -3109,10 +3123,17 @@ const habitCells = h => {
       case 'linkSave': linkSave(); break;
       case 'inboxDel': {
         // A captured thought used to disappear on one tap with no question and no way back. It goes at once, but the
-        // toast offers the way back: the item returns to where it was and its tombstone goes with it.
+        // toast offers the way back, in the place it held, under a new id and with the delete marker left alone, for
+        // the same reason as the savings goal below: a marker that has reached another device cannot be cancelled
+        // here, and the restore has to survive the merge that brings it back.
         const list = inboxItems(); const ix = list.findIndex(x => x.id === id); if (ix < 0) break;
-        const snap = list[ix]; addTombstone('inbox', id); state.settings.inbox = list.filter(x => x.id !== id); save(); render();
-        toastUndo(X('اتشال من الصندوق', 'Removed from the inbox'), () => { const l2 = inboxItems(); l2.splice(Math.min(ix, l2.length), 0, snap); state.settings._tombstones = tombstones().filter(x => !(x.kind === 'inbox' && x.id === id)); save(); render(); });
+        const snap = Object.assign({}, list[ix]); addTombstone('inbox', id); state.settings.inbox = list.filter(x => x.id !== id); save(); render();
+        toastUndo(X('اتشال من الصندوق', 'Removed from the inbox'), () => {
+          const l2 = inboxItems();
+          if (l2.some(x => x.id === snap.id || (x.text === snap.text && x.created === snap.created && (x.url || '') === (snap.url || '')))) return;
+          l2.splice(Math.min(ix, l2.length), 0, Object.assign({}, snap, { id: uid() }));
+          save(); render();
+        });
         break;
       }
       case 'inboxTask': { const x = inboxItems().find(z => z.id === id); if (!x) break; addTombstone('inbox', id); state.items.push(Object.assign({ id: uid(), type: 'task', title: x.text, created: C.ymd(now()), todos: [], notes: '', done: {} }, DEFAULTS.task, { freq: 'once', due: C.ymd(now()) })); state.settings.inbox = inboxItems().filter(z => z.id !== id); save(); toast('اتحولت لمهمة'); go('#/tasks'); break; }
