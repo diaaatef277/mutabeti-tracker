@@ -2678,6 +2678,33 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
   await T('T97 a receipt photo still saves where createImageBitmap is missing', async () => {
     const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     const real = w.createImageBitmap;
+    // Read the stored photo back and look at it. A thumbnail element plus nonzero bytes is satisfied by a blank JPEG
+    // just as well as by the receipt, so the check has to be on the pixels: the fixture is a white sheet with dark
+    // lines of text, shrunk to 1000x750.
+    const storedPhoto = id => new Promise(res => {
+      const rq = w.indexedDB.open('sabeeli_photos', 1);
+      rq.onsuccess = () => { try { const g = rq.result.transaction('photos', 'readonly').objectStore('photos').get(id); g.onsuccess = () => res(g.result || null); g.onerror = () => res(null); } catch (e) { res(null); } };
+      rq.onerror = () => res(null);
+    });
+    const pixelsOf = blob => new Promise(res => {
+      if (!blob) return res(null);
+      const img = new w.Image(), u = w.URL.createObjectURL(blob);
+      img.onload = () => {
+        try {
+          const cv = w.document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+          const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0);
+          const px = cx.getImageData(0, 0, cv.width, cv.height).data;
+          let dark = 0, light = 0, n = 0;
+          for (let i = 0; i < px.length; i += 28) { const v = (px[i] + px[i + 1] + px[i + 2]) / 3; n++; if (v < 90) dark++; else if (v > 200) light++; }
+          w.URL.revokeObjectURL(u);
+          res({ w: cv.width, h: cv.height, dark: dark / n, light: light / n });
+        } catch (e) { w.URL.revokeObjectURL(u); res(null); }
+      };
+      img.onerror = () => { w.URL.revokeObjectURL(u); res(null); };
+      img.src = u;
+    });
+    const looksLikeTheFixture = px => !!px && px.w === 1000 && px.h === 750 && px.dark > 0.005 && px.dark < 0.5 && px.light > 0.5;
+    const why = px => px ? px.w + 'x' + px.h + ', dark ' + px.dark.toFixed(3) + ', light ' + px.light.toFixed(3) : 'no pixels';
     try {
       w.createImageBitmap = undefined;
       w.location.hash = '#/money'; w.__app.render(); await sleep(600);
@@ -2691,6 +2718,10 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
       d.querySelector('[data-mx="dsave"]').click(); await sleep(800);
       const tx = (w.__app.state.exp.tx || [])[0];
       log(!!tx && !!tx.ph && Number(tx.ph.bytes) > 0, 'T97b the saved purchase carries the photo and its size', tx ? j(tx.ph || null) : 'no tx');
+      const recA = tx && tx.ph ? await storedPhoto(tx.ph.id) : null;
+      const pxA = recA ? await pixelsOf(recA.blob) : null;
+      log(!!recA && recA.w === 1000 && recA.h === 750 && !!tx.ph && tx.ph.w === 1000 && tx.ph.h === 750, 'T97f the stored record and the purchase agree on 1000x750', recA ? recA.w + 'x' + recA.h + ' vs ' + (tx.ph ? tx.ph.w + 'x' + tx.ph.h : 'none') : 'no record');
+      log(looksLikeTheFixture(pxA), 'T97g what was stored is the receipt, not a blank frame', why(pxA));
 
       // The second way this bites: createImageBitmap is there but refuses the file (a photo it cannot decode, a
       // browser quirk). The fallback has to catch a rejection too, not only a missing function.
@@ -2706,6 +2737,9 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
       d.querySelector('[data-mx="dsave"]').click(); await sleep(800);
       const tx2 = (w.__app.state.exp.tx || []).slice(-1)[0];
       log(!!tx2 && !!tx2.ph && Number(tx2.ph.bytes) > 0, 'T97d the purchase saved after a rejected decode carries its photo', tx2 ? j(tx2.ph || null) : 'no tx');
+      const recB = tx2 && tx2.ph ? await storedPhoto(tx2.ph.id) : null;
+      const pxB = recB ? await pixelsOf(recB.blob) : null;
+      log(looksLikeTheFixture(pxB), 'T97h the photo saved after a rejected decode is the receipt too, not a blank frame', why(pxB));
 
       // And the camera reading path decodes the same way, so a browser without createImageBitmap has to reach the
       // draft with the recognised items, not stop at "reading failed".
