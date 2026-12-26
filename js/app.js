@@ -1247,14 +1247,24 @@ const habitCells = h => {
   function ensureProgressRoles(root) {
     try {
       (root || document).querySelectorAll('.bar').forEach(b => {
-        if (b.getAttribute('role') === 'progressbar') return;
-        const i = b.querySelector('i');
-        const w = i && i.style && i.style.width ? parseFloat(i.style.width) : NaN;
-        const v = Number.isFinite(w) ? Math.max(0, Math.min(100, Math.round(w))) : 0;
-        b.setAttribute('role', 'progressbar');
-        b.setAttribute('aria-valuemin', '0');
-        b.setAttribute('aria-valuemax', '100');
-        b.setAttribute('aria-valuenow', String(v));
+        if (b.getAttribute('role') !== 'progressbar') {
+          const i = b.querySelector('i');
+          const w = i && i.style && i.style.width ? parseFloat(i.style.width) : NaN;
+          const v = Number.isFinite(w) ? Math.max(0, Math.min(100, Math.round(w))) : 0;
+          b.setAttribute('role', 'progressbar');
+          b.setAttribute('aria-valuemin', '0');
+          b.setAttribute('aria-valuemax', '100');
+          b.setAttribute('aria-valuenow', String(v));
+        }
+        // A bar with no name is announced as "45 percent" with nothing saying what it measures. The name it belongs
+        // to is the heading of the row or the category label it sits in; a bar that was labelled where it was built
+        // (the savings goals) is left alone.
+        if (!b.getAttribute('aria-label') && !b.getAttribute('aria-labelledby')) {
+          const host = b.closest('.row, .mxcat, .mxdr');
+          const src = host ? host.querySelector('b, .t b, span') : null;
+          const t = src ? String(src.textContent || '').replace(/\s+/g, ' ').trim() : '';
+          if (t) b.setAttribute('aria-label', t.slice(0, 80));
+        }
       });
     } catch (e) { }
   }
@@ -1263,7 +1273,7 @@ const habitCells = h => {
   }
   const searchTimers = Object.create(null);
   function debounceSearch(key, fn) { clearTimeout(searchTimers[key]); searchTimers[key] = setTimeout(fn, 180); }
-  function updateOnly(selector, html) { const tmp = document.createElement('div'); tmp.innerHTML = html; const n = tmp.querySelector(selector), old = $(selector); if (n && old) old.innerHTML = n.innerHTML; }
+  function updateOnly(selector, html) { const tmp = document.createElement('div'); tmp.innerHTML = html; const n = tmp.querySelector(selector), old = $(selector); if (n && old) { old.innerHTML = n.innerHTML; ensureProgressRoles(old); } }
   function updateTaskResults() { updateOnly('#task-results', tasks()); }
   function updateCollectionResults(k) { const map = { book: [['book'],'الكتب','📚'], movie: [['movie'],'الأفلام والمسلسلات','🎬'], 'cert+playlist': [['cert','playlist'],'التعلّم','🎓'], plan: [['plan'],'الخطط والإجازات','🗺️'] }; const v = map[k]; if (v) updateOnly('#collection-results', collection(v[0], v[1], v[2])); }
   // ---------- router ----------
@@ -1366,7 +1376,7 @@ const habitCells = h => {
   }
   function savingsGoalsHtml() {
     const goals = Array.isArray(ex().savingsGoals) ? ex().savingsGoals : [];
-    return `<h2>🎯 ${X('أهداف الادخار', 'Savings goals')} <button class="btn sm" data-mx="sgadd">＋ ${X('هدف', 'Goal')}</button></h2>${goals.length ? `<div class="box list">${goals.map(g => { const pct = g.target > 0 ? Math.min(100, Math.round((g.saved || 0) / g.target * 100)) : 0; return `<div class="row"><div class="t"><b>${esc(g.name)}</b><span class="muted">${money(g.saved || 0)} / ${money(g.target || 0)}</span><div class="bar"><i style="width:${pct}%"></i></div></div><button class="btn sm" data-mx="sgaddfund" data-a="${g.id}">＋</button><button class="ib2" data-mx="sgdel" data-a="${g.id}" aria-label="${X('حذف الهدف', 'Delete goal')}">🗑</button></div>`; }).join('')}</div>` : `<p class="muted">${X('أضف هدفًا وابدأ متابعة المبلغ الذي تدّخره.', 'Add a goal to track your savings.')}</p>`}`;
+    return `<h2>🎯 ${X('أهداف الادخار', 'Savings goals')} <button class="btn sm" data-mx="sgadd">＋ ${X('هدف', 'Goal')}</button></h2>${goals.length ? `<div class="box list">${goals.map(g => { const pct = g.target > 0 ? Math.min(100, Math.round((g.saved || 0) / g.target * 100)) : 0; return `<div class="row"><div class="t"><b>${esc(g.name)}</b><span class="muted">${money(g.saved || 0)} / ${money(g.target || 0)}</span><div class="bar" aria-label="${esc(g.name)}"><i style="width:${pct}%"></i></div></div><button class="btn sm" data-mx="sgaddfund" data-a="${g.id}">＋</button><button class="ib2" data-mx="sgdel" data-a="${g.id}" aria-label="${X('حذف الهدف', 'Delete goal')}">🗑</button></div>`; }).join('')}</div>` : `<p class="muted">${X('أضف هدفًا وابدأ متابعة المبلغ الذي تدّخره.', 'Add a goal to track your savings.')}</p>`}`;
   }
   function mxSum() {
     const e = ex(), k = curM(), c = mxCalc(k); const inc = c.sal + c.oth;
