@@ -1241,12 +1241,39 @@ const habitCells = h => {
     ex().tx.slice().sort((a,b) => String(a.d).localeCompare(String(b.d))).forEach(t => rows.push([t.d || '', mn(t.amt), catName(t.cat), t.note || '', (t.items || []).map(i => `${i.n} x${i.q == null ? 1 : i.q} @${i.p}`).join(' | ')]));
     const csv = '\uFEFF' + rows.map(r => r.map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"').join(',')).join('\r\n'); dlText('sabeely-expenses-' + today() + '.csv', csv, 'text/csv;charset=utf-8'); toast('تم تصدير المشتريات CSV');
   }
+  // Progress bars were plain divs with a width, so a screen reader announced nothing at all. Every bar that does not
+  // already say what it measures gets a role, a range and its current value from the width it is drawn at. Nothing
+  // about the drawing changes; it runs with the button labels after each render and each sheet.
+  function ensureProgressRoles(root) {
+    try {
+      (root || document).querySelectorAll('.bar').forEach(b => {
+        if (b.getAttribute('role') !== 'progressbar') {
+          const i = b.querySelector('i');
+          const w = i && i.style && i.style.width ? parseFloat(i.style.width) : NaN;
+          const v = Number.isFinite(w) ? Math.max(0, Math.min(100, Math.round(w))) : 0;
+          b.setAttribute('role', 'progressbar');
+          b.setAttribute('aria-valuemin', '0');
+          b.setAttribute('aria-valuemax', '100');
+          b.setAttribute('aria-valuenow', String(v));
+        }
+        // A bar with no name is announced as "45 percent" with nothing saying what it measures. The name it belongs
+        // to is the heading of the row or the category label it sits in; a bar that was labelled where it was built
+        // (the savings goals) is left alone.
+        if (!b.getAttribute('aria-label') && !b.getAttribute('aria-labelledby')) {
+          const host = b.closest('.row, .mxcat, .mxdr');
+          const src = host ? host.querySelector('b, .t b, span') : null;
+          const t = src ? String(src.textContent || '').replace(/\s+/g, ' ').trim() : '';
+          if (t) b.setAttribute('aria-label', t.slice(0, 80));
+        }
+      });
+    } catch (e) { }
+  }
   function ensureButtonLabels() {
     document.querySelectorAll('button:not([aria-label])').forEach(b => { const t = (b.textContent || '').trim(); if (!t || (!b.classList.contains('ib') && !b.classList.contains('ib2') && !b.classList.contains('ck') && !b.classList.contains('fab') && !b.dataset.act && !b.dataset.mx)) return; if (/[\u0600-\u06FFa-zA-Z0-9]/i.test(t) && t.length > 1) return; const action = b.dataset.act || b.dataset.mx || ''; const labels = { tick:'تحديد إنجاز المهمة',todo:'تحديد المهمة الفرعية',fav:'تبديل المفضلة',back:'رجوع',calnav:'تغيير الشهر',calsel:'اختيار اليوم',mon:'تغيير الشهر',txedit:'تعديل',txdel:'حذف',inboxDel:'حذف من صندوق الوارد',sgdel:'حذف هدف الادخار',inboxAddQuick:'إضافة للصندوق' }; b.setAttribute('aria-label', labels[action] || (action ? 'إجراء: ' + action : t || 'زر')); });
   }
   const searchTimers = Object.create(null);
   function debounceSearch(key, fn) { clearTimeout(searchTimers[key]); searchTimers[key] = setTimeout(fn, 180); }
-  function updateOnly(selector, html) { const tmp = document.createElement('div'); tmp.innerHTML = html; const n = tmp.querySelector(selector), old = $(selector); if (n && old) old.innerHTML = n.innerHTML; }
+  function updateOnly(selector, html) { const tmp = document.createElement('div'); tmp.innerHTML = html; const n = tmp.querySelector(selector), old = $(selector); if (n && old) { old.innerHTML = n.innerHTML; ensureProgressRoles(old); } }
   function updateTaskResults() { updateOnly('#task-results', tasks()); }
   function updateCollectionResults(k) { const map = { book: [['book'],'الكتب','📚'], movie: [['movie'],'الأفلام والمسلسلات','🎬'], 'cert+playlist': [['cert','playlist'],'التعلّم','🎓'], plan: [['plan'],'الخطط والإجازات','🗺️'] }; const v = map[k]; if (v) updateOnly('#collection-results', collection(v[0], v[1], v[2])); }
   // ---------- router ----------
@@ -1349,7 +1376,7 @@ const habitCells = h => {
   }
   function savingsGoalsHtml() {
     const goals = Array.isArray(ex().savingsGoals) ? ex().savingsGoals : [];
-    return `<h2>🎯 ${X('أهداف الادخار', 'Savings goals')} <button class="btn sm" data-mx="sgadd">＋ ${X('هدف', 'Goal')}</button></h2>${goals.length ? `<div class="box list">${goals.map(g => { const pct = g.target > 0 ? Math.min(100, Math.round((g.saved || 0) / g.target * 100)) : 0; return `<div class="row"><div class="t"><b>${esc(g.name)}</b><span class="muted">${money(g.saved || 0)} / ${money(g.target || 0)}</span><div class="bar"><i style="width:${pct}%"></i></div></div><button class="btn sm" data-mx="sgaddfund" data-a="${g.id}">＋</button><button class="ib2" data-mx="sgdel" data-a="${g.id}" aria-label="${X('حذف الهدف', 'Delete goal')}">🗑</button></div>`; }).join('')}</div>` : `<p class="muted">${X('أضف هدفًا وابدأ متابعة المبلغ الذي تدّخره.', 'Add a goal to track your savings.')}</p>`}`;
+    return `<h2>🎯 ${X('أهداف الادخار', 'Savings goals')} <button class="btn sm" data-mx="sgadd">＋ ${X('هدف', 'Goal')}</button></h2>${goals.length ? `<div class="box list">${goals.map(g => { const pct = g.target > 0 ? Math.min(100, Math.round((g.saved || 0) / g.target * 100)) : 0; return `<div class="row"><div class="t"><b>${esc(g.name)}</b><span class="muted">${money(g.saved || 0)} / ${money(g.target || 0)}</span><div class="bar" aria-label="${esc(g.name)}"><i style="width:${pct}%"></i></div></div><button class="btn sm" data-mx="sgaddfund" data-a="${g.id}">＋</button><button class="ib2" data-mx="sgdel" data-a="${g.id}" aria-label="${X('حذف الهدف', 'Delete goal')}">🗑</button></div>`; }).join('')}</div>` : `<p class="muted">${X('أضف هدفًا وابدأ متابعة المبلغ الذي تدّخره.', 'Add a goal to track your savings.')}</p>`}`;
   }
   function mxSum() {
     const e = ex(), k = curM(), c = mxCalc(k); const inc = c.sal + c.oth;
@@ -2449,6 +2476,7 @@ const habitCells = h => {
     if (y) y.onclick = () => { d.remove(); if (onYes) onYes(); };
     if (n) n.onclick = () => { d.remove(); if (onNo) onNo(); };
     ensureButtonLabels();
+    ensureProgressRoles();
     return d;
   }
   const confirmOverAsk = o => new Promise(res => { confirmOver(o, () => res(true), () => res(false)); });
@@ -2860,6 +2888,7 @@ const habitCells = h => {
     if (!m && !['#/settings', '#/money', '#/report', '#/week', '#/goals', '#/yearplan', '#/tasks', '#/day', '#/more', '#/inbox', '#/review', '#/habits', '#/books', '#/movies', '#/learning', '#/plans', '#/calendar', '#/'].includes(cur) && !$('#view .fab')) { const fb = document.createElement('button'); fb.className = 'fab'; fb.dataset.act = 'add'; if (cur === '#/tasks') fb.dataset.t = 'task'; if (cur === '#/habits') fb.dataset.t = 'habit'; fb.setAttribute('aria-label', 'إضافة'); fb.textContent = '+'; $('#view').appendChild(fb); }
     document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.getAttribute('href') === cur || (a.closest('.tabs') && a.getAttribute('href') === '#/more' && !['#/','#/tasks','#/habits','#/books','#/money'].includes(cur))));
     ensureButtonLabels();
+    ensureProgressRoles();
     document.body.classList.remove('menu');
     const ii = $('#ifile'); if (ii) ii.onchange = onImportFile;
     $('#top-title').textContent = (NAV.find(n => n[0] === cur) || [0, 0, m ? 'تفاصيل' : 'سبيلي'])[2];
@@ -2881,7 +2910,7 @@ const habitCells = h => {
     box.addEventListener('touchend', () => { if (y0 === null) return; if (dy > 90) closeSheet(); else box.style.transform = ''; y0 = null; dy = 0; }, { passive: true });
     document.body.appendChild(s); document.documentElement.classList.add('noscroll');
     try { if (had) s.__hist = true; else { history.pushState({ sabeeliSheet: 1 }, ''); s.__hist = true; } } catch (e) { }
-    ensureButtonLabels(); return s;
+    ensureButtonLabels(); ensureProgressRoles(); return s;
   }
   function closeSheet() { const s = dropSheet(); document.documentElement.classList.remove('noscroll'); setTimeout(extCheck, 0); if (s && s.__hist) { try { if (history.state && history.state.sabeeliSheet) { sheetBack++; history.back(); clearTimeout(backTimer); backTimer = setTimeout(() => { sheetBack = 0; flushGo(); }, 800); } } catch (e) { } } if (pomo) { pomo.run = false; } }
   function addChooser() { sheet(`<h3>إضافة جديد</h3><div class="types">${Object.entries(T).map(([k, v]) => `<button data-act="add" data-t="${k}">${v.icon}<br>${v.label}</button>`).join('')}<button data-act="tpls">📋<br>قوالب جاهزة</button></div>`); }
