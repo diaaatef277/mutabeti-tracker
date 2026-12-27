@@ -2672,6 +2672,48 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  await T('T103 text on the accent colour clears AA in every accent and theme', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([item('a', 'مهمة')])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    w.__app.go('#/inbox'); await sleep(700);
+    const root = d.documentElement;
+    const toRgb = c => {
+      c = String(c).trim();
+      const h3 = c.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
+      if (h3) return [parseInt(h3[1] + h3[1], 16), parseInt(h3[2] + h3[2], 16), parseInt(h3[3] + h3[3], 16), 1];
+      const h = c.match(/^#([0-9a-f]{6})$/i);
+      if (h) return [parseInt(h[1].slice(0, 2), 16), parseInt(h[1].slice(2, 4), 16), parseInt(h[1].slice(4, 6), 16), 1];
+      const m = c.match(/-?[\d.]+/g) || []; return [+m[0] || 0, +m[1] || 0, +m[2] || 0, m[3] === undefined ? 1 : +m[3]];
+    };
+    const lum = v => { const f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(v[0]) + 0.7152 * f(v[1]) + 0.0722 * f(v[2]); };
+    const flat = (c, under) => { const a = toRgb(c), b = under ? toRgb(under).slice(0, 3) : [255, 255, 255], al = a[3]; return [0, 1, 2].map(i => a[i] * al + b[i] * (1 - al)); };
+    const ratio = (fg, bg, under) => { const b = flat(bg, under), f = flat(fg, b); const l1 = lum(f), l2 = lum(b); const hi = Math.max(l1, l2), lo = Math.min(l1, l2); return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100; };
+    const tok = n => w.getComputedStyle(root).getPropertyValue(n).trim();
+    const rows = [], bad = [], unwired = [];
+    [['light', 'light'], ['dark', 'dark']].forEach(pair => {
+      root.setAttribute('data-theme', pair[1]);
+      ['green', 'blue', 'purple', 'orange', 'rose', 'teal'].forEach(acc => {
+        if (acc === 'green') root.removeAttribute('data-accent'); else root.setAttribute('data-accent', acc);
+        if (w.dsApply) w.dsApply();
+        // the design-system layer takes over in the dark theme with the default accent, so the same tokens it renders
+        // with are the ones measured there
+        const ds = root.hasAttribute('data-ds');
+        const ac = ds ? tok('--ds-accent') : tok('--ac'), acbg = ds ? tok('--ds-accent-soft') : tok('--acbg');
+        const bg = ds ? tok('--ds-bg') : tok('--bg'), onac = ds ? tok('--ds-on-accent') : (tok('--on-ac') || '#ffffff');
+        const btn = d.querySelector('.btn.pri');
+        const btnColor = btn ? w.getComputedStyle(btn).color : '';
+        const r1 = ratio(onac, ac), r2 = ratio(ac, acbg, bg), r3 = ratio(ac, bg);
+        rows.push(pair[0] + '/' + acc + ' ' + r1 + '/' + r2 + '/' + r3);
+        if (!(r1 >= 4.5 && r2 >= 4.5 && r3 >= 4.5)) bad.push(pair[0] + '/' + acc + ' ' + r1 + '/' + r2 + '/' + r3);
+        if (!btn || toRgb(btnColor).slice(0, 3).join() !== toRgb(onac).slice(0, 3).join()) unwired.push(pair[0] + '/' + acc + ' button ' + (btnColor || 'missing') + ' vs ' + onac);
+      });
+    });
+    root.removeAttribute('data-theme'); root.removeAttribute('data-accent');
+    log(rows.length === 12, 'T103a all six accents are measured in both themes', rows.join(' | '));
+    log(!bad.length, 'T103b the accent clears 4.5:1 for text on it, for accent text on its soft background, and for accent text on the page', bad.length ? 'below AA: ' + bad.join(', ') : 'lowest ' + Math.min(...rows.map(x => Math.min(...x.split(' ')[1].split('/').map(Number)))) + ':1');
+    log(!unwired.length, 'T103c the primary button takes its text colour from the text-on-accent token in every accent and theme', unwired.join(', '));
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {
