@@ -151,6 +151,24 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     toastUndo(X('اترجعت النسخة', 'Snapshot restored'), () => { rvForget(); rvMarkReplace(); state = before; save(); render(); });
   }
   function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); t.setAttribute('aria-atomic', 'true'); t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+  // A field that is wrong says so where it is. A toast disappears after two seconds and points at nothing, so the
+  // message goes under the field, the field is focused and marked invalid for screen readers, and typing clears it.
+  function fieldErr(sel, msg) {
+    const el = typeof sel === 'string' ? $(sel) : sel;
+    const fld = el && el.closest ? el.closest('.fld') : null;
+    if (!el || !fld) { toast(msg); return null; }
+    fld.classList.add('haserr');
+    let e = fld.querySelector('.ferr');
+    if (!e) { e = document.createElement('div'); e.className = 'ferr'; e.setAttribute('role', 'alert'); fld.appendChild(e); }
+    e.textContent = msg;
+    el.setAttribute('aria-invalid', 'true');
+    if (!el.dataset.errBound) {
+      el.dataset.errBound = '1';
+      el.addEventListener('input', () => { el.removeAttribute('aria-invalid'); fld.classList.remove('haserr'); const x = fld.querySelector('.ferr'); if (x) x.remove(); });
+    }
+    try { el.focus(); } catch (x) { }
+    return e;
+  }
 
   const find = id => state.items.find(i => i.id === id);
   const ofType = t => state.items.filter(i => i.type === t);
@@ -235,7 +253,7 @@ import { FREQ, CATS, HFREQ, WD, BOOK_GENRES, MOVIE_GENRES, PRIO, PRANK, prioOf, 
     const v = String(el.value == null ? '' : el.value).trim(); if (!v) return '';
     return /^\d{4}-\d{2}-\d{2}$/.test(v) && isoOfDmy(v) ? v : null;
   };
-  const badDate = () => toast(X('التاريخ لازم يكون يوم/شهر/سنة', 'Date must be dd/mm/yyyy'));
+  const badDate = sel => fieldErr(sel || '#mxb2-d', X('التاريخ لازم يكون يوم/شهر/سنة', 'Date must be dd/mm/yyyy'));
   const stars = n => n ? `<span class="stars">${'★'.repeat(n)}</span>` : '';
   const pct = it => Math.round(C.progress(it) * 100);
   const bar = it => `<div class="bar ${pct(it) >= 100 ? 'ok' : ''}"><i style="width:${pct(it)}%"></i></div>`;
@@ -1741,7 +1759,8 @@ const habitCells = h => {
     <div class="big-btns"><button class="btn pri" data-mx="fsave" data-a="${id || ''}">${X('حفظ', 'Save')}</button><button class="btn" data-act="closesheet">${X('إلغاء', 'Cancel')}</button></div>`);
   }
   function fixedSave(id) {
-    const n = $('#mxf-n').value.trim(), a = mn($('#mxf-a').value); if (!n || !(a > 0)) { toast(X('اكتب الاسم والمبلغ', 'Enter a name and amount')); return; }
+    const n = $('#mxf-n').value.trim(), a = mn($('#mxf-a').value); if (!n) { fieldErr('#mxf-n', X('اكتب الاسم', 'Enter a name')); return; }
+    if (!(a > 0)) { fieldErr('#mxf-a', X('اكتب المبلغ', 'Enter the amount')); return; }
     const e = ex(); const o = { n, amt: a, cat: $('#mxf-c').value, day: Math.min(31, Math.max(1, Math.round(mn($('#mxf-d').value) || 1))), start: $('#mxf-s').value || curM(), on: true };
     if (id) Object.assign(e.fixed.find(x => x.id === id), o); else e.fixed.push(Object.assign({ id: uid() }, o));
     save(); closeSheet(); render();
@@ -1773,9 +1792,10 @@ const habitCells = h => {
     setTimeout(() => { const el = $('#mxo-a'); if (el) el.focus(); }, 50);
   }
   function loanSave(id) {
-    const a = mn($('#mxl-a').value), w = $('#mxl-who').value.trim(); if (!w || !(a > 0)) { toast(X('اكتب الاسم والمبلغ', 'Enter a name and amount')); return; }
-    const inst = mn($('#mxl-i').value), dueIso = dateVal('#mxl-f'); if (dueIso === null) { badDate(); return; } const due = dueIso; if (inst > 0 && !due) { toast(X('حدد تاريخ أول قسط', 'Set the first installment date')); return; }
-    const e = ex(); const prevL = id ? e.loans.find(x => x.id === id) : null; const dIso = dateVal('#mxl-d'); if (dIso === null) { badDate(); return; } if (!dIso) { toast(X('اكتب التاريخ', 'Enter the date')); return; } const o = { dir: $('#mxl-dir').value, who: w, amt: a, d: dIso, inst: inst > 0 ? inst : 0, due: inst > 0 ? due : '', note: $('#mxl-n').value.trim(), inc: prevL ? !!prevL.inc : false };
+    const a = mn($('#mxl-a').value), w = $('#mxl-who').value.trim(); if (!w) { fieldErr('#mxl-who', X('اكتب الاسم', 'Enter the name')); return; }
+    if (!(a > 0)) { fieldErr('#mxl-a', X('اكتب المبلغ', 'Enter the amount')); return; }
+    const inst = mn($('#mxl-i').value), dueIso = dateVal('#mxl-f'); if (dueIso === null) { badDate('#mxl-f'); return; } const due = dueIso; if (inst > 0 && !due) { fieldErr('#mxl-f', X('حدد تاريخ أول قسط', 'Set the first installment date')); return; }
+    const e = ex(); const prevL = id ? e.loans.find(x => x.id === id) : null; const dIso = dateVal('#mxl-d'); if (dIso === null) { badDate('#mxl-d'); return; } if (!dIso) { fieldErr('#mxl-d', X('اكتب التاريخ', 'Enter the date')); return; } const o = { dir: $('#mxl-dir').value, who: w, amt: a, d: dIso, inst: inst > 0 ? inst : 0, due: inst > 0 ? due : '', note: $('#mxl-n').value.trim(), inc: prevL ? !!prevL.inc : false };
     if (id) Object.assign(e.loans.find(x => x.id === id), o); else e.loans.push(Object.assign({ id: uid(), pays: [] }, o));
     save(); closeSheet(); render();
   }
@@ -2132,11 +2152,11 @@ const habitCells = h => {
       case 'incadd': incSheet(v); break;
       case 'incedit': incSheet('', v); break;
       case 'incdel': ask(X('تحذف؟', 'Delete?'), () => { e.inc = e.inc.filter(x => x.id !== v); addTombstone('inc', v); save(); render(); }); break;
-      case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dIso = dateVal('#mxi-d'); if (dIso === null) { badDate(); return; } if (!dIso) { toast(X('اكتب التاريخ', 'Enter the date')); return; } const o = { amt, d: dIso, note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
+      case 'isave': { const [id, kind] = v.split('|'); const amt = mn($('#mxi-a').value); if (!(amt > 0)) { fieldErr('#mxi-a', X('اكتب المبلغ', 'Enter the amount')); return; } const dIso = dateVal('#mxi-d'); if (dIso === null) { badDate('#mxi-d'); return; } if (!dIso) { fieldErr('#mxi-d', X('اكتب التاريخ', 'Enter the date')); return; } const o = { amt, d: dIso, note: $('#mxi-n').value.trim(), kind }; if (id) Object.assign(e.inc.find(x => x.id === id), o); else e.inc.push(Object.assign({ id: uid() }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'buyadd': buySheet(); break;
       case 'txedit': { const t = e.tx.find(x => x.id === v); if (!t) break; if (t.items && t.items.length) newDraft({ items: t.items.map(i => Object.assign({}, i)), date: t.d, store: t.note, cat: t.cat }, t.src || 'manual', { editId: t.id, photo: t.ph ? Object.assign({}, t.ph) : null }); else buySheet(v); break; }
       case 'txdel': { const t = e.tx.find(x => x.id === v); if (t) ask(X('تحذف المشتريات دي؟', 'Delete this purchase?'), () => { if (t.fx) { e.fxskip = e.fxskip || []; e.fxskip.push(t.fx + '|' + t.fm); } if (t.er) { const x = erq().find(z => z.id === t.er); if (x) { x.done = false; delete x.bd; } } e.tx = e.tx.filter(x => x.id !== v); addTombstone('tx', v); if (t.ph && t.ph.id) phDrop(t.ph.id); save(); render(); }); break; }
-      case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dIso = dateVal('#mxb2-d'); if (dIso === null) { badDate(); return; } if (!dIso) { toast(X('اكتب التاريخ', 'Enter the date')); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: dIso }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
+      case 'bsave2': { const amt = mn($('#mxb2-a').value); if (!(amt > 0)) { fieldErr('#mxb2-a', X('اكتب المبلغ', 'Enter the amount')); return; } const dIso = dateVal('#mxb2-d'); if (dIso === null) { badDate('#mxb2-d'); return; } if (!dIso) { fieldErr('#mxb2-d', X('اكتب التاريخ', 'Enter the date')); return; } const o = { amt, cat: $('#mxb2-c').value, note: $('#mxb2-n').value.trim(), d: dIso }; { const inm = $('#mxb2-i'); if (inm) { const nm = inm.value.trim(); const q0 = mn(($('#mxb2-q') || {}).value); const q = q0 > 0 ? q0 : 1; if (nm) o.items = [{ n: nm, q, u: (($('#mxb2-u') || {}).value || '').trim(), p: Math.round(amt / q * 10000) / 10000 }]; else if (v) { const old = e.tx.find(x => x.id === v); if (old && old.items && old.items.length === 1) delete old.items; } } } if (v) Object.assign(e.tx.find(x => x.id === v), o); else e.tx.push(Object.assign({ id: uid(), src: 'manual' }, o)); mx.m = o.d.slice(0, 7); save(); closeSheet(); render(); break; }
       case 'bsave': budgetSave(); break;
       case 'budget': budgetSheet(); break;
       case 'fadd': fixedSheet(); break;
@@ -2148,7 +2168,7 @@ const habitCells = h => {
       case 'ldel': ask(X('تحذف السلفة وكل دفعاتها؟', 'Delete this loan and its payments?'), () => { e.loans = e.loans.filter(x => x.id !== v); addTombstone('loans', v); save(); render(); }); break;
       case 'lsave': loanSave(v); break;
       case 'pay': paySheet(v); break;
-      case 'psave': { const l = e.loans.find(x => x.id === v), amt = mn($('#mxp-a').value); if (!l || !(amt > 0)) { toast(X('اكتب المبلغ', 'Enter the amount')); return; } const dtIso = dateVal('#mxp-d'); if (dtIso === null) { badDate(); return; } if (!dtIso) { toast(X('اكتب التاريخ', 'Enter the date')); return; } const dt = dtIso; const add = () => { l.pays = l.pays || []; l.pays.push({ id: uid(), d: dt, amt }); save(); closeSheet(); render(); }; if (amt > loanLeft(l) + 0.005) { confirmOver({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('المبلغ أكبر من المتبقي. تكمل؟', 'More than the remaining amount. Continue?'), ok: X('تأكيد', 'Confirm'), cancel: X('إلغاء', 'Cancel'), danger: true }, add); return; } add(); break; }
+      case 'psave': { const l = e.loans.find(x => x.id === v), amt = mn($('#mxp-a').value); if (!l) break; if (!(amt > 0)) { fieldErr('#mxp-a', X('اكتب المبلغ', 'Enter the amount')); return; } const dtIso = dateVal('#mxp-d'); if (dtIso === null) { badDate('#mxp-d'); return; } if (!dtIso) { fieldErr('#mxp-d', X('اكتب التاريخ', 'Enter the date')); return; } const dt = dtIso; const add = () => { l.pays = l.pays || []; l.pays.push({ id: uid(), d: dt, amt }); save(); closeSheet(); render(); }; if (amt > loanLeft(l) + 0.005) { confirmOver({ icon: '⚠️', title: X('تأكيد', 'Confirm'), body: X('المبلغ أكبر من المتبقي. تكمل؟', 'More than the remaining amount. Continue?'), ok: X('تأكيد', 'Confirm'), cancel: X('إلغاء', 'Cancel'), danger: true }, add); return; } add(); break; }
       case 'pdel': { const [li, pi] = v.split('|'); const l = e.loans.find(x => x.id === li); if (l) ask(X('تحذف الدفعة؟', 'Delete this payment?'), () => { l.pays = l.pays.filter(x => x.id !== pi); addTombstone('pays', pi); save(); render(); }); break; }
       case 'lnew': { const t = $('#mxl-title').value.trim(); if (!t) { toast(X('اكتب اسم القائمة', 'Enter a list name')); return; } e.lists.push({ id: uid(), title: t, cat: $('#mxl-cat').value, items: [] }); save(); render(); break; }
       case 'lpre': { const names = (isEn() ? PRE_EN : PRESET)[v]; e.lists.push({ id: uid(), title: X(v === 'food' ? 'بقالة' : v === 'med' ? 'علاج' : 'باقات وتجديدات', v === 'food' ? 'Groceries' : v === 'med' ? 'Medicine' : 'Plan renewals'), cat: v, items: names.map(n => ({ id: uid(), n, q: 1, p: 0, ck: false })) }); save(); render(); break; }
@@ -2162,7 +2182,7 @@ const habitCells = h => {
       case 'hhb': { (async () => { const cur0 = mn(e.hhBudget) || ''; const r = await askText({ title: X('ميزانية مشتريات البيت', 'Household shopping budget'), label: X('ميزانية مشتريات البيت الشهرية (اكتب 0 للإلغاء)', 'Monthly household shopping budget (0 to remove)'), value: cur0, type: 'number' }); if (r !== null) { e.hhBudget = Math.max(0, mn(r)); save(); render(); } })(); break; }
       case 'ef': { const [k, val] = v.split('|'); mx.ef = Object.assign({}, mx.ef || {}, { [k]: val }); render(); break; }
       case 'eck': { const x = erq().find(z => z.id === v); if (!x) break; if (x.done) { ask(X('تلغي علامة "اتشترى" وتشيل المشتريات المرتبطة؟', 'Un-mark as bought and remove its purchase?'), () => { errandUndo(x); save(); render(); }); } else errandPaySheet(v); break; }
-      case 'epsave': { const x = erq().find(z => z.id === v); const p = mn($('#mxep-p').value), q = mn($('#mxep-q').value) > 0 ? mn($('#mxep-q').value) : 1; if (!x || !(p > 0)) { toast(X('اكتب السعر', 'Enter the price')); return; } const dIso = dateVal('#mxep-d'); if (dIso === null) { badDate(); return; } if (!dIso) { toast(X('اكتب التاريخ', 'Enter the date')); return; } const d = dIso; x.q = q; x.p = p; x.done = true; x.bd = d; e.tx.filter(t => t.er === x.id).forEach(t => addTombstone('tx', t.id)); e.tx = e.tx.filter(t => t.er !== x.id); e.tx.push({ id: uid(), d, amt: lineTot(x), cat: x.cat, note: stName(x.store) + (x.who ? ' · ' + x.who : ''), items: [{ n: x.n, q, p }], src: 'errand', er: x.id }); mx.m = d.slice(0, 7); save(); closeSheet(); toast(X('اتسجل وخُصم من المرتب', 'Recorded and deducted')); render(); break; }
+      case 'epsave': { const x = erq().find(z => z.id === v); const p = mn($('#mxep-p').value), q = mn($('#mxep-q').value) > 0 ? mn($('#mxep-q').value) : 1; if (!x) break; if (!(p > 0)) { fieldErr('#mxep-p', X('اكتب السعر', 'Enter the price')); return; } const dIso = dateVal('#mxep-d'); if (dIso === null) { badDate('#mxep-d'); return; } if (!dIso) { fieldErr('#mxep-d', X('اكتب التاريخ', 'Enter the date')); return; } const d = dIso; x.q = q; x.p = p; x.done = true; x.bd = d; e.tx.filter(t => t.er === x.id).forEach(t => addTombstone('tx', t.id)); e.tx = e.tx.filter(t => t.er !== x.id); e.tx.push({ id: uid(), d, amt: lineTot(x), cat: x.cat, note: stName(x.store) + (x.who ? ' · ' + x.who : ''), items: [{ n: x.n, q, p }], src: 'errand', er: x.id }); mx.m = d.slice(0, 7); save(); closeSheet(); toast(X('اتسجل وخُصم من المرتب', 'Recorded and deducted')); render(); break; }
       case 'eedit': errandSheet(v); break;
       case 'edel': { const x = erq().find(z => z.id === v); if (x) ask(X('تحذف الطلب؟ (لو اتشترى، مشترياته هتتشال كمان)', 'Delete the request? (if bought, its purchase is removed too)'), () => { if (x.done) errandUndo(x); e.errands = e.errands.filter(z => z.id !== v); addTombstone('errands', v); save(); render(); }); break; }
       case 'eesave': { const x = erq().find(z => z.id === v); const n = $('#mxee-n').value.trim(); if (!x || !n) return; Object.assign(x, { n, q: mn($('#mxee-q').value) > 0 ? mn($('#mxee-q').value) : 1, cat: $('#mxee-c').value, store: $('#mxee-s').value, who: $('#mxee-w').value.trim(), prio: $('#mxee-p').value }); const pe = $('#mxee-p'); if (pe && x.done && mn(pe.value) > 0) x.p = mn(pe.value); if (x.done) { const t = e.tx.find(z => z.er === x.id); if (t) { t.amt = lineTot(x); t.cat = x.cat; t.note = stName(x.store) + (x.who ? ' · ' + x.who : ''); t.items = [{ n: x.n, q: x.q, p: x.p }]; } } save(); closeSheet(); render(); break; }

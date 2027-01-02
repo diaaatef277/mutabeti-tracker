@@ -2672,6 +2672,35 @@ await T('T82 a half-typed date is not saved until he leaves the field', async ()
     const auto = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1', mutabeti_v2_theme: 'auto' }, () => ({ status: 500 }));
     log(auto.d.documentElement.getAttribute('data-theme') !== 'dark' || !!auto.w.matchMedia('(prefers-color-scheme: dark)').matches, 'T74g auto theme is left to the system', String(auto.d.documentElement.getAttribute('data-theme')));
   });
+  await T('T104 a wrong field says so at the field instead of in a toast', async () => {
+    const { w, d } = await boot({ mutabeti_v2: j(baseState([])), mutabeti_v2_noacct: '1' });
+    await waitFor(() => d.getElementById('topadd'));
+    const openIncome = () => { const b = d.createElement('button'); b.setAttribute('data-mx', 'incadd'); b.setAttribute('data-a', 'other'); d.body.appendChild(b); b.click(); b.remove(); };
+    openIncome(); await sleep(600);
+    const amt = () => d.getElementById('mxi-a');
+    const fldOf = el => el && el.closest('.fld');
+    const errOf = el => { const f = fldOf(el); return f ? f.querySelector('.ferr') : null; };
+    log(!!amt(), 'T104a the income sheet opens with its amount field');
+    amt().value = '';
+    d.querySelector('[data-mx="isave"]').click(); await sleep(300);
+    const e1 = errOf(amt());
+    log(!!e1 && /اكتب المبلغ|Enter the amount/.test(e1.textContent), 'T104b the amount says what is wrong under the field', e1 ? JSON.stringify(e1.textContent) : 'no message under the field');
+    log(amt().getAttribute('aria-invalid') === 'true', 'T104c the field is marked invalid for a screen reader', String(amt().getAttribute('aria-invalid')));
+    log(d.activeElement === amt(), 'T104d the field is focused, so the next keystroke lands in it', d.activeElement ? d.activeElement.id || d.activeElement.tagName : 'nothing');
+    log(d.querySelectorAll('.toast').length === 0, 'T104e and no toast is raised for it', String(d.querySelectorAll('.toast').length) + ' toast(s)');
+    amt().value = '500'; amt().dispatchEvent(new w.Event('input', { bubbles: true })); await sleep(200);
+    log(!errOf(amt()) && !amt().hasAttribute('aria-invalid'), 'T104f typing clears the message and the invalid mark');
+    // the date field reports at its own field, not through the same toast as everything else
+    const dt = d.getElementById('mxi-d');
+    dt.value = ''; dt.dispatchEvent(new w.Event('input', { bubbles: true })); dt.dispatchEvent(new w.Event('change', { bubbles: true }));
+    d.querySelector('[data-mx="isave"]').click(); await sleep(300);
+    const e2 = errOf(dt);
+    log(!!e2 && /التاريخ|date/i.test(e2.textContent), 'T104g the date field reports under itself too', e2 ? JSON.stringify(e2.textContent) : 'no message under the date field');
+    log(!errOf(amt()), 'T104h the amount field that is now right carries no message', errOf(amt()) ? JSON.stringify(errOf(amt()).textContent) : 'clear');
+    // a field with no wrapper of its own still falls back to the toast rather than going silent
+    log(!!d.querySelector('[data-mx="isave"]'), 'T104i the sheet is still open and usable after both messages');
+  });
+
   // A filter that names a block that does not exist must not look like a green run.
 
 await T('T88 a tab that never handled a replacement keeps its draft', async () => {
