@@ -1748,7 +1748,10 @@
 
   await T('T68 expense category shares add up to 100 percent', async () => {
     const st = baseState([]);
-    st.exp = { inc: [{ id: 'i1', d: '2026-12-01', amt: 1000, kind: 'salary' }], tx: [{ id: 't1', d: '2026-12-02', amt: 500, cat: 'food' }, { id: 't2', d: '2026-12-03', amt: 300, cat: 'transport' }] };
+    // The money screen opens on the current month, so the seeded rows have to be in it: fixed December dates made
+    // this block rot the moment the month turned, which has nothing to do with the code it checks.
+    const dm = day => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(day).padStart(2, '0'); };
+    st.exp = { inc: [{ id: 'i1', d: dm(1), amt: 1000, kind: 'salary' }], tx: [{ id: 't1', d: dm(2), amt: 500, cat: 'food' }, { id: 't2', d: dm(3), amt: 300, cat: 'transport' }] };
     const { w, d } = await boot({ mutabeti_v2: j(st), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     w.__app.go('#/money'); await sleep(900);
     const pcts = [...d.querySelectorAll('#view .mxcat small')].map(s => parseInt(s.textContent, 10)).filter(n => !isNaN(n));
@@ -1756,7 +1759,7 @@
     log(pcts.length === 2, 'T68a both categories show a share', pcts.join('+'));
     log(pcts.length === 2 && sum === 100, 'T68b the shares add up to 100', pcts.join('+') + '=' + sum);
     const st2 = baseState([]);
-    st2.exp = { inc: [{ id: 'i1', d: '2026-12-01', amt: 1000, kind: 'salary' }], tx: [{ id: 't1', d: '2026-12-02', amt: 100, cat: 'food' }, { id: 't2', d: '2026-12-03', amt: 100, cat: 'transport' }, { id: 't3', d: '2026-12-04', amt: 100, cat: 'other' }] };
+    st2.exp = { inc: [{ id: 'i1', d: dm(1), amt: 1000, kind: 'salary' }], tx: [{ id: 't1', d: dm(2), amt: 100, cat: 'food' }, { id: 't2', d: dm(3), amt: 100, cat: 'transport' }, { id: 't3', d: dm(4), amt: 100, cat: 'other' }] };
     const b2 = await boot({ mutabeti_v2: j(st2), mutabeti_v2_noacct: '1' }, () => ({ status: 500 }));
     b2.w.__app.go('#/money'); await sleep(900);
     const p3 = [...b2.d.querySelectorAll('#view .mxcat small')].map(s => parseInt(s.textContent, 10)).filter(n => !isNaN(n));
